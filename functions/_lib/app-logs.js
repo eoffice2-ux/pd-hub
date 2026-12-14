@@ -78,22 +78,96 @@ export async function readAppLogs(env, { limit = 50 } = {}) {
 
   if (getTableSource(env, 'APP_LOG') === 'psql') {
     try {
-      const countRes = await queryPostgres(env, `SELECT COUNT(*)::int AS total FROM public.pdc_app_logs`);
-      const totalRows = countRes.rows?.[0]?.total || 0;
-
+      const kpiSql = `
+        SELECT
+          COUNT(*)::int AS total,
+          COUNT(*) FILTER (WHERE "timestamp" >= NOW() - INTERVAL '24 hours')::int AS total_24h,
+          COUNT(*) FILTER (WHERE "timestamp" >= NOW() - INTERVAL '24 hours' AND "event" = 'user_access')::int AS user_access_24h,
+          COUNT(*) FILTER (WHERE "timestamp" >= NOW() - INTERVAL '24 hours' AND "event" = 'otp_send' AND LOWER("success") IN ('true','1','yes','ok','success'))::int AS otp_send_ok_24h,
+          COUNT(*) FILTER (WHERE "timestamp" >= NOW() - INTERVAL '24 hours' AND "event" = 'otp_send' AND LOWER(COALESCE("success", '')) NOT IN ('true','1','yes','ok','success'))::int AS otp_send_fail_24h,
+          COUNT(*) FILTER (WHERE "timestamp" >= NOW() - INTERVAL '24 hours' AND "event" = 'otp_verify' AND LOWER("success") IN ('true','1','yes','ok','success'))::int AS otp_verify_ok_24h,
+          COUNT(*) FILTER (WHERE "timestamp" >= NOW() - INTERVAL '24 hours' AND "event" = 'otp_verify' AND LOWER(COALESCE("success", '')) NOT IN ('true','1','yes','ok','success'))::int AS otp_verify_fail_24h,
+          COUNT(*) FILTER (WHERE "timestamp" >= NOW() - INTERVAL '24 hours' AND "event" = 'admin_login' AND LOWER("success") IN ('true','1','yes','ok','success'))::int AS admin_login_ok_24h,
+          COUNT(*) FILTER (WHERE "timestamp" >= NOW() - INTERVAL '24 hours' AND "event" = 'admin_login' AND LOWER(COALESCE("success", '')) NOT IN ('true','1','yes','ok','success'))::int AS admin_login_fail_24h,
+          COUNT(*) FILTER (WHERE "timestamp" >= NOW() - INTERVAL '24 hours' AND "event" = 'trainee_login' AND LOWER("success") IN ('true','1','yes','ok','success'))::int AS trainee_login_ok_24h,
+          COUNT(*) FILTER (WHERE "timestamp" >= NOW() - INTERVAL '24 hours' AND "event" = 'trainee_login' AND LOWER(COALESCE("success", '')) NOT IN ('true','1','yes','ok','success'))::int AS trainee_login_fail_24h,
+          COUNT(*) FILTER (WHERE "timestamp" >= NOW() - INTERVAL '24 hours' AND "event" = 'client_login' AND LOWER("success") IN ('true','1','yes','ok','success'))::int AS client_login_ok_24h,
+          COUNT(*) FILTER (WHERE "timestamp" >= NOW() - INTERVAL '24 hours' AND "event" = 'client_login' AND LOWER(COALESCE("success", '')) NOT IN ('true','1','yes','ok','success'))::int AS client_login_fail_24h,
+          COUNT(*) FILTER (WHERE "timestamp" >= NOW() - INTERVAL '24 hours' AND "event" = 'course_registered')::int AS course_reg_24h,
+          COUNT(*) FILTER (WHERE "timestamp" >= NOW() - INTERVAL '24 hours' AND "event" = 'attendance_checkin' AND LOWER("success") IN ('true','1','yes','ok','success'))::int AS checkin_ok_24h,
+          COUNT(*) FILTER (WHERE "timestamp" >= NOW() - INTERVAL '7 days')::int AS total_7d,
+          COUNT(*) FILTER (WHERE "timestamp" >= NOW() - INTERVAL '7 days' AND "event" = 'user_access')::int AS user_access_7d,
+          COUNT(*) FILTER (WHERE "timestamp" >= NOW() - INTERVAL '7 days' AND "event" = 'otp_send' AND LOWER("success") IN ('true','1','yes','ok','success'))::int AS otp_send_ok_7d,
+          COUNT(*) FILTER (WHERE "timestamp" >= NOW() - INTERVAL '7 days' AND "event" = 'otp_send' AND LOWER(COALESCE("success", '')) NOT IN ('true','1','yes','ok','success'))::int AS otp_send_fail_7d,
+          COUNT(*) FILTER (WHERE "timestamp" >= NOW() - INTERVAL '7 days' AND "event" = 'otp_verify' AND LOWER("success") IN ('true','1','yes','ok','success'))::int AS otp_verify_ok_7d,
+          COUNT(*) FILTER (WHERE "timestamp" >= NOW() - INTERVAL '7 days' AND "event" = 'otp_verify' AND LOWER(COALESCE("success", '')) NOT IN ('true','1','yes','ok','success'))::int AS otp_verify_fail_7d,
+          COUNT(*) FILTER (WHERE "timestamp" >= NOW() - INTERVAL '7 days' AND "event" = 'admin_login' AND LOWER("success") IN ('true','1','yes','ok','success'))::int AS admin_login_ok_7d,
+          COUNT(*) FILTER (WHERE "timestamp" >= NOW() - INTERVAL '7 days' AND "event" = 'admin_login' AND LOWER(COALESCE("success", '')) NOT IN ('true','1','yes','ok','success'))::int AS admin_login_fail_7d,
+          COUNT(*) FILTER (WHERE "timestamp" >= NOW() - INTERVAL '7 days' AND "event" = 'trainee_login' AND LOWER("success") IN ('true','1','yes','ok','success'))::int AS trainee_login_ok_7d,
+          COUNT(*) FILTER (WHERE "timestamp" >= NOW() - INTERVAL '7 days' AND "event" = 'trainee_login' AND LOWER(COALESCE("success", '')) NOT IN ('true','1','yes','ok','success'))::int AS trainee_login_fail_7d,
+          COUNT(*) FILTER (WHERE "timestamp" >= NOW() - INTERVAL '7 days' AND "event" = 'client_login' AND LOWER("success") IN ('true','1','yes','ok','success'))::int AS client_login_ok_7d,
+          COUNT(*) FILTER (WHERE "timestamp" >= NOW() - INTERVAL '7 days' AND "event" = 'client_login' AND LOWER(COALESCE("success", '')) NOT IN ('true','1','yes','ok','success'))::int AS client_login_fail_7d,
+          COUNT(*) FILTER (WHERE "timestamp" >= NOW() - INTERVAL '7 days' AND "event" = 'course_registered')::int AS course_reg_7d,
+          COUNT(*) FILTER (WHERE "timestamp" >= NOW() - INTERVAL '7 days' AND "event" = 'attendance_checkin' AND LOWER("success") IN ('true','1','yes','ok','success'))::int AS checkin_ok_7d
+        FROM public.pdc_app_logs
+      `;
       const sql = `
         SELECT "id", "timestamp", "event", "scope", "email", "path", "success", "provider", "message_id", "detail", "ip", "user_agent"
         FROM public.pdc_app_logs
         ORDER BY "timestamp" DESC
         LIMIT $1
       `;
-      const result = await queryPostgres(env, sql, [safeLimit]);
+      const [kpiRes, result] = await Promise.all([
+        queryPostgres(env, kpiSql),
+        queryPostgres(env, sql, [safeLimit])
+      ]);
+      const k = kpiRes.rows?.[0] || {};
+      const totalRows = Number(k.total || 0);
       const rows = (result.rows || []).map((r, i) => ({
         ...r,
         rowNumber: i + 1,
         timestamp: r.timestamp ? new Date(r.timestamp).toISOString() : ''
       }));
-      return { ok: true, rows, totalRows };
+      const now = Date.now();
+      const within7d = rows.filter(r => dateMs(r.timestamp) >= now - 7 * 24 * 60 * 60 * 1000);
+      const summary = {
+        totalRows,
+        last24h: {
+          total: k.total_24h || 0,
+          userAccess: k.user_access_24h || 0,
+          otpSendOk: k.otp_send_ok_24h || 0,
+          otpSendFailed: k.otp_send_fail_24h || 0,
+          otpVerifyOk: k.otp_verify_ok_24h || 0,
+          otpVerifyFailed: k.otp_verify_fail_24h || 0,
+          adminLoginOk: k.admin_login_ok_24h || 0,
+          adminLoginFailed: k.admin_login_fail_24h || 0,
+          traineeLoginOk: k.trainee_login_ok_24h || 0,
+          traineeLoginFailed: k.trainee_login_fail_24h || 0,
+          clientLoginOk: k.client_login_ok_24h || 0,
+          clientLoginFailed: k.client_login_fail_24h || 0,
+          courseRegistered: k.course_reg_24h || 0,
+          checkinOk: k.checkin_ok_24h || 0
+        },
+        last7d: {
+          total: k.total_7d || 0,
+          userAccess: k.user_access_7d || 0,
+          otpSendOk: k.otp_send_ok_7d || 0,
+          otpSendFailed: k.otp_send_fail_7d || 0,
+          otpVerifyOk: k.otp_verify_ok_7d || 0,
+          otpVerifyFailed: k.otp_verify_fail_7d || 0,
+          adminLoginOk: k.admin_login_ok_7d || 0,
+          adminLoginFailed: k.admin_login_fail_7d || 0,
+          traineeLoginOk: k.trainee_login_ok_7d || 0,
+          traineeLoginFailed: k.trainee_login_fail_7d || 0,
+          clientLoginOk: k.client_login_ok_7d || 0,
+          clientLoginFailed: k.client_login_fail_7d || 0,
+          courseRegistered: k.course_reg_7d || 0,
+          checkinOk: k.checkin_ok_7d || 0
+        },
+        byPageLast7d: groupCount(within7d, 'path'),
+        byScopeLast7d: groupCount(within7d, 'scope')
+      };
+      return { ok: true, rows, totalRows, summary };
     } catch (err) {
       return { ok: false, rows: [], error: err?.message || String(err) };
     }

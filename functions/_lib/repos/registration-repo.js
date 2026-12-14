@@ -1,4 +1,5 @@
-import { psqlFindOne, psqlInsertRow, psqlSelectRows, eqTrimLower } from "../psql-adapter.js";
+import { psqlFindOne, psqlInsertRow, psqlSelectRows, eqTrimLower, quoteTableForKey } from "../psql-adapter.js";
+import { queryPostgres } from "../postgres.js";
 import { cleanEmail, formatVietnamDateTime, nowVietnamLocal, parsePsqlVietnamDate, calculateSlotEndTimestamp } from "./repo-utils.js";
 import { getSectionPsql, getSectionDetailsPsql } from "./section-repo.js";
 import { getUserType } from "../trainee-gsheet.js";
@@ -165,26 +166,109 @@ export async function registerTraineeForSectionPsql(env, email, sectionId, dryRu
 
 export async function getTraineeHistoryPsql(env, email, options = {}) {
   const clean = cleanEmail(email);
-  
+
   const registrations = await listRegistrationsForTraineePsql(env, clean, options);
   if (registrations.length === 0) {
     return { count: 0, data: [] };
   }
-  
+
+  const sectionIds = [...new Set(
+    registrations.map(r => String(r["section id"] || r["section_id"] || "").trim()).filter(Boolean)
+  )];
+  if (sectionIds.length === 0) {
+    return { count: 0, data: [] };
+  }
+
+  const secTable = quoteTableForKey(env, "SECTION");
+  const planTable = quoteTableForKey(env, "CHECKIN_PLAN");
+  const logTable = quoteTableForKey(env, "CHECKIN_LOG");
+  const sfTable = quoteTableForKey(env, "FB_SECTIONFORMS");
+
+  const [secRes, planRes, logRes, sfRes] = await Promise.all([
+    queryPostgres(env, `SELECT * FROM ${secTable} WHERE "section id" = ANY($1::text[])`, [sectionIds]),
+    queryPostgres(env, `SELECT "section id", "checkin date", "checkin valid to" FROM ${planTable} WHERE "section id" = ANY($1::text[])`, [sectionIds]),
+    queryPostgres(env, `SELECT "section id" FROM ${logTable} WHERE LOWER(TRIM("trainee id")) = $1 AND "section id" = ANY($2::text[])`, [clean, sectionIds]),
+    queryPostgres(env, `SELECT * FROM ${sfTable} WHERE "section id" = ANY($1::text[])`, [sectionIds])
+  ]);
+
+  const sectionMap = new Map();
+  const courseIds = new Set();
+  for (const s of secRes.rows || []) {
+    const sid = String(s["section id"] || s["section_id"] || "").trim();
+    if (!sid) continue;
+    sectionMap.set(sid, s);
+    const cid = String(s["course id"] || s["course_id"] || "").trim();
+    if (cid) courseIds.add(cid);
+  }
+
+  const courseMap = new Map();
+  if (courseIds.size > 0) {
+    const courseTable = quoteTableForKey(env, "COURSE_MASTER");
+    const cRes = await queryPostgres(
+      env,
+      `SELECT "course id", "course name en", "course name" FROM ${courseTable} WHERE "course id" = ANY($1::text[])`,
+      [Array.from(courseIds)]
+    );
+    for (const c of cRes.rows || []) {
+      courseMap.set(String(c["course id"] || "").trim(), c);
+    }
+  }
+
+  const plansBySec = new Map();
+  for (const p of planRes.rows || []) {
+    const sid = String(p["section id"] || p["section_id"] || "").trim();
+    if (!sid) continue;
+    if (!plansBySec.has(sid)) plansBySec.set(sid, []);
+    plansBySec.get(sid).push(p);
+  }
+
+  const logCountBySec = new Map();
+  for (const l of logRes.rows || []) {
+    const sid = String(l["section id"] || l["section_id"] || "").trim();
+    if (!sid) continue;
+    logCountBySec.set(sid, (logCountBySec.get(sid) || 0) + 1);
+  }
+
+  const formsBySec = new Map();
+  const mappingIds = new Set();
+  for (const f of sfRes.rows || []) {
+    const sid = String(f["section id"] || f["section_id"] || "").trim();
+    if (!sid) continue;
+    if (!formsBySec.has(sid)) formsBySec.set(sid, []);
+    formsBySec.get(sid).push(f);
+    const mid = String(f["id"] || f["mapping id"] || f["mapping_id"] || "").trim();
+    if (mid) mappingIds.add(mid);
+  }
+
+  const submittedKeySet = new Set();
+  if (mappingIds.size > 0) {
+    const subTable = quoteTableForKey(env, "FB_SUBMISSIONS");
+    const subRes = await queryPostgres(
+      env,
+      `SELECT "form_id", "mapping_id" FROM ${subTable} WHERE LOWER(TRIM("trainee_id")) = $1 AND "mapping_id" = ANY($2::text[])`,
+      [clean, Array.from(mappingIds)]
+    );
+    for (const sub of subRes.rows || []) {
+      const fid = String(sub.form_id || "").trim();
+      const mid = String(sub.mapping_id || "").trim();
+      if (fid && mid) submittedKeySet.add(`${fid}::${mid}`);
+    }
+  }
+
   const data = [];
-  
   for (const reg of registrations) {
     const sectionId = String(reg["section id"] || reg["section_id"] || "").trim();
     if (!sectionId) continue;
-    
-    const details = await getSectionDetailsPsql(env, sectionId);
-    if (!details) continue;
-    
-    const { section, course } = details;
+
+    const section = sectionMap.get(sectionId);
+    if (!section) continue;
+
+    const cid = String(section["course id"] || section["course_id"] || "").trim();
+    const course = cid ? courseMap.get(cid) : null;
     const courseName = course ? (course["course name en"] || course["course name"] || "") : "";
     const sectionNameEn = section["section name en"] || section["section name"] || courseName || sectionId;
-    
-    const plans = await listCheckinPlansForSectionPsql(env, sectionId);
+
+    const plans = plansBySec.get(sectionId) || [];
     let maxCheckinEndTs = 0;
     for (const plan of plans) {
       const dateVal = plan["checkin date"] || plan["checkin_date"] || plan["date"] || "";
@@ -192,27 +276,27 @@ export async function getTraineeHistoryPsql(env, email, options = {}) {
       const ts = calculateSlotEndTimestamp(dateVal, toVal);
       if (ts > maxCheckinEndTs) maxCheckinEndTs = ts;
     }
-    const logs = await listCheckinLogsForTraineePsql(env, clean, sectionId);
-    const checkinText = `${logs.length} / ${plans.length} (${plans.length > 0 ? Math.round((logs.length / plans.length) * 100) : 0}%)`;
-    
-    const forms = await listFeedbackFormsForSectionPsql(env, sectionId);
+    const logCount = logCountBySec.get(sectionId) || 0;
+    const checkinText = `${logCount} / ${plans.length} (${plans.length > 0 ? Math.round((logCount / plans.length) * 100) : 0}%)`;
+
+    const forms = formsBySec.get(sectionId) || [];
     let submittedCount = 0;
     for (const f of forms) {
       const formId = String(f["form id"] || f["form_id"] || "").trim();
-      const mappingId = String(f["mapping id"] || f["mapping_id"] || "").trim();
-      if (!formId || !mappingId) continue;
-      const sub = await getFeedbackSubmissionPsql(env, formId, mappingId, clean);
-      if (sub) submittedCount++;
+      const mappingId = String(f["id"] || f["mapping id"] || f["mapping_id"] || "").trim();
+      if (formId && mappingId && submittedKeySet.has(`${formId}::${mappingId}`)) {
+        submittedCount++;
+      }
     }
     const feedbackText = `${submittedCount} / ${forms.length} (${forms.length > 0 ? Math.round((submittedCount / forms.length) * 100) : 0}%)`;
-    
+
     const regDateStr = reg["registered at"] || reg["registered datetime"] || reg["registered_at"] || "";
     let registeredAt = "N/A";
     if (regDateStr) {
       const regDate = new Date(regDateStr);
       registeredAt = formatVietnamDateTime(regDate);
     }
-    
+
     data.push({
       sectionId,
       sectionNameEn,
@@ -227,6 +311,6 @@ export async function getTraineeHistoryPsql(env, email, options = {}) {
       certIssued: reg["certificate status"] || reg["certificate_status"] || ""
     });
   }
-  
+
   return { count: data.length, data };
 }

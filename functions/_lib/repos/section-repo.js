@@ -1,4 +1,5 @@
-import { psqlFindOne, psqlSelectRows, eqTrimLower } from "../psql-adapter.js";
+import { psqlFindOne, psqlSelectRows, eqTrimLower, quoteTableForKey } from "../psql-adapter.js";
+import { queryPostgres } from "../postgres.js";
 import { cleanEmail, parsePsqlVietnamDate, formatVietnamDateDdMmmYyyy, isPsql } from "./repo-utils.js";
 
 export async function getSectionPsql(env, sectionId) {
@@ -55,7 +56,8 @@ export async function getTraineeSectionsPsql(env, email, options = {}) {
   const SECTION_ALLOW_REGISTRATION = ["registration open", "in progress", "registration ready"];
 
   const now = new Date();
-  const data = [];
+  const visibleSections = [];
+  const capacitySectionIds = [];
 
   for (const s of sections) {
     const sectionId = String(s["section id"] || s["section_id"] || "").trim();
@@ -72,23 +74,36 @@ export async function getTraineeSectionsPsql(env, email, options = {}) {
     else if (userType === "Student") typeMatch = sectionType === "student";
     if (!typeMatch) continue;
 
+    const maxParticipants = parseInt(s["no of participant"]) || 0;
+    if (maxParticipants > 0) capacitySectionIds.push(sectionId);
+    visibleSections.push({ s, sectionId, rawStatus, maxParticipants });
+  }
+
+  const activeCountMap = new Map();
+  if (capacitySectionIds.length > 0) {
+    const attendeeTable = quoteTableForKey(env, "SECTION_ATTENDEE");
+    const countRes = await queryPostgres(
+      env,
+      `SELECT "section id" AS sid, COUNT(*)::int AS cnt
+       FROM ${attendeeTable}
+       WHERE "section id" = ANY($1::text[])
+         AND COALESCE(LOWER(TRIM("registration status")), '') <> 'withdrawn'
+       GROUP BY "section id"`,
+      [capacitySectionIds]
+    );
+    for (const row of countRes.rows || []) {
+      activeCountMap.set(String(row.sid || "").trim(), Number(row.cnt || 0));
+    }
+  }
+
+  const data = [];
+  for (const { s, sectionId, rawStatus, maxParticipants } of visibleSections) {
     const startReg = parsePsqlVietnamDate(s["date start registration"] || s["start_reg"] || "", "2000-01-01T00:00:00Z", false);
     const endReg = parsePsqlVietnamDate(s["date end registration"] || s["end_reg"] || "", "2099-12-31T23:59:59Z", true);
     const isRegistered = registeredIds.has(sectionId);
 
     let displayStatus = "";
-    let maxParticipants = parseInt(s["no of participant"]) || 0;
-    let currentCount = null;
-
-    if (maxParticipants > 0) {
-      // Fetch active count directly to avoid circular dependency with registration-repo
-      const activeRows = await psqlSelectRows(env, "SECTION_ATTENDEE", {
-        where: { "section id": sectionId },
-        limit: 1000,
-        bypassCache: options.bypassCache
-      });
-      currentCount = activeRows.filter(r => String(r["registration status"] || "").trim().toLowerCase() !== "withdrawn").length;
-    }
+    const currentCount = maxParticipants > 0 ? (activeCountMap.get(sectionId) || 0) : null;
 
     if (isRegistered) displayStatus = "Registered";
     else if (now < startReg) {
@@ -131,21 +146,38 @@ export async function getTraineeActiveSectionsPsql(env, email, options = {}) {
   
   const sections = await listSectionsPsql(env, options);
   const allowedStatuses = new Set(["registration open", "registration closed", "in progress", "post training evaluation"]);
-  const activeSections = [];
-  
+  const matchedSections = [];
+  const courseIds = new Set();
+
   for (const s of sections) {
     const sectionId = String(s["section id"] || s["section_id"] || "").trim();
     if (!sectionId || !registeredIds.has(sectionId)) continue;
-    
     const rawStatus = String(s["section status"] || s["status"] || "").toLowerCase().trim();
     if (!allowedStatuses.has(rawStatus)) continue;
-    
-    const courseId = s["course id"] || s["course_id"] || "";
+    const courseId = String(s["course id"] || s["course_id"] || "").trim();
+    if (courseId) courseIds.add(courseId);
+    matchedSections.push({ s, sectionId, courseId });
+  }
+
+  const courseMap = new Map();
+  if (courseIds.size > 0 && isPsql(env, "COURSE_MASTER")) {
+    const courseTable = quoteTableForKey(env, "COURSE_MASTER");
+    const cRes = await queryPostgres(
+      env,
+      `SELECT "course id", "course name en", "course name" FROM ${courseTable} WHERE "course id" = ANY($1::text[])`,
+      [Array.from(courseIds)]
+    );
+    for (const c of cRes.rows || []) {
+      courseMap.set(String(c["course id"] || "").trim(), c);
+    }
+  }
+
+  const activeSections = [];
+  for (const { s, sectionId, courseId } of matchedSections) {
     const sectionName = s["section name en"] || s["name_en"] || "";
-    
     let courseName = courseId || sectionId;
     if (courseId) {
-      const course = await getCourseHelper(env, courseId);
+      const course = courseMap.get(courseId) || (isPsql(env, "COURSE_MASTER") ? null : await getCourseHelper(env, courseId));
       if (course) {
         courseName = course["course name en"] || course["course name"] || courseName;
       }

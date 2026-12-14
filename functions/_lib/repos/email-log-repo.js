@@ -15,20 +15,6 @@ export async function logEmailAttempt(env, { app, userEmail, otp, sendingService
     try {
       const psqlName = getTablePsqlName(env, "EMAIL_LOG") || "public.pdc_email_log";
       const tableName = quoteIdentifierPath(psqlName, "EMAIL_LOG table");
-      
-      // Ensure table exists
-      await queryPostgres(env, `
-        CREATE TABLE IF NOT EXISTS ${tableName} (
-          id SERIAL PRIMARY KEY,
-          app VARCHAR(50) NOT NULL,
-          user_email VARCHAR(255) NOT NULL,
-          otp VARCHAR(10) NOT NULL,
-          sending_service VARCHAR(50) NOT NULL,
-          status VARCHAR(50) NOT NULL,
-          timestamp TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
-          detail TEXT
-        )
-      `);
 
       // Insert record (OTP masked; never persist plaintext OTP)
       await queryPostgres(env, `

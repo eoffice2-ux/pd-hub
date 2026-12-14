@@ -38,8 +38,11 @@ export async function onRequestGet(context) {
     const coreSpreadsheetId = getCoreSpreadsheetId(env);
     const feedbackSpreadsheetId = getFeedbackSpreadsheetId(env);
 
-    // 1. Fetch section form mappings
-    const sfRes = await fetchTableAsMatrix(env, "FB_SECTIONFORMS", feedbackSpreadsheetId);
+    // 1. Fetch section form mappings (filtered by sectionId in PSQL mode)
+    const sfRes = await fetchTableAsMatrix(env, "FB_SECTIONFORMS", feedbackSpreadsheetId, {
+      whereSql: 'WHERE LOWER(TRIM("section id")) = LOWER(TRIM($1))',
+      params: [sectionId]
+    });
     const sfValues = sfRes.values || [];
     if (sfValues.length < 2) {
       return jsonResponse({ success: true, data: { sectionId, rounds: [] } });
@@ -74,12 +77,55 @@ export async function onRequestGet(context) {
       return jsonResponse({ success: true, data: { sectionId, rounds: [] } });
     }
 
-    // 2. Fetch questions, submissions, responses, and trainee profiles in parallel
-    const [questionsRes, submissionsRes, responsesRes, traineeRes] = await Promise.all([
-      fetchTableAsMatrix(env, "FB_QUESTIONS", feedbackSpreadsheetId),
-      fetchTableAsMatrix(env, "FB_SUBMISSIONS", feedbackSpreadsheetId),
-      fetchTableAsMatrix(env, "FB_RESPONSES", feedbackSpreadsheetId),
-      fetchTableAsMatrix(env, "TRAINEE_PROFILE", coreSpreadsheetId)
+    const targetFormIds = [...new Set(targetMappings.map(m => m.formId).filter(Boolean))];
+    const targetMappingIds = [...new Set(targetMappings.map(m => m.mappingId).filter(Boolean))];
+
+    // 2. Fetch only relevant questions and submissions in parallel
+    const [questionsRes, submissionsRes] = await Promise.all([
+      targetFormIds.length > 0
+        ? fetchTableAsMatrix(env, "FB_QUESTIONS", feedbackSpreadsheetId, {
+            whereSql: 'WHERE "form_id" = ANY($1::text[])',
+            params: [targetFormIds]
+          })
+        : Promise.resolve({ values: [] }),
+      fetchTableAsMatrix(env, "FB_SUBMISSIONS", feedbackSpreadsheetId, {
+        whereSql: 'WHERE "mapping_id" = ANY($1::text[])',
+        params: [targetMappingIds]
+      })
+    ]);
+
+    const subValuesRaw = submissionsRes.values || [];
+    const targetSubmissionIds = [];
+    const targetTraineeKeys = new Set();
+    if (subValuesRaw.length > 1) {
+      const sHeaders = subValuesRaw[0].map(normalizeHeader);
+      const sIdIdx = getHeaderIndex(sHeaders, ["submission id", "submission_id", "id"]);
+      const sTrIdx = getHeaderIndex(sHeaders, ["trainee id", "trainee_id", "trainee email", "user email", "user_email"]);
+      for (let i = 1; i < subValuesRaw.length; i++) {
+        const row = subValuesRaw[i];
+        const sid = sIdIdx !== -1 ? String(row[sIdIdx] || "").trim() : "";
+        const tid = sTrIdx !== -1 ? normalizeEmail(row[sTrIdx]) : "";
+        if (sid) targetSubmissionIds.push(sid);
+        if (tid) targetTraineeKeys.add(tid);
+      }
+    }
+
+    // 3. Fetch only relevant responses and trainee profiles in parallel
+    const traineeKeyArr = Array.from(targetTraineeKeys);
+    const [responsesRes, traineeRes] = await Promise.all([
+      targetSubmissionIds.length > 0
+        ? fetchTableAsMatrix(env, "FB_RESPONSES", feedbackSpreadsheetId, {
+            whereSql: 'WHERE "submission_id" = ANY($1::text[])',
+            params: [targetSubmissionIds]
+          })
+        : Promise.resolve({ values: [] }),
+      traineeKeyArr.length > 0
+        ? fetchTableAsMatrix(env, "TRAINEE_PROFILE", coreSpreadsheetId, {
+            columns: '"trainee id", "trainee email"',
+            whereSql: 'WHERE LOWER(TRIM("trainee id")) = ANY($1::text[]) OR LOWER(TRIM("trainee email")) = ANY($1::text[])',
+            params: [traineeKeyArr]
+          })
+        : Promise.resolve({ values: [] })
     ]);
 
     // Build trainee id -> email map
@@ -501,11 +547,14 @@ function getHeaderIndex(headers, keys) {
   return -1;
 }
 
-async function fetchTableAsMatrix(env, tableKey, spreadsheetId) {
+async function fetchTableAsMatrix(env, tableKey, spreadsheetId, queryOpts = {}) {
   const source = getTableSource(env, tableKey);
   if (source === "psql") {
     const psqlName = getTablePsqlName(env, tableKey);
-    const result = await queryPostgres(env, "SELECT * FROM " + quoteIdentifierPath(psqlName), []);
+    const cols = queryOpts.columns || "*";
+    const whereSql = queryOpts.whereSql ? ` ${queryOpts.whereSql}` : "";
+    const params = Array.isArray(queryOpts.params) ? queryOpts.params : [];
+    const result = await queryPostgres(env, `SELECT ${cols} FROM ${quoteIdentifierPath(psqlName)}${whereSql}`, params);
     if (result.error) throw new Error(result.error);
     const rows = result.rows || [];
     if (rows.length === 0) return { values: [] };

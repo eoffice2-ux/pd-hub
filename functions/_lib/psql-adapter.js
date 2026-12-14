@@ -89,9 +89,8 @@ export async function psqlSelectRows(env, tableKey, options = {}) {
   const orderBy = buildOrderBy(options.orderBy || []);
   const limit = clampLimit(options.limit, DEFAULT_LIMIT);
   const offset = Math.max(0, Number(options.offset || 0) || 0);
-  const bypass = options.bypassCache ? ` /* bypass=${Date.now()} */` : "";
 
-  const sql = `SELECT ${columns} FROM ${table} ${where.sql} ${orderBy} LIMIT ${limit} OFFSET ${offset}${bypass}`;
+  const sql = `SELECT ${columns} FROM ${table} ${where.sql} ${orderBy} LIMIT ${limit} OFFSET ${offset}`;
   const result = await queryPostgres(env, sql, where.values);
   return result.rows || [];
 }

@@ -44,17 +44,6 @@ export function generateOtp() {
   return String(value).padStart(6, "0");
 }
 
-let otpTableMigrated = false;
-async function ensureOtpTableSupportsMultiple(env) {
-  if (otpTableMigrated) return;
-  try {
-    await queryPostgres(env, `ALTER TABLE public.temp_otp DROP CONSTRAINT IF EXISTS temp_otp_pkey`);
-    otpTableMigrated = true;
-  } catch (e) {
-    console.warn("OTP safety migration warning:", e?.message || e);
-  }
-}
-
 export async function storeOtp(env, { email, otp, scope = "client", request }) {
   const cleanEmail = normalizeEmail(email);
   const now = new Date();
@@ -66,7 +55,6 @@ export async function storeOtp(env, { email, otp, scope = "client", request }) {
   const cleanScope = String(scope || "client").toLowerCase();
 
   if (getTableSource(env, "OTP") === "psql") {
-    await ensureOtpTableSupportsMultiple(env);
     const sql = `
       INSERT INTO public.temp_otp ("email", "otp_hash", "scope", "created_at", "expires_at", "used_at", "send_provider", "request_ip", "user_agent")
       VALUES ($1, $2, $3, NOW(), $4, NULL, $5, $6, $7)

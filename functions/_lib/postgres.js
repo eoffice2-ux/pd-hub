@@ -3,8 +3,11 @@
 // Fallback: DATABASE_URL / POSTGRES_URL secret.
 // Requires pg >= 8.13 and nodejs_compat when this module is imported by active routes.
 
+import { AsyncLocalStorage } from "node:async_hooks";
 import { Client } from "pg";
 import { quoteIdentifierPath } from "./data-source.js";
+
+const requestDbStorage = new AsyncLocalStorage();
 
 export function getPostgresConnectionString(env = {}) {
   if (env.HYPERDRIVE?.connectionString) return env.HYPERDRIVE.connectionString;
@@ -25,19 +28,64 @@ export function getPostgresClientOptions(env = {}) {
 
   const connectionTimeoutMillis = Number(env.PSQL_CONNECT_TIMEOUT_MS || 8000);
   const query_timeout = Number(env.PSQL_QUERY_TIMEOUT_MS || 10000);
-  const statement_timeout = Number(env.PSQL_STATEMENT_TIMEOUT_MS || 10000);
-  const idle_in_transaction_session_timeout = Number(env.PSQL_IDLE_TX_TIMEOUT_MS || 10000);
   const application_name = String(env.PSQL_APPLICATION_NAME || "pd-onestop-cloudflare").slice(0, 60);
 
   return {
     connectionString,
     connectionTimeoutMillis,
     query_timeout,
-    statement_timeout,
-    idle_in_transaction_session_timeout,
     application_name,
     keepAlive: false
   };
+}
+
+/**
+ * Wraps an HTTP request lifecycle so all queryPostgres(env, ...) calls inside the
+ * request share a single pg.Client and release it via context.waitUntil(client.end()).
+ */
+export async function runWithRequestDb(context, nextFn) {
+  const store = {
+    env: context?.env || {},
+    connectionString: getPostgresConnectionString(context?.env || {}),
+    client: null,
+    connectPromise: null
+  };
+
+  try {
+    return await requestDbStorage.run(store, nextFn);
+  } finally {
+    const client = store.client;
+    store.client = null;
+    store.connectPromise = null;
+    if (client) {
+      const endPromise = client.end().catch(() => {});
+      if (typeof context?.waitUntil === "function") {
+        context.waitUntil(endPromise);
+      } else {
+        await endPromise;
+      }
+    }
+  }
+}
+
+async function getOrConnectRequestClient(store, env) {
+  if (store.client) return store.client;
+  if (!store.connectPromise) {
+    store.connectPromise = (async () => {
+      const client = new Client(getPostgresClientOptions(env));
+      try {
+        await client.connect();
+        store.client = client;
+        return client;
+      } catch (err) {
+        try { await client.end(); } catch (_) {}
+        throw err;
+      } finally {
+        store.connectPromise = null;
+      }
+    })();
+  }
+  return store.connectPromise;
 }
 
 export async function withPostgresClient(env, callback) {
@@ -46,8 +94,7 @@ export async function withPostgresClient(env, callback) {
     await client.connect();
     return await callback(client);
   } catch (err) {
-    const enhanced = enhancePostgresError(err);
-    throw enhanced;
+    throw enhancePostgresError(err);
   } finally {
     try {
       await client.end();
@@ -57,7 +104,41 @@ export async function withPostgresClient(env, callback) {
   }
 }
 
+export async function withPostgresTransaction(env, callback) {
+  return withPostgresClient(env, async (client) => {
+    await client.query("BEGIN");
+    try {
+      const res = await callback(client);
+      await client.query("COMMIT");
+      return res;
+    } catch (err) {
+      try {
+        await client.query("ROLLBACK");
+      } catch (_) {}
+      throw err;
+    }
+  });
+}
+
 export async function queryPostgres(env, text, values = []) {
+  const store = requestDbStorage.getStore();
+  const connStr = getPostgresConnectionString(env);
+  if (store && connStr && store.connectionString === connStr) {
+    try {
+      const client = await getOrConnectRequestClient(store, env);
+      const result = await client.query(text, values);
+      return { rows: result.rows || [], rowCount: result.rowCount || 0 };
+    } catch (err) {
+      const msg = String(err?.message || "").toLowerCase();
+      if (msg.includes("connection") || msg.includes("terminated") || msg.includes("closed")) {
+        const stale = store.client;
+        store.client = null;
+        if (stale) { try { await stale.end(); } catch (_) {} }
+      }
+      throw enhancePostgresError(err);
+    }
+  }
+
   return withPostgresClient(env, async (client) => {
     const result = await client.query(text, values);
     return { rows: result.rows || [], rowCount: result.rowCount || 0 };

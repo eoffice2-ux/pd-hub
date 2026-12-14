@@ -129,7 +129,7 @@ async function getLogSnapshot(env, limit) {
   try {
     const result = await readAppLogs(env, { limit });
     if (!result.ok) return { ok: false, error: result.error || 'Unable to read logs.', recent: [], totalRows: 0, summary: null };
-    const summary = summarizeAppLogs(result.rows || []);
+    const summary = result.summary || summarizeAppLogs(result.rows || []);
     return { ok: true, recent: result.rows || [], totalRows: result.totalRows || 0, summary };
   } catch (err) {
     return { ok: false, error: err?.message || String(err), recent: [], totalRows: 0, summary: null };

@@ -9,11 +9,16 @@ export async function onRequestPost(context) {
   const path = String(data.path || page || new URL(context.request.url).pathname).slice(0, 300);
   const scope = String(data.scope || page || '').toLowerCase().slice(0, 40);
   const email = normalizeEmail(data.email || '');
-  const result = await appendAppLog(context.env || {}, {
+  const logPayload = {
     event: 'user_access', scope, email, path, success: true,
     detail: { page, referrer: String(data.referrer || '').slice(0, 300) },
     request: context.request
-  });
+  };
+  if (typeof context.waitUntil === 'function') {
+    context.waitUntil(appendAppLog(context.env || {}, logPayload));
+    return jsonResponse({ success: true, logged: true, async: true });
+  }
+  const result = await appendAppLog(context.env || {}, logPayload);
   return jsonResponse({ success: true, logged: result.ok, skipped: result.skipped || false });
 }
 

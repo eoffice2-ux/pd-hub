@@ -25,13 +25,6 @@ export async function onRequestGet(context) {
   const adminAuth = await verifyAdminAuth(request, env);
   if (!adminAuth.ok) return adminAuth.response;
 
-  // Safety migration: ensure name_en column exists
-  try {
-    await queryPostgres(env, `ALTER TABLE public.pdc_pending_organizations ADD COLUMN IF NOT EXISTS "name_en" TEXT`, []);
-  } catch (mErr) {
-    console.warn("Safety migration warning (name_en):", mErr?.message || mErr);
-  }
-
   const url = new URL(request.url);
   const view = String(url.searchParams.get("view") || "").toLowerCase().trim();
   const searchOce = String(url.searchParams.get("search_oce") || "").trim();

@@ -292,14 +292,6 @@ export async function getUserRole(env, email) {
 export async function listUserRoles(env) {
   if (getTableSource(env, "USER_ROLES") === "psql") {
     try {
-      // Ensure roles, company_id, company_name, client_scope columns exist
-      try {
-        await queryPostgres(env, `ALTER TABLE public.pdc_user_roles ADD COLUMN IF NOT EXISTS "roles" TEXT`);
-        await queryPostgres(env, `ALTER TABLE public.pdc_user_roles ADD COLUMN IF NOT EXISTS "company_id" TEXT`);
-        await queryPostgres(env, `ALTER TABLE public.pdc_user_roles ADD COLUMN IF NOT EXISTS "company_name" TEXT`);
-        await queryPostgres(env, `ALTER TABLE public.pdc_user_roles ADD COLUMN IF NOT EXISTS "client_scope" JSONB`);
-      } catch (_) {}
-
       const res = await queryPostgres(env, `
         SELECT "email", "role", "roles", "company_id", "company_name", "client_scope",
                "assigned_by" AS "assignedBy", "assigned_at" AS "assignedAt", "pin number" AS "pin"
@@ -364,13 +356,6 @@ export async function setUserRoles(env, targetEmail, rolesArray, callerEmail, op
   const clientScope = options.clientScope ? JSON.stringify(options.clientScope) : null;
 
   if (getTableSource(env, "USER_ROLES") === "psql") {
-    try {
-      await queryPostgres(env, `ALTER TABLE public.pdc_user_roles ADD COLUMN IF NOT EXISTS "roles" TEXT`);
-      await queryPostgres(env, `ALTER TABLE public.pdc_user_roles ADD COLUMN IF NOT EXISTS "company_id" TEXT`);
-      await queryPostgres(env, `ALTER TABLE public.pdc_user_roles ADD COLUMN IF NOT EXISTS "company_name" TEXT`);
-      await queryPostgres(env, `ALTER TABLE public.pdc_user_roles ADD COLUMN IF NOT EXISTS "client_scope" JSONB`);
-    } catch (_) {}
-
     const checkSql = `SELECT "email" FROM public.pdc_user_roles WHERE LOWER(TRIM("email")) = $1 LIMIT 1`;
     const checkRes = await queryPostgres(env, checkSql, [target]);
     const isUpdate = (checkRes.rows?.length || 0) > 0;

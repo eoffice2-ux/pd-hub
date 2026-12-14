@@ -288,11 +288,11 @@ flowchart TD
 - [x] Fix shared `"EIU"` profile overwrite IDOR, sanitize `public/docs/WEBHOOKS.md`, escape webhook email HTML, and add security headers to `public/_headers`.
 
 #### M5.2: Performance, Hyperdrive & SQL Optimization
-- [ ] Implement request-scoped `pg.Client` reuse + `context.waitUntil(client.end())` + `withPostgresTransaction` in `functions/_lib/postgres.js`.
-- [ ] Eliminate N+1 loops in `registration-repo.js`, `section-repo.js`, and `feedback-repo.js` via SQL `JOIN`/`ANY`/`GROUP BY`/batch `INSERT`.
-- [ ] Replace full-table `SELECT *` scans in `report-data.js` and `feedback-summary.js` with SQL-filtered queries and aggregations.
-- [ ] Remove runtime `ALTER TABLE` / `CREATE TABLE` DDL from hot paths (`user-roles.js`, `pending-orgs.js`, `otp.js`, `email-log-repo.js`) and optimize `app-logs.js` + `/api/log/access`.
-- [ ] Draft non-destructive `sql_migrations/010_add_performance_indexes.sql` (`CREATE INDEX CONCURRENTLY IF NOT EXISTS`).
+- [x] Implement request-scoped `pg.Client` reuse + `context.waitUntil(client.end())` + `withPostgresTransaction` in `functions/_lib/postgres.js`.
+- [x] Eliminate N+1 loops in `registration-repo.js`, `section-repo.js`, and `feedback-repo.js` via SQL `JOIN`/`ANY`/`GROUP BY`/batch `INSERT`.
+- [x] Replace full-table `SELECT *` scans in `report-data.js` and `feedback-summary.js` with SQL-filtered queries and aggregations.
+- [x] Remove runtime `ALTER TABLE` / `CREATE TABLE` DDL from hot paths (`user-roles.js`, `pending-orgs.js`, `otp.js`, `email-log-repo.js`) and optimize `app-logs.js` + `/api/log/access`.
+- [x] Draft non-destructive `sql_migrations/010_add_performance_indexes.sql` (`CREATE INDEX CONCURRENTLY IF NOT EXISTS`).
 
 #### M5.3: Feature Logic Fixes & Backend Domain Split
 - [ ] Wrap course registration in `SELECT ... FOR UPDATE` transaction and exclude `'withdrawn'` rows consistently across registration, active sections, check-in, feedback, and reports.

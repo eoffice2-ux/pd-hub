@@ -1,4 +1,5 @@
-import { psqlFindOne, psqlInsertRow, psqlSelectRows, eqTrimLower } from "../psql-adapter.js";
+import { psqlFindOne, psqlInsertRow, psqlSelectRows, eqTrimLower, quoteTableForKey } from "../psql-adapter.js";
+import { queryPostgres } from "../postgres.js";
 import { cleanEmail, nowVietnamLocal, parsePsqlVietnamDate } from "./repo-utils.js";
 import { getRegistrationPsql } from "./registration-repo.js";
 
@@ -73,6 +74,38 @@ export async function getFormsForSectionPsql(env, email, sectionId) {
     return { allowed: true, count: 0, data: [] };
   }
 
+  const formIds = [...new Set(
+    mappings.map(m => String(m["form_id"] || m["form id"] || "").trim()).filter(Boolean)
+  )];
+  const mappingIds = [...new Set(
+    mappings.map(m => String(m["id"] || m["mapping_id"] || m["mapping id"] || "").trim()).filter(Boolean)
+  )];
+
+  const formMap = new Map();
+  const submittedKeySet = new Set();
+
+  if (formIds.length > 0 && mappingIds.length > 0) {
+    const formTable = quoteTableForKey(env, "FB_FORMS");
+    const subTable = quoteTableForKey(env, "FB_SUBMISSIONS");
+    const [formsRes, subsRes] = await Promise.all([
+      queryPostgres(env, `SELECT * FROM ${formTable} WHERE "form_id" = ANY($1::text[])`, [formIds]),
+      queryPostgres(
+        env,
+        `SELECT "form_id", "mapping_id" FROM ${subTable} WHERE LOWER(TRIM("trainee_id")) = $1 AND "mapping_id" = ANY($2::text[])`,
+        [clean, mappingIds]
+      )
+    ]);
+    for (const f of formsRes.rows || []) {
+      const fid = String(f.form_id || "").trim();
+      if (fid) formMap.set(fid, f);
+    }
+    for (const s of subsRes.rows || []) {
+      const fid = String(s.form_id || "").trim();
+      const mid = String(s.mapping_id || "").trim();
+      if (fid && mid) submittedKeySet.add(`${fid}::${mid}`);
+    }
+  }
+
   const data = [];
   const now = new Date();
   
@@ -81,11 +114,10 @@ export async function getFormsForSectionPsql(env, email, sectionId) {
     const mappingId = String(m["id"] || m["mapping_id"] || m["mapping id"] || "").trim();
     if (!formId || !mappingId) continue;
 
-    const form = await getFeedbackFormPsql(env, formId);
+    const form = formMap.get(formId);
     if (!form) continue;
 
-    const submission = await getFeedbackSubmissionPsql(env, formId, mappingId, clean);
-    const hasSubmitted = !!submission;
+    const hasSubmitted = submittedKeySet.has(`${formId}::${mappingId}`);
 
     const startVal = m["response starttime"] || m["response_starttime"];
     const endVal = m["response endtime"] || m["response_endtime"];
@@ -190,12 +222,22 @@ export async function submitFeedbackFormPsql(env, email, formId, mappingId, answ
       "section id": sectionId
     });
     
-    let counter = 1;
-    for (const [questionId, answer] of answerMap.entries()) {
-      const responseId = `${submissionId}-R${counter++}`;
-      await insertFeedbackResponsePsql(env, submissionId, questionId, answer, {
-        "response_id": responseId
-      });
+    if (answerMap.size > 0) {
+      const respTable = quoteTableForKey(env, "FB_RESPONSES");
+      const values = [];
+      const placeholders = [];
+      let counter = 1;
+      let pIdx = 1;
+      for (const [questionId, answer] of answerMap.entries()) {
+        const responseId = `${submissionId}-R${counter++}`;
+        placeholders.push(`($${pIdx++}, $${pIdx++}, $${pIdx++}, $${pIdx++})`);
+        values.push(responseId, submissionId, String(questionId || "").trim(), answer ?? "");
+      }
+      await queryPostgres(
+        env,
+        `INSERT INTO ${respTable} ("response_id", "submission_id", "question_id", "answer_value") VALUES ${placeholders.join(", ")}`,
+        values
+      );
     }
   }
 

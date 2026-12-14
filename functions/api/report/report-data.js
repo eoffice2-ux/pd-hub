@@ -33,10 +33,6 @@ export async function onRequestGet(context) {
     const spreadsheetId = getCoreSpreadsheetId(env);
     const feedbackSpreadsheetId = getFeedbackSpreadsheetId(env);
 
-    if (!spreadsheetId) {
-      throw new Error("Missing Core Spreadsheet ID.");
-    }
-
     // Fetch core data in parallel
     const [secRes, regRes, checkinRes, checkinPlanRes, courseRes, venueRes, traineeRes] = await Promise.all([
       fetchTableAsMatrix(env, "SECTION", spreadsheetId),
@@ -48,10 +44,10 @@ export async function onRequestGet(context) {
       fetchTableAsMatrix(env, "TRAINEE_PROFILE", spreadsheetId)
     ]);
 
-    // Fetch feedback data in parallel if feedbackSpreadsheetId is available
+    // Fetch feedback data in parallel if feedbackSpreadsheetId is available or sourced from PSQL
     let fbSecFormsRes = { values: [] };
     let fbSubmissionsRes = { values: [] };
-    if (feedbackSpreadsheetId) {
+    if (feedbackSpreadsheetId || getTableSource(env, "FB_SECTIONFORMS") === "psql" || getTableSource(env, "FB_SUBMISSIONS") === "psql") {
       const fbData = await Promise.all([
         fetchTableAsMatrix(env, "FB_SECTIONFORMS", feedbackSpreadsheetId),
         fetchTableAsMatrix(env, "FB_SUBMISSIONS", feedbackSpreadsheetId)
@@ -202,6 +198,7 @@ export async function onRequestGet(context) {
 
     // Map section attendee registrations
     const registrations = {}; // sectionId -> Array of { traineeId, registeredAt }
+    const regTraineeSets = {}; // sectionId -> Set of traineeId for O(1) dedup
     const regRegisteredAtIdx = regHeaders.indexOf("registered at");
     if (regSectionIdIdx !== -1 && regTraineeIdIdx !== -1 && regValues.length > 1) {
       for (let i = 1; i < regValues.length; i++) {
@@ -210,8 +207,12 @@ export async function onRequestGet(context) {
         const tid = normalizeEmail(row[regTraineeIdIdx]);
         const registeredAt = regRegisteredAtIdx !== -1 ? String(row[regRegisteredAtIdx] || "").trim() : "";
         if (!sid || !tid) continue;
-        if (!registrations[sid]) registrations[sid] = [];
-        if (!registrations[sid].some(r => r.traineeId === tid)) {
+        if (!registrations[sid]) {
+          registrations[sid] = [];
+          regTraineeSets[sid] = new Set();
+        }
+        if (!regTraineeSets[sid].has(tid)) {
+          regTraineeSets[sid].add(tid);
           registrations[sid].push({ traineeId: tid, registeredAt });
         }
       }
@@ -537,6 +538,7 @@ async function fetchTableAsMatrix(env, tableKey, spreadsheetId) {
     }
     return { values };
   } else {
+    if (!spreadsheetId) return { values: [] };
     const sheetName = getTableSheetName(env, tableKey);
     if (!sheetName) return { values: [] };
     return getSheetValues(env, spreadsheetId, `${quoteSheetName(sheetName)}!A:ZZ`).catch(() => ({ values: [] }));

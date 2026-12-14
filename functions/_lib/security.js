@@ -6,7 +6,7 @@ export function normalizeEmail(value) {
 }
 
 export function jsonResponse(data, status = 200, extraHeaders = {}) {
-  return new Response(JSON.stringify(data, null, 2), {
+  return new Response(JSON.stringify(data), {
     status,
     headers: {
       "content-type": "application/json;charset=UTF-8",
@@ -18,11 +18,12 @@ export function jsonResponse(data, status = 200, extraHeaders = {}) {
 }
 
 export function jsonResponseCacheable(data, status = 200, extraHeaders = {}) {
-  return new Response(JSON.stringify(data, null, 2), {
+  return new Response(JSON.stringify(data), {
     status,
     headers: {
       "content-type": "application/json;charset=UTF-8",
-      "cache-control": "no-cache, s-maxage=15",
+      "cache-control": "private, max-age=15",
+      "vary": "Authorization, Cookie",
       "x-content-type-options": "nosniff",
       ...extraHeaders
     }
