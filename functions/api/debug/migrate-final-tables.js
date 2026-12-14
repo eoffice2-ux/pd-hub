@@ -428,7 +428,3 @@ async function migrateTempOtp(env, spreadsheetId) {
   }
   return result;
 }
-
-export async function onRequestPost(context) {
-  return onRequestGet(context);
-}

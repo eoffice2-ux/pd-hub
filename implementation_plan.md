@@ -275,7 +275,7 @@ flowchart TD
 ### Consolidated Review Gate & Continuous Credential Maintenance (Pre-M5)
 - [x] Non-destructively update `credential.md` with any newly discovered secrets, API keys, webhook tokens, or OAuth/DB credentials surfaced during M1–M4 (append/update only; keep all credentials as-is, zero rotation).
 - [x] Synthesize M1–M4 outputs into `AUDIT_REPORT.md` ranked by severity (**P0 Critical**, **P1 High**, **P2 Medium/Low**) with exact file/line references and recommended fixes.
-- [ ] Review `AUDIT_REPORT.md` with user and confirm exact M5 scope before writing application code.
+- [x] Review `AUDIT_REPORT.md` with user and confirm exact M5 scope before writing application code.
 
 ### M5: Codebase Split & P0/P1 Fixes
 
@@ -308,9 +308,9 @@ flowchart TD
 - [x] Update `test-script/audit-dom-ids.mjs` and static assertion tests for extracted modules, and add `test-script/audit-esm-syntax.mjs`.
 
 ### M6: Post-Patch UAT Test Suite, QA Verification & Production Deploy
-- [ ] Draft comprehensive **Post-Patch UAT Test Suite** (`doc/UAT_TEST_SUITE.md` + executable `test-script/uat-post-patch.mjs`) covering all 5 UIs (`/`, `/trainee`, `/client`, `/report`, `/admin`), all 5 roles (`trainee`, `client`, `report_viewer`, `admin`, `super_user`), auth flows (OTP, PIN, Google/MS OAuth, `portal-switcher.js`), core workflows (course registration, check-in, survey submit, org disambiguation, client inquiry, report export/print, admin roles/logs/pending-orgs), edge cases, and security checks (`/api/debug/*` disabled in prod).
-- [ ] Run full automated test suite + `test-script/uat-post-patch.mjs` from `test-script/`.
-- [ ] Invoke `Independent QA Verifier` subagent against `wrangler pages dev` across all 5 UIs.
+- [x] Draft comprehensive **Post-Patch UAT Test Suite** (`doc/UAT_TEST_SUITE.md` + executable `test-script/uat-post-patch.mjs`) covering all 5 UIs (`/`, `/trainee`, `/client`, `/report`, `/admin`), all 5 roles (`trainee`, `client`, `report_viewer`, `admin`, `super_user`), auth flows (OTP, PIN, Google/MS OAuth, `portal-switcher.js`), core workflows (course registration, check-in, survey submit, org disambiguation, client inquiry, report export/print, admin roles/logs/pending-orgs), edge cases, and security checks (`/api/debug/*` disabled in prod).
+- [x] Run full automated test suite + `test-script/uat-post-patch.mjs` from `test-script/`.
+- [ ] Invoke `Independent QA Verifier` subagent against `wrangler pages dev` across all 5 UIs. *(Code/security QA Verifier PASSED; live Chrome DevTools browser check timed out waiting for user Chrome `Allow remote debugging?` prompt.)*
 - [ ] Deploy to Cloudflare Pages (`npx wrangler pages deploy public --branch production`) and verify `/api/health` + core portal flows.
 
 ---
