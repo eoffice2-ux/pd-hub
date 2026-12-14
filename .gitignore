@@ -7,6 +7,9 @@ node_modules/
 # Local scratch files
 scratch/
 
+# Local credentials backup (non-destructive, never commit)
+credential.md
+
 # Test scripts (local dev only)
 test-*.mjs
 test*.js

@@ -1,7 +1,10 @@
 import { issueSessionToken, jsonResponse, normalizeEmail, readJson } from "../../_lib/security.js";
+import { checkAuthRateLimit, rateLimitExceededResponse, recordAuthAttempt } from "../../_lib/rate-limit.js";
 import { isRealOtpEnabled, verifyStoredOtp } from "../../_lib/otp.js";
 import { appendAppLog } from "../../_lib/app-logs.js";
 import { getUserInfo, getUserRoles } from "../../_lib/user-roles.js";
+
+const ALLOWED_PUBLIC_OTP_SCOPES = ["client", "trainee"];
 
 export async function onRequestPost(context) {
   const env = context.env || {};
@@ -10,23 +13,41 @@ export async function onRequestPost(context) {
 
   const email = normalizeEmail(parsed.data.email);
   const otp = String(parsed.data.otp || "").trim();
-  const requestedScope = String(parsed.data.scope || parsed.data.audience || "client").toLowerCase();
-  const scope = ["client", "trainee", "all"].includes(requestedScope) ? requestedScope : "client";
+  const requestedScope = String(parsed.data.scope || parsed.data.audience || "client").toLowerCase().trim();
+  if (!ALLOWED_PUBLIC_OTP_SCOPES.includes(requestedScope)) {
+    return jsonResponse({ success: false, error: "Invalid OTP scope. Allowed scopes: client, trainee." }, 400);
+  }
+  const scope = requestedScope;
 
   if (!email || !email.includes("@")) {
     await appendAppLog(env, { event: "otp_verify", scope: "auth", email, success: false, detail: `Missing or invalid email (${scope}).`, request: context.request });
     return jsonResponse({ success: false, error: "Missing or invalid email." }, 400);
   }
 
+  const rate = await checkAuthRateLimit(env, context.request, {
+    bucket: "otp_verify",
+    email,
+    events: ["otp_verify"],
+    onlyFailed: true,
+    windowMinutes: 15,
+    maxPerEmail: 5,
+    maxPerIp: 20
+  });
+  if (!rate.allowed) {
+    return rateLimitExceededResponse(rate.retryAfterSeconds, "Too many failed OTP attempts. Please request a new code after 15 minutes.");
+  }
+
   if (isRealOtpEnabled(env)) {
     const verified = await verifyStoredOtp(env, { email, otp, scope });
     if (!verified.ok) {
+      recordAuthAttempt(context.request, { bucket: "otp_verify", email, windowMinutes: 15 });
       await appendAppLog(env, { event: "otp_verify", scope: "auth", email, success: false, detail: `${verified.error || "Invalid or expired OTP."} (${scope})`, request: context.request });
       return jsonResponse({ success: false, error: verified.error || "Invalid or expired OTP." }, 401);
     }
   } else {
     const expectedOtp = String(env.MOCK_OTP || "123456");
     if (otp !== expectedOtp) {
+      recordAuthAttempt(context.request, { bucket: "otp_verify", email, windowMinutes: 15 });
       await appendAppLog(env, { event: "otp_verify", scope: "auth", email, success: false, provider: "mock", detail: `Invalid mock OTP (${scope}).`, request: context.request });
       return jsonResponse({ success: false, error: "Invalid or expired OTP." }, 401);
     }

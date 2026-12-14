@@ -30,20 +30,48 @@ export function jsonResponseCacheable(data, status = 200, extraHeaders = {}) {
 }
 
 
+export function timingSafeEqual(a, b) {
+  const strA = String(a ?? "");
+  const strB = String(b ?? "");
+  const bytesA = new TextEncoder().encode(strA);
+  const bytesB = new TextEncoder().encode(strB);
+  const maxLen = Math.max(bytesA.length, bytesB.length);
+  let diff = bytesA.length ^ bytesB.length;
+  for (let i = 0; i < maxLen; i++) {
+    const ba = i < bytesA.length ? bytesA[i] : 0;
+    const bb = i < bytesB.length ? bytesB[i] : 0;
+    diff |= ba ^ bb;
+  }
+  return maxLen > 0 && diff === 0;
+}
+
+export function extractClientIp(request) {
+  return String(
+    request?.headers?.get("cf-connecting-ip") ||
+    request?.headers?.get("x-forwarded-for")?.split(",")[0] ||
+    ""
+  ).trim().slice(0, 120);
+}
+
 export function requireDebugToken(request, env = {}) {
   const expected = String(env.DEBUG_TOKEN || "").trim();
   if (!expected) {
-    return { ok: true, configured: false };
+    return {
+      ok: false,
+      configured: false,
+      response: jsonResponse({
+        success: false,
+        error: "Debug access disabled."
+      }, 403)
+    };
   }
-  const url = new URL(request.url);
   const provided = String(
     request.headers.get("x-debug-token") ||
     request.headers.get("x-pd-debug-token") ||
-    url.searchParams.get("debugToken") ||
     ""
   ).trim();
 
-  if (!provided || provided !== expected) {
+  if (!provided || !timingSafeEqual(provided, expected)) {
     return {
       ok: false,
       configured: true,
@@ -69,9 +97,15 @@ export async function readJson(request) {
   }
 }
 
+const ALLOWED_TOKEN_SCOPES = ["client", "trainee", "admin", "super_user", "report_viewer"];
+
 export async function issueSessionToken(email, env = {}, scope = "client", extraRoles = []) {
   const cleanEmail = normalizeEmail(email);
-  const safeScope = ["client", "trainee", "admin", "super_user", "report_viewer", "all"].includes(String(scope || "").toLowerCase()) ? String(scope).toLowerCase() : "client";
+  const requestedScope = String(scope || "client").toLowerCase().trim();
+  if (!ALLOWED_TOKEN_SCOPES.includes(requestedScope)) {
+    throw new Error(`Invalid session scope: ${requestedScope}`);
+  }
+  const safeScope = requestedScope;
   const now = Math.floor(Date.now() / 1000);
   const ttl = Number(env.SESSION_TTL_SECONDS || DEFAULT_SESSION_TTL_SECONDS);
 
@@ -131,8 +165,9 @@ export async function requireSessionScope(request, env = {}, allowedScopes = ["c
     };
   }
 
-  const allowed = new Set([...(allowedScopes || []), "all"]);
-  const userRoles = new Set(verified.session.roles || [verified.session.scope]);
+  const allowed = new Set(allowedScopes || []);
+  const rawRoles = Array.isArray(verified.session.roles) ? verified.session.roles : [verified.session.scope];
+  const userRoles = new Set(rawRoles.map(r => String(r || "").toLowerCase().trim()).filter(r => r && r !== "all"));
 
   // If user has super_user or admin, also grant client scope so portal switching works cleanly
   if (userRoles.has("super_user")) {
@@ -145,7 +180,7 @@ export async function requireSessionScope(request, env = {}, allowedScopes = ["c
   }
 
   // Check if any user role overlaps with allowed scopes
-  const hasAccess = [...allowed].some(sc => userRoles.has(sc) || verified.session.scope === sc);
+  const hasAccess = [...allowed].some(sc => userRoles.has(sc) || (verified.session.scope !== "all" && verified.session.scope === sc));
 
   if (!hasAccess) {
     return {
@@ -241,9 +276,14 @@ export async function verifySessionToken(token, env = {}) {
 
   const encodedPayload = parts[1];
   const providedSignature = parts[2];
-  const expectedSignature = await sign(encodedPayload, env);
+  let expectedSignature;
+  try {
+    expectedSignature = await sign(encodedPayload, env);
+  } catch (err) {
+    return { ok: false, error: err?.message || "Server session verification error." };
+  }
 
-  if (providedSignature !== expectedSignature) {
+  if (!timingSafeEqual(providedSignature, expectedSignature)) {
     return { ok: false, error: "Unauthorized. Invalid session signature." };
   }
 
@@ -262,8 +302,46 @@ export async function verifySessionToken(token, env = {}) {
   return { ok: true, session };
 }
 
+export async function signHmacPayload(payloadObj, env = {}, ttlSeconds = 600) {
+  const now = Math.floor(Date.now() / 1000);
+  const payload = { ...payloadObj, iat: now, exp: now + ttlSeconds };
+  const encodedPayload = base64UrlEncode(JSON.stringify(payload));
+  const signature = await sign(encodedPayload, env);
+  return `${encodedPayload}.${signature}`;
+}
+
+export async function verifyHmacPayload(tokenStr, env = {}) {
+  const parts = String(tokenStr || "").split(".");
+  if (parts.length !== 2) return { ok: false, error: "Malformed signed payload." };
+  const [encodedPayload, providedSig] = parts;
+  let expectedSig;
+  try {
+    expectedSig = await sign(encodedPayload, env);
+  } catch (err) {
+    return { ok: false, error: err?.message || "Signature verification error." };
+  }
+  if (!timingSafeEqual(providedSig, expectedSig)) {
+    return { ok: false, error: "Invalid payload signature." };
+  }
+  try {
+    const payload = JSON.parse(base64UrlDecode(encodedPayload));
+    const now = Math.floor(Date.now() / 1000);
+    if (payload.exp && payload.exp < now) {
+      return { ok: false, error: "Signed payload expired." };
+    }
+    return { ok: true, payload };
+  } catch {
+    return { ok: false, error: "Invalid payload JSON." };
+  }
+}
+
 async function sign(value, env = {}) {
-  const secret = String(env.API_SESSION_SECRET || "pd-onestop-dev-secret-change-me");
+  const configuredSecret = String(env.API_SESSION_SECRET || "").trim();
+  const isExplicitMock = String(env.DB_MODE || "").toLowerCase() === "mock" && !env.HYPERDRIVE;
+  const secret = configuredSecret || (isExplicitMock ? "pd-onestop-dev-secret-change-me" : "");
+  if (!secret) {
+    throw new Error("Server misconfiguration: API_SESSION_SECRET is required.");
+  }
   const key = await crypto.subtle.importKey(
     "raw",
     new TextEncoder().encode(secret),

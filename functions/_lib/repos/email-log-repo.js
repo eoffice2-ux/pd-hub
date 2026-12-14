@@ -9,6 +9,7 @@ const SHEET_HEADERS = ["timestamp", "app", "user_email", "otp", "sending_service
 export async function logEmailAttempt(env, { app, userEmail, otp, sendingService, status, detail = "" }) {
   const timestamp = nowVietnamLocal();
   const cleanUserEmail = normalizeEmail(userEmail);
+  const maskedOtp = otp ? "******" : "";
 
   if (getTableSource(env, "EMAIL_LOG") === "psql") {
     try {
@@ -29,11 +30,11 @@ export async function logEmailAttempt(env, { app, userEmail, otp, sendingService
         )
       `);
 
-      // Insert record
+      // Insert record (OTP masked; never persist plaintext OTP)
       await queryPostgres(env, `
         INSERT INTO ${tableName} (app, user_email, otp, sending_service, status, timestamp, detail)
         VALUES ($1, $2, $3, $4, $5, $6, $7)
-      `, [app, cleanUserEmail, otp, sendingService, status, timestamp, detail]);
+      `, [app, cleanUserEmail, maskedOtp, sendingService, status, timestamp, detail]);
 
       // Prune database to last 100 rows
       await queryPostgres(env, `
@@ -59,7 +60,7 @@ export async function logEmailAttempt(env, { app, userEmail, otp, sendingService
 
       await ensureEmailLogSheetExists(env, spreadsheetId, sheetName);
 
-      const row = [timestamp, app, cleanUserEmail, otp, sendingService, status, detail];
+      const row = [timestamp, app, cleanUserEmail, maskedOtp, sendingService, status, detail];
       await appendSheetValues(env, spreadsheetId, `${quoteSheetName(sheetName)}!A:G`, [row], "USER_ENTERED");
 
       // Prune Google Sheet to keep last 100 rows (plus header)
@@ -171,9 +172,9 @@ export async function getRecentEmailLogsPsql(env, limit = 50) {
   try {
     const psqlName = getTablePsqlName(env, "EMAIL_LOG") || "public.pdc_email_log";
     const tableName = quoteIdentifierPath(psqlName, "EMAIL_LOG table");
-    const result = await queryPostgres(env, `SELECT * FROM ${tableName} ORDER BY timestamp DESC LIMIT $1`, [limit]);
-    if (!result.ok) throw new Error(result.error);
-    return { ok: true, rows: result.rows };
+    const result = await queryPostgres(env, `SELECT "id", "app", "user_email", "sending_service", "status", "timestamp", "detail" FROM ${tableName} ORDER BY timestamp DESC LIMIT $1`, [limit]);
+    const rows = (result.rows || []).map((r) => ({ ...r, otp: "******" }));
+    return { ok: true, rows };
   } catch (err) {
     return { ok: false, error: err.message };
   }

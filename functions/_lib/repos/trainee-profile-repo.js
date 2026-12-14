@@ -1,6 +1,7 @@
 import { psqlFindOne, psqlInsertRow, psqlUpdateRows, psqlUpsertByKey, eqTrimLower } from "../psql-adapter.js";
 import { cleanEmail, objectPick, nowVietnamLocal } from "./repo-utils.js";
 import { queryPostgres } from "../postgres.js";
+import { timingSafeEqual } from "../security.js";
 
 export async function getTraineeProfilePsql(env, email, options = {}) {
   const clean = cleanEmail(email);
@@ -16,15 +17,16 @@ export async function getTraineeAccessTypePsql(env, email) {
 }
 
 export async function verifyTraineePinPsql(env, email, pin) {
+  const inputPin = String(pin ?? "").trim();
+  if (!/^\d{4}$/.test(inputPin)) return { ok: false, reason: "invalid_format" };
   const row = await getTraineeProfilePsql(env, email);
   if (!row) return { ok: false, reason: "not_found" };
   const expectedVal = row["trainee pin"];
-  if (expectedVal === null || expectedVal === undefined || expectedVal === "") {
+  if (expectedVal === null || expectedVal === undefined || String(expectedVal).trim() === "") {
     return { ok: false, reason: "no_pin", row };
   }
-  const expected = String(expectedVal).padStart(4, "0");
-  const inputPin = String(pin || "").trim().padStart(4, "0");
-  return { ok: expected === inputPin, row };
+  const expected = String(expectedVal).trim().padStart(4, "0");
+  return { ok: timingSafeEqual(expected, inputPin), row };
 }
 
 export async function setTraineePinPsql(env, email, pin, options = {}) {

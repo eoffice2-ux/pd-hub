@@ -161,25 +161,25 @@ To run the automated test suite across all portals:
 # In '3. Cloudflare PDHub/step 44 - Production Stable':
 
 # 1. Test OAuth Multi-Domain & Multi-Role RBAC
-node test-oauth-multirole.mjs
+node test-script/test-oauth-multirole.mjs
 
 # 2. Test Section Status ('Registration Ready') & Type ('community') Expansion
-node test-section-status-type-expansion.mjs
+node test-script/test-section-status-type-expansion.mjs
 
 # 3. Test Trainee Organization Disambiguation & Profile First-Login
-node test-trainee-profile-org-disambig.mjs
+node test-script/test-trainee-profile-org-disambig.mjs
 
 # 4. Audit DOM ID null-safety across all HTML pages
-node audit-dom-ids.mjs
+node test-script/audit-dom-ids.mjs
 
 # 5. Test Class Detail Report Tab, Question Types, and Email Reveal Audit
-node test-class-report-tab.mjs
+node test-script/test-class-report-tab.mjs
 
 # 6. Test Operational Logs enhancements and scope filters
-node test-operational-logs-enhancements.mjs
+node test-script/test-operational-logs-enhancements.mjs
 
 # 7. Test Registration and OTP Fixes
-node test-registration-otp-fixes.mjs
+node test-script/test-registration-otp-fixes.mjs
 ```
 
 ---

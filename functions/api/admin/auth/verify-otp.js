@@ -1,5 +1,6 @@
 import { isRealOtpEnabled, verifyStoredOtp } from "../../../_lib/otp.js";
 import { isAdminEmail, issueSessionToken, jsonResponse, normalizeEmail, readJson } from "../../../_lib/security.js";
+import { checkAuthRateLimit, rateLimitExceededResponse, recordAuthAttempt } from "../../../_lib/rate-limit.js";
 import { appendAppLog } from "../../../_lib/app-logs.js";
 import { getUserRoles, getUserInfo } from "../../../_lib/user-roles.js";
 
@@ -14,11 +15,26 @@ export async function onRequestPost(context) {
     await appendAppLog(env, { event: "admin_login", scope: "auth", email, success: false, detail: "Missing or invalid email.", request: context.request });
     return jsonResponse({ success: false, error: "Missing or invalid email." }, 400);
   }
+
+  const rate = await checkAuthRateLimit(env, context.request, {
+    bucket: "admin_otp_verify",
+    email,
+    events: ["admin_login"],
+    onlyFailed: true,
+    windowMinutes: 15,
+    maxPerEmail: 5,
+    maxPerIp: 15
+  });
+  if (!rate.allowed) {
+    return rateLimitExceededResponse(rate.retryAfterSeconds, "Too many failed admin login attempts. Please wait 15 minutes.");
+  }
+
   // Allow: in ADMIN_EMAILS env OR has a valid admin/report role in pdc_user_roles
   const isEnvAdmin = isAdminEmail(email, env);
   const roles = await getUserRoles(env, email);
   const hasAccess = isEnvAdmin || roles.includes("super_user") || roles.includes("admin") || roles.includes("report_viewer");
   if (!hasAccess) {
+    recordAuthAttempt(context.request, { bucket: "admin_otp_verify", email, windowMinutes: 15 });
     await appendAppLog(env, { event: "admin_login", scope: "auth", email, success: false, detail: "Email not authorized for admin/report access.", request: context.request });
     return jsonResponse({ success: false, error: "This email is not authorized for admin or report access." }, 403);
   }
@@ -29,6 +45,7 @@ export async function onRequestPost(context) {
 
   const verified = await verifyStoredOtp(env, { email, otp, scope: "admin" });
   if (!verified.ok) {
+    recordAuthAttempt(context.request, { bucket: "admin_otp_verify", email, windowMinutes: 15 });
     await appendAppLog(env, { event: "admin_login", scope: "auth", email, success: false, detail: verified.error || "Invalid or expired OTP.", request: context.request });
     return jsonResponse({ success: false, error: verified.error || "Invalid or expired OTP." }, 401);
   }

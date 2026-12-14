@@ -1,5 +1,5 @@
 import { getOAuthSettings } from "../../../_lib/repos/system-settings-repo.js";
-import { jsonResponse } from "../../../_lib/security.js";
+import { jsonResponse, signHmacPayload } from "../../../_lib/security.js";
 
 const ALLOWED_OAUTH_DOMAINS = [
   "pd-onestop.pages.dev",
@@ -8,11 +8,28 @@ const ALLOWED_OAUTH_DOMAINS = [
   "127.0.0.1"
 ];
 
+export function isAllowedOAuthHost(hostname = "") {
+  const h = String(hostname || "").toLowerCase().trim();
+  return ALLOWED_OAUTH_DOMAINS.includes(h) || h.endsWith(".pd-onestop.pages.dev");
+}
+
+export function resolveAllowedOAuthOrigin(request, env = {}, candidateOrigin = "") {
+  const fallback = `https://${String(env.OAUTH_DEFAULT_DOMAIN || "pd-onestop.centralhub.io.vn").trim()}`;
+  const candidates = [candidateOrigin, request?.url].filter(Boolean);
+  for (const raw of candidates) {
+    try {
+      const parsed = new URL(raw);
+      if ((parsed.protocol === "https:" || (parsed.protocol === "http:" && (parsed.hostname === "localhost" || parsed.hostname === "127.0.0.1"))) && isAllowedOAuthHost(parsed.hostname)) {
+        return `${parsed.protocol}//${parsed.host}`;
+      }
+    } catch (_) {}
+  }
+  return fallback;
+}
+
 export function resolveOAuthRedirectUri(request, env) {
   const url = new URL(request.url);
-  const hostname = url.hostname.toLowerCase();
-
-  if (ALLOWED_OAUTH_DOMAINS.includes(hostname) || hostname.endsWith(".pd-onestop.pages.dev")) {
+  if (isAllowedOAuthHost(url.hostname)) {
     return `${url.protocol}//${url.host}/api/auth/oauth/callback`;
   }
 
@@ -31,15 +48,17 @@ export async function onRequestGet(context) {
   const settings = await getOAuthSettings(env);
   const redirectUri = resolveOAuthRedirectUri(request, env);
 
-  // Generate random nonce and state
+  // Generate random nonce and HMAC-signed state
   const nonce = crypto.randomUUID().replace(/-/g, "");
-  const statePayload = {
+  const allowedOrigin = resolveAllowedOAuthOrigin(request, env);
+  const stateStr = await signHmacPayload({
     nonce,
     portal,
     provider,
-    origin: `${url.protocol}//${url.host}`
-  };
-  const stateStr = btoa(JSON.stringify(statePayload)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+    origin: allowedOrigin
+  }, env, 600);
+  const secureFlag = url.protocol === "https:" ? "; Secure" : "";
+  const nonceCookie = `pd_oauth_nonce=${encodeURIComponent(nonce)}; Path=/api/auth/oauth; HttpOnly; SameSite=Lax; Max-Age=600${secureFlag}`;
 
   if (provider === "google") {
     if (!settings.google.clientId) {
@@ -57,7 +76,13 @@ export async function onRequestGet(context) {
     authUrl.searchParams.set("state", stateStr);
     authUrl.searchParams.set("prompt", "select_account");
 
-    return Response.redirect(authUrl.toString(), 302);
+    return new Response(null, {
+      status: 302,
+      headers: {
+        Location: authUrl.toString(),
+        "Set-Cookie": nonceCookie
+      }
+    });
   }
 
   if (provider === "microsoft" || provider === "ms") {
@@ -77,7 +102,13 @@ export async function onRequestGet(context) {
     authUrl.searchParams.set("state", stateStr);
     authUrl.searchParams.set("prompt", "select_account");
 
-    return Response.redirect(authUrl.toString(), 302);
+    return new Response(null, {
+      status: 302,
+      headers: {
+        Location: authUrl.toString(),
+        "Set-Cookie": nonceCookie
+      }
+    });
   }
 
   return jsonResponse({ success: false, error: "Invalid provider. Must be 'google' or 'microsoft'." }, 400);

@@ -309,14 +309,15 @@ export async function listUserRoles(env) {
       return (res.rows || []).map((r, i) => {
         const roles = parseRolesList(r.roles, r.role);
         return {
-          ...r,
           email: normalizeEmail(r.email),
           role: String(r.role || roles[0] || "").toLowerCase().trim(),
           roles: roles.length > 0 ? roles : [String(r.role || "").toLowerCase().trim()].filter(Boolean),
           companyId: r.company_id || "",
           companyName: r.company_name || "",
           clientScope: r.client_scope || null,
+          assignedBy: r.assignedBy || "",
           assignedAt: r.assignedAt ? (typeof r.assignedAt === "string" ? r.assignedAt : new Date(r.assignedAt).toISOString()) : "",
+          hasPin: String(r.pin || "").trim() !== "",
           rowIndex: i + 1
         };
       });
@@ -329,12 +330,14 @@ export async function listUserRoles(env) {
     const rows = await _readAll(env);
     return rows.map(r => {
       const roles = parseRolesList(r.roles || r.role, r.role);
+      const { pin, ...rest } = r;
       return {
-        ...r,
+        ...rest,
         roles: roles.length > 0 ? roles : [r.role].filter(Boolean),
         companyId: "",
         companyName: "",
-        clientScope: null
+        clientScope: null,
+        hasPin: String(pin || "").trim() !== ""
       };
     });
   } catch (_) {

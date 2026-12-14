@@ -1,4 +1,4 @@
-import { jsonResponse } from "../../../_lib/security.js";
+import { jsonResponse, timingSafeEqual } from "../../../_lib/security.js";
 import { sendRegistrationConfirmation } from "../../../_lib/registration-mailer.js";
 
 export async function onRequestPost(context) {
@@ -6,8 +6,9 @@ export async function onRequestPost(context) {
   const request = context.request;
 
   // 1. Authenticate AppSheet Webhook
-  const secret = request.headers.get("x-appsheet-secret");
-  if (!secret || secret !== env.APPSHEET_WEBHOOK_SECRET) {
+  const secret = String(request.headers.get("x-appsheet-secret") || "").trim();
+  const expected = String(env.APPSHEET_WEBHOOK_SECRET || "").trim();
+  if (!expected || !secret || !timingSafeEqual(secret, expected)) {
     return jsonResponse({ success: false, error: "Unauthorized webhook" }, 401);
   }
 

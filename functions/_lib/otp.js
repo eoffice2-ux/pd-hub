@@ -139,26 +139,22 @@ export async function verifyStoredOtp(env, { email, otp, scope = "client" }) {
   if (getTableSource(env, "OTP") === "psql") {
     const expectedHash = await hashOtp(env, cleanEmail, cleanOtp);
     const sql = `
-      SELECT "otp_hash", "expires_at", "used_at", "created_at"
-      FROM public.temp_otp
-      WHERE LOWER(TRIM("email")) = $1 
-        AND ("scope" = $2 OR "scope" = 'all')
+      UPDATE public.temp_otp
+      SET "used_at" = NOW()
+      WHERE LOWER(TRIM("email")) = $1
+        AND "scope" = $2
+        AND "otp_hash" = $3
         AND "used_at" IS NULL
         AND "expires_at" > NOW()
-      ORDER BY "created_at" DESC
+      RETURNING "otp_hash", "expires_at", "used_at", "created_at"
     `;
-    const result = await queryPostgres(env, sql, [cleanEmail, requestedScope]);
+    const result = await queryPostgres(env, sql, [cleanEmail, requestedScope, expectedHash]);
     const rows = result.rows || [];
     if (rows.length === 0) return { ok: false, error: "Invalid or expired OTP." };
 
-    const matchedRow = rows.find((r) => {
-      const rowHash = String(r.otp_hash || "").trim();
-      return rowHash === expectedHash || rowHash === cleanOtp;
-    });
-
+    const matchedRow = rows.find((r) => String(r.otp_hash || "").trim() === expectedHash);
     if (!matchedRow) return { ok: false, error: "Invalid OTP." };
 
-    await queryPostgres(env, `UPDATE public.temp_otp SET "used_at" = NOW() WHERE LOWER(TRIM("email")) = $1 AND ("scope" = $2 OR "scope" = 'all')`, [cleanEmail, requestedScope]);
     return { ok: true };
   }
 
@@ -217,7 +213,7 @@ export async function sendOtpEmail(env, { to, otp, scope = "client" }) {
     await logEmailAttempt(env, {
       app: appVal,
       userEmail: to,
-      otp,
+      otp: "******",
       sendingService: service,
       status,
       detail
@@ -272,7 +268,12 @@ function indexMap(headers) {
 }
 
 async function hashOtp(env, email, otp) {
-  const secret = String(env.OTP_SECRET || env.API_SESSION_SECRET || "pd-onestop-dev-secret-change-me");
+  const configuredSecret = String(env.OTP_SECRET || env.API_SESSION_SECRET || "").trim();
+  const isExplicitMock = String(env.DB_MODE || "").toLowerCase() === "mock" && !env.HYPERDRIVE;
+  const secret = configuredSecret || (isExplicitMock ? "pd-onestop-dev-secret-change-me" : "");
+  if (!secret) {
+    throw new Error("Server misconfiguration: OTP_SECRET or API_SESSION_SECRET is required.");
+  }
   const key = await crypto.subtle.importKey(
     "raw",
     new TextEncoder().encode(secret),

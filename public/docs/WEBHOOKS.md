@@ -38,7 +38,7 @@ flowchart LR
 - **Headers:**
   ```http
   Content-Type: application/json
-  x-appsheet-secret: radoenstring#$appsheet2026
+  x-appsheet-secret: <APPSHEET_WEBHOOK_SECRET>
   ```
 - **Payload Schema:**
   ```json
@@ -59,7 +59,7 @@ flowchart LR
 - **Headers:**
   ```http
   Content-Type: application/json
-  x-appsheet-secret: radoenstring#$appsheet2026
+  x-appsheet-secret: <APPSHEET_WEBHOOK_SECRET>
   ```
 - **Payload Schema:**
   ```json
@@ -88,7 +88,7 @@ flowchart LR
    - **Action type:** `Call a webhook`
    - **URL:** `https://your-domain.pages.dev/api/webhooks/appsheet/update-schedule`
    - **HTTP Method:** `POST`
-   - **HTTP Headers:** `x-appsheet-secret: radoenstring#$appsheet2026`
+   - **HTTP Headers:** `x-appsheet-secret: <APPSHEET_WEBHOOK_SECRET>`
    - **Body Template:** JSON schema matching Section 2.1 above.
 
 ### Bot 2: Registration Cancellation Bot
@@ -103,5 +103,5 @@ flowchart LR
    - **Action type:** `Call a webhook`
    - **URL:** `https://your-domain.pages.dev/api/webhooks/appsheet/cancel-registration`
    - **HTTP Method:** `POST`
-   - **HTTP Headers:** `x-appsheet-secret: radoenstring#$appsheet2026`
+   - **HTTP Headers:** `x-appsheet-secret: <APPSHEET_WEBHOOK_SECRET>`
    - **Body Template:** JSON schema matching Section 2.2 above.

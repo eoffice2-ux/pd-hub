@@ -1,3 +1,11 @@
+function escapeHtml(value) {
+  return String(value ?? "").replace(/[&<>'"]/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", "'": "&#39;", '"': "&quot;" }[ch]));
+}
+
+function escapeMultiline(value) {
+  return escapeHtml(String(value ?? "").replace(/<br\s*\/?>/gi, "\n")).replace(/\n/g, "<br>");
+}
+
 export function buildCancellationEmailHtml(data) {
   const { traineeName, courseNameEn, sectionId, sectionDateRaw } = data;
   const url = "https://pd-onestop.pages.dev/trainee";
@@ -27,12 +35,12 @@ export function buildCancellationEmailHtml(data) {
     </div>
     <div class="content">
       <h3>&#128683; Registration Cancelled</h3>
-      <p>Dear <strong>${traineeName || 'Trainee'}</strong>,</p>
+      <p>Dear <strong>${escapeHtml(traineeName || 'Trainee')}</strong>,</p>
       <p>Your registration for the following course has been cancelled.</p>
       <div class="details">
-        <div class="detail-row"><span class="label">Course Name:</span><span class="value">${courseNameEn}</span></div>
-        <div class="detail-row"><span class="label">Section ID:</span><span class="value">${sectionId}</span></div>
-        <div class="detail-row"><span class="label">&#128197; Schedule:</span><span class="value">${sectionDateRaw}</span></div>
+        <div class="detail-row"><span class="label">Course Name:</span><span class="value">${escapeHtml(courseNameEn)}</span></div>
+        <div class="detail-row"><span class="label">Section ID:</span><span class="value">${escapeHtml(sectionId)}</span></div>
+        <div class="detail-row"><span class="label">&#128197; Schedule:</span><span class="value">${escapeMultiline(sectionDateRaw)}</span></div>
       </div>
       <h4>&#128206; Calendar Cancellation Attached</h4>
       <p>A calendar cancellation file is attached to this email. Opening it should automatically remove the event from your calendar.</p>
@@ -82,14 +90,14 @@ export function buildUpdateEmailHtml(data) {
     </div>
     <div class="content">
       <h3>&#128197; Schedule Update</h3>
-      <p>Dear <strong>${traineeName || 'Trainee'}</strong>,</p>
+      <p>Dear <strong>${escapeHtml(traineeName || 'Trainee')}</strong>,</p>
       <p>The schedule for your registered course has been updated.</p>
       <div class="details">
-        <div class="detail-row"><span class="label">Course Name:</span><span class="value">${courseNameEn}</span></div>
-        <div class="detail-row"><span class="label">Section ID:</span><span class="value">${sectionId}</span></div>
-        <div class="detail-row"><span class="label">Old Schedule:</span><span class="value old-date">${oldSectionDateRaw}</span></div>
-        <div class="detail-row"><span class="label">New Schedule:</span><span class="value new-date">${newSectionDateRaw}</span></div>
-        <div class="detail-row"><span class="label">&#128205; Venue:</span><span class="value">${venue}</span></div>
+        <div class="detail-row"><span class="label">Course Name:</span><span class="value">${escapeHtml(courseNameEn)}</span></div>
+        <div class="detail-row"><span class="label">Section ID:</span><span class="value">${escapeHtml(sectionId)}</span></div>
+        <div class="detail-row"><span class="label">Old Schedule:</span><span class="value old-date">${escapeMultiline(oldSectionDateRaw)}</span></div>
+        <div class="detail-row"><span class="label">New Schedule:</span><span class="value new-date">${escapeMultiline(newSectionDateRaw)}</span></div>
+        <div class="detail-row"><span class="label">&#128205; Venue:</span><span class="value">${escapeHtml(venue)}</span></div>
       </div>
       <h4>&#128206; Calendar Update Attached</h4>
       <p>A calendar update file is attached to this email. Opening it will update the event times on your calendar.</p>

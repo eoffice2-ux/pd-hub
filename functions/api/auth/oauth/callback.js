@@ -1,8 +1,23 @@
 import { getOAuthSettings } from "../../../_lib/repos/system-settings-repo.js";
-import { getUserRoles, setUserRoles } from "../../../_lib/user-roles.js";
-import { issueSessionToken, normalizeEmail, jsonResponse } from "../../../_lib/security.js";
+import { getUserRoles } from "../../../_lib/user-roles.js";
+import { issueSessionToken, normalizeEmail, timingSafeEqual, verifyHmacPayload } from "../../../_lib/security.js";
 import { appendAppLog } from "../../../_lib/app-logs.js";
-import { resolveOAuthRedirectUri } from "./login.js";
+import { resolveAllowedOAuthOrigin, resolveOAuthRedirectUri } from "./login.js";
+
+function escapeHtml(value) {
+  return String(value || "").replace(/[&<>'"]/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", "'": "&#39;", '"': "&quot;" }[ch]));
+}
+
+function getCookieValue(request, name) {
+  const cookieHeader = request?.headers?.get("cookie") || "";
+  for (const part of cookieHeader.split(";")) {
+    const idx = part.indexOf("=");
+    if (idx <= 0) continue;
+    const k = part.slice(0, idx).trim();
+    if (k === name) return decodeURIComponent(part.slice(idx + 1).trim());
+  }
+  return "";
+}
 
 function parseJwtPayload(token) {
   try {
@@ -31,29 +46,49 @@ export async function onRequestGet(context) {
   const error = url.searchParams.get("error");
   const errorDescription = url.searchParams.get("error_description");
 
-  // Decode state early
-  let state = {};
-  try {
-    let b64 = stateStr.replace(/-/g, "+").replace(/_/g, "/");
-    const pad = b64.length % 4;
-    if (pad) b64 += "=".repeat(4 - pad);
-    state = JSON.parse(atob(b64));
-  } catch (_) {
-    state = { portal: "trainee", provider: "google" };
-  }
+  const stateVerification = await verifyHmacPayload(stateStr, env);
+  const state = stateVerification.ok ? stateVerification.payload : { portal: "trainee", provider: "google" };
 
-  const provider = String(state.provider || "google").toLowerCase();
-  const portal = String(state.portal || "trainee").toLowerCase();
-  const origin = state.origin || `${url.protocol}//${url.host}`;
+  const ALLOWED_PORTALS = ["trainee", "client", "report", "admin"];
+  const rawPortal = String(state.portal || "trainee").toLowerCase().trim();
+  const portal = ALLOWED_PORTALS.includes(rawPortal) ? rawPortal : "trainee";
+  const provider = String(state.provider || "google").toLowerCase().trim();
+  const origin = resolveAllowedOAuthOrigin(request, env, state.origin);
   const portalPath = portal === "admin" ? "/admin" : (portal === "report" ? "/report.html" : (portal === "client" ? "/client" : "/trainee"));
+
+  const secureFlag = url.protocol === "https:" ? "; Secure" : "";
+  const clearNonceCookie = `pd_oauth_nonce=; Path=/api/auth/oauth; HttpOnly; SameSite=Lax; Max-Age=0${secureFlag}`;
 
   if (error) {
     const errorMsg = errorDescription ? `${error}: ${errorDescription}` : error;
-    return Response.redirect(`${origin}${portalPath}?oauth_error=${encodeURIComponent(errorMsg)}`, 302);
+    return new Response(null, {
+      status: 302,
+      headers: {
+        Location: `${origin}${portalPath}?oauth_error=${encodeURIComponent(errorMsg)}`,
+        "Set-Cookie": clearNonceCookie
+      }
+    });
   }
 
   if (!code) {
-    return Response.redirect(`${origin}${portalPath}?oauth_error=${encodeURIComponent("Missing authorization code from OAuth provider.")}`, 302);
+    return new Response(null, {
+      status: 302,
+      headers: {
+        Location: `${origin}${portalPath}?oauth_error=${encodeURIComponent("Missing authorization code from OAuth provider.")}`,
+        "Set-Cookie": clearNonceCookie
+      }
+    });
+  }
+
+  const cookieNonce = getCookieValue(request, "pd_oauth_nonce");
+  if (!stateVerification.ok || !state.nonce || !cookieNonce || !timingSafeEqual(state.nonce, cookieNonce)) {
+    return new Response(null, {
+      status: 302,
+      headers: {
+        Location: `${origin}${portalPath}?oauth_error=${encodeURIComponent("Invalid or expired OAuth state. Please try signing in again.")}`,
+        "Set-Cookie": clearNonceCookie
+      }
+    });
   }
 
   const redirectUri = resolveOAuthRedirectUri(request, env);
@@ -87,6 +122,9 @@ export async function onRequestGet(context) {
       const idPayload = parseJwtPayload(tokenJson.id_token);
       if (!idPayload || !idPayload.email) {
         throw new Error("Unable to extract verified email from Google ID token.");
+      }
+      if (idPayload.email_verified === false) {
+        throw new Error("Google email address is not verified.");
       }
 
       verifiedEmail = normalizeEmail(idPayload.email);
@@ -189,7 +227,7 @@ export async function onRequestGet(context) {
   <div class="card">
     <div class="spinner"></div>
     <h3>Sign-in Successful</h3>
-    <p style="font-size: 14px; color: #64748b;">Redirecting as <b>${verifiedEmail}</b>...</p>
+    <p style="font-size: 14px; color: #64748b;">Redirecting as <b>${escapeHtml(verifiedEmail)}</b>...</p>
   </div>
   <script>
     try {
@@ -253,9 +291,7 @@ export async function onRequestGet(context) {
       localStorage.setItem("sessionToken", token);
       localStorage.setItem("userRoles", JSON.stringify(roles));
 
-      // Also set cookie for cross-portal sharing
-      document.cookie = "pd_session=" + encodeURIComponent(token) + "; path=/; max-age=28800; SameSite=Lax; Secure";
-      document.cookie = "pd_user=" + encodeURIComponent(email) + "; path=/; max-age=28800; SameSite=Lax; Secure";
+      // pd_session is set strictly via HttpOnly Set-Cookie response header
     } catch(e) {
       console.error(e);
     }
@@ -264,12 +300,14 @@ export async function onRequestGet(context) {
 </body>
 </html>`;
 
-    return new Response(html, {
-      headers: {
-        "content-type": "text/html; charset=utf-8",
-        "set-cookie": `pd_session=${cookieVal}; Path=/; Max-Age=28800; SameSite=Lax; Secure`
-      }
+    const headers = new Headers({
+      "content-type": "text/html; charset=utf-8",
+      "cache-control": "no-store"
     });
+    headers.append("set-cookie", `pd_session=${cookieVal}; Path=/; Max-Age=28800; HttpOnly; SameSite=Lax${secureFlag}`);
+    headers.append("set-cookie", clearNonceCookie);
+
+    return new Response(html, { headers });
   } catch (err) {
     await appendAppLog(env, {
       event: `oauth_login_error`,
@@ -281,6 +319,12 @@ export async function onRequestGet(context) {
       request
     });
 
-    return Response.redirect(`${origin}${portalPath}?oauth_error=${encodeURIComponent(err.message || String(err))}`, 302);
+    return new Response(null, {
+      status: 302,
+      headers: {
+        Location: `${origin}${portalPath}?oauth_error=${encodeURIComponent(err.message || String(err))}`,
+        "Set-Cookie": clearNonceCookie
+      }
+    });
   }
 }

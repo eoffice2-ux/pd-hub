@@ -36,15 +36,18 @@ export async function onRequestPost(context) {
   if (source === "psql") {
     try {
       const existing = await getClientProfilePsql(env, auth.session.email);
-      if (!existing || String(existing["client id"] || "").trim() !== clientId) {
+      const sessionEmail = normalizeEmail(auth.session.email);
+      const sessionRoles = Array.isArray(auth.session.roles) ? auth.session.roles : [];
+      const isPrivilegedAdmin = sessionRoles.includes("admin") || sessionRoles.includes("super_user");
+      const ownsProfileRow = existing && !existing._synthetic && normalizeEmail(existing["client updater email"]) === sessionEmail;
+
+      if (!existing || String(existing["client id"] || "").trim() !== clientId || (!isPrivilegedAdmin && !ownsProfileRow)) {
         return jsonResponse({
           success: false,
           source: "psql",
           error: "Forbidden. This client profile does not belong to the authenticated session."
         }, 403);
       }
-
-      const sessionEmail = normalizeEmail(auth.session.email);
       const emailCheck = assertEmailAllowed(formData["client updater email"] || sessionEmail, sessionEmail);
       if (!emailCheck.ok) return emailCheck.response;
 

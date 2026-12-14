@@ -1,15 +1,12 @@
-import { jsonResponse } from "../../_lib/security.js";
+import { jsonResponse, timingSafeEqual } from "../../_lib/security.js";
 import { sendViaBrevo } from "../../_lib/email-sender.js";
 
 export async function onRequestPost(context) {
   const { env, request } = context;
-  const token =
-    request.headers.get("x-keepalive-token") ||
-    new URL(request.url).searchParams.get("token") ||
-    "";
+  const token = String(request.headers.get("x-keepalive-token") || "").trim();
   const expected = String(env.KEEPALIVE_TOKEN || "").trim();
 
-  if (!expected || token !== expected) {
+  if (!expected || !token || !timingSafeEqual(token, expected)) {
     return jsonResponse({ success: false, error: "Unauthorized." }, 401);
   }
 

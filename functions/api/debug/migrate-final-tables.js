@@ -67,23 +67,16 @@ const DDL_STATEMENTS = [
   );`
 ];
 
-export async function onRequestGet(context) {
+export async function onRequestGet() {
+  return jsonResponse({ success: false, error: "Method not allowed. Use POST /api/debug/migrate-final-tables" }, 405);
+}
+
+export async function onRequestPost(context) {
   const env = context.env || {};
   const url = new URL(context.request.url);
-  const debugAuth = requireDebugToken(context.request, env);
-  const providedToken = String(url.searchParams.get("token") || url.searchParams.get("debugToken") || "").trim();
-  const expectedToken = String(env.DEBUG_TOKEN || "").trim();
-
-  let authorized = false;
-  if (!expectedToken || (providedToken && providedToken === expectedToken) || (debugAuth.ok && debugAuth.configured)) {
-    authorized = true;
-  } else {
-    const auth = await requireAdminOrDebug(context.request, env);
-    if (auth.ok) authorized = true;
-  }
-
-  if (!authorized) {
-    return jsonResponse({ success: false, error: "Unauthorized. Provide debugToken or log in as admin." }, 401);
+  const auth = await requireAdminOrDebug(context.request, env);
+  if (!auth.ok) {
+    return auth.response || jsonResponse({ success: false, error: "Unauthorized. Admin session or valid debug header required." }, 401);
   }
 
   const shouldInitSchema = ["1", "true", "yes"].includes(String(url.searchParams.get("initSchema") || "").toLowerCase());
