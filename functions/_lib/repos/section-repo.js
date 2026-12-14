@@ -22,13 +22,14 @@ export async function getVenuePsql(env, venueId) {
 }
 
 export async function getRegisteredSectionsForTraineePsql(env, email, options = {}) {
-  return psqlSelectRows(env, "SECTION_ATTENDEE", {
+  const rows = await psqlSelectRows(env, "SECTION_ATTENDEE", {
     where: { "trainee id": eqTrimLower(cleanEmail(email)) },
     limit: options.limit || 500
   });
+  return rows.filter(r => String(r["registration status"] || "").trim().toLowerCase() !== "withdrawn");
 }
 
-import { getUserType } from "../trainee-gsheet.js";
+import { getUserType } from "../domain/trainee-classification.js";
 
 export async function getSectionDetailsPsql(env, sectionId) {
   const section = await getSectionPsql(env, sectionId);

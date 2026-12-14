@@ -1,5 +1,6 @@
 import { jsonResponse, readJson, requireTraineeSession, normalizeEmail } from "../../../_lib/security.js";
-import { updateTraineeProfileInSheet, getUserType } from "../../../_lib/trainee-gsheet.js";
+import { updateTraineeProfileInSheet } from "../../../_lib/trainee-gsheet.js";
+import { getUserType } from "../../../_lib/domain/trainee-classification.js";
 import { isPsql } from "../../../_lib/repos/repo-utils.js";
 import { updateTraineeProfileFromUiPsql } from "../../../_lib/repos/trainee-profile-repo.js";
 import { appendAppLog } from "../../../_lib/app-logs.js";

@@ -1,5 +1,6 @@
 import { assertEmailAllowed, jsonResponse, jsonResponseCacheable, requireTraineeSession } from "../../_lib/security.js";
-import { buildTraineeProfile, findTraineeRow, readTraineeTable, getUserType } from "../../_lib/trainee-gsheet.js";
+import { buildTraineeProfile, findTraineeRow, readTraineeTable } from "../../_lib/trainee-gsheet.js";
+import { getUserType } from "../../_lib/domain/trainee-classification.js";
 import { isPsql } from "../../_lib/repos/repo-utils.js";
 import { getTraineeProfilePsql } from "../../_lib/repos/trainee-profile-repo.js";
 import { queryPostgres } from "../../_lib/postgres.js";

@@ -196,13 +196,17 @@ export async function onRequestGet(context) {
       }
     }
 
-    // Map section attendee registrations
+    // Map section attendee registrations (excluding withdrawn trainees)
     const registrations = {}; // sectionId -> Array of { traineeId, registeredAt }
     const regTraineeSets = {}; // sectionId -> Set of traineeId for O(1) dedup
     const regRegisteredAtIdx = regHeaders.indexOf("registered at");
+    const regStatusIdx = regHeaders.indexOf("registration status");
     if (regSectionIdIdx !== -1 && regTraineeIdIdx !== -1 && regValues.length > 1) {
       for (let i = 1; i < regValues.length; i++) {
         const row = regValues[i];
+        if (regStatusIdx !== -1 && String(row[regStatusIdx] || "").trim().toLowerCase() === "withdrawn") {
+          continue;
+        }
         const sid = String(row[regSectionIdIdx] || "").trim();
         const tid = normalizeEmail(row[regTraineeIdIdx]);
         const registeredAt = regRegisteredAtIdx !== -1 ? String(row[regRegisteredAtIdx] || "").trim() : "";

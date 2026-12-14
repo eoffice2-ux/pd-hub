@@ -10,6 +10,7 @@
 import { normalizeEmail } from "./security.js";
 import {
   getCoreSpreadsheetId,
+  getGoogleAccessToken,
   getSheetValues,
   appendSheetValues,
   batchUpdateSheetValues,
@@ -18,9 +19,9 @@ import {
 } from "./google-sheets.js";
 import { getTableSheetName, getTableSource } from "./data-source.js";
 import { queryPostgres } from "./postgres.js";
+import { VALID_ROLES, ROLE_PRIORITY, parseRolesList } from "./auth/rbac-service.js";
 
-export const VALID_ROLES = ["admin", "super_user", "report_viewer", "client", "trainee"];
-export const ROLE_PRIORITY = ["super_user", "admin", "report_viewer", "client", "trainee"];
+export { VALID_ROLES, ROLE_PRIORITY, parseRolesList };
 const SHEET_HEADERS = ["email", "role", "assigned_by", "assigned_at", "pin number", "roles"];
 
 function getRolesSheetName(env) {
@@ -49,7 +50,7 @@ export async function ensureRolesSheetExists(env) {
 
   if (!existingSheet) {
     // Create sheet via batchUpdate
-    const token = await _getToken(env);
+    const token = await getGoogleAccessToken(env);
     const url = `https://sheets.googleapis.com/v4/spreadsheets/${encodeURIComponent(spreadsheetId)}:batchUpdate`;
     const res = await fetch(url, {
       method: "POST",
@@ -118,49 +119,7 @@ async function _readAll(env) {
   return rows;
 }
 
-/**
- * Parse a roles field (string, comma-separated, or JSON) into a clean string array.
- */
-export function parseRolesList(rawRoles, fallbackRole = "") {
-  const set = new Set();
-  if (Array.isArray(rawRoles)) {
-    rawRoles.forEach(r => {
-      const clean = String(r || "").trim().toLowerCase();
-      if (VALID_ROLES.includes(clean)) set.add(clean);
-    });
-  } else if (typeof rawRoles === "string" && rawRoles.trim()) {
-    const trimmed = rawRoles.trim();
-    if (trimmed.startsWith("[") && trimmed.endsWith("]")) {
-      try {
-        const parsed = JSON.parse(trimmed);
-        if (Array.isArray(parsed)) {
-          parsed.forEach(r => {
-            const clean = String(r || "").trim().toLowerCase();
-            if (VALID_ROLES.includes(clean)) set.add(clean);
-          });
-        }
-      } catch (_) {}
-    }
-    if (set.size === 0) {
-      trimmed.split(/[;,]/).forEach(r => {
-        const clean = String(r || "").trim().toLowerCase();
-        if (VALID_ROLES.includes(clean)) set.add(clean);
-      });
-    }
-  }
-
-  if (fallbackRole) {
-    const cleanFallback = String(fallbackRole).trim().toLowerCase();
-    if (VALID_ROLES.includes(cleanFallback)) set.add(cleanFallback);
-  }
-
-  // Sort by defined privilege priority
-  return Array.from(set).sort((a, b) => {
-    const ia = ROLE_PRIORITY.indexOf(a);
-    const ib = ROLE_PRIORITY.indexOf(b);
-    return (ia === -1 ? 99 : ia) - (ib === -1 ? 99 : ib);
-  });
-}
+// VALID_ROLES, ROLE_PRIORITY, and parseRolesList are imported & re-exported from ./auth/rbac-service.js
 
 /**
  * Check if caller is super_user or in ADMIN_EMAILS.
@@ -542,44 +501,4 @@ export async function setUserPin(env, email, pin, defaultRole = "client") {
     ]);
     return { action: "created", email: target, role: defaultRole };
   }
-}
-
-// ---------- Minimal Google token (mirrors google-sheets.js private fn) ----------
-async function _getToken(env) {
-  const now = Math.floor(Date.now() / 1000);
-  const b64 = (obj) => {
-    const enc = new TextEncoder().encode(JSON.stringify(obj));
-    let bin = ""; enc.forEach((b) => (bin += String.fromCharCode(b)));
-    return btoa(bin).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
-  };
-  const unsigned = `${b64({ alg: "RS256", typ: "JWT" })}.${b64({
-    iss: String(env.GOOGLE_CLIENT_EMAIL || "").trim(),
-    scope: "https://www.googleapis.com/auth/spreadsheets",
-    aud: "https://oauth2.googleapis.com/token",
-    iat: now, exp: now + 3600
-  })}`;
-
-  let pem = String(env.GOOGLE_PRIVATE_KEY || "").trim();
-  if (pem.startsWith('"')) { try { pem = JSON.parse(pem); } catch { pem = pem.slice(1, -1); } }
-  pem = pem.replace(/\\n/g, "\n").replace(/\r/g, "\n").trim();
-  let base64 = pem.replace(/-----[^-]+-----/g, "").replace(/\s+/g, "").replace(/-/g, "+").replace(/_/g, "/");
-  const rem = base64.length % 4; if (rem) base64 += "=".repeat(4 - rem);
-  const bin = atob(base64);
-  const bytes = new Uint8Array(bin.length);
-  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-
-  const key = await crypto.subtle.importKey("pkcs8", bytes.buffer,
-    { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" }, false, ["sign"]);
-  const sig = await crypto.subtle.sign("RSASSA-PKCS1-v1_5", key, new TextEncoder().encode(unsigned));
-  let sigBin = ""; new Uint8Array(sig).forEach((b) => (sigBin += String.fromCharCode(b)));
-  const assertion = `${unsigned}.${btoa(sigBin).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "")}`;
-
-  const res = await fetch("https://oauth2.googleapis.com/token", {
-    method: "POST",
-    headers: { "content-type": "application/x-www-form-urlencoded" },
-    body: new URLSearchParams({ grant_type: "urn:ietf:params:oauth:grant-type:jwt-bearer", assertion })
-  });
-  const json = await res.json().catch(() => ({}));
-  if (!res.ok || !json.access_token) throw new Error(json?.error_description || `Token failed: ${res.status}`);
-  return json.access_token;
 }

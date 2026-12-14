@@ -57,6 +57,14 @@ export async function onRequestPost(context) {
         }, 403);
       }
 
+      const currentStatus = String(inquiry["inquiry status"] || "").toLowerCase().trim();
+      if (currentStatus === "completed" || currentStatus === "closed") {
+        return jsonResponse({
+          success: false,
+          error: `This inquiry is already ${inquiry["inquiry status"]} and cannot be modified.`
+        }, 409);
+      }
+
       const updates = {};
       const updatedFields = [];
 

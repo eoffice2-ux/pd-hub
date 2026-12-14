@@ -295,11 +295,11 @@ flowchart TD
 - [x] Draft non-destructive `sql_migrations/010_add_performance_indexes.sql` (`CREATE INDEX CONCURRENTLY IF NOT EXISTS`).
 
 #### M5.3: Feature Logic Fixes & Backend Domain Split
-- [ ] Wrap course registration in `SELECT ... FOR UPDATE` transaction and exclude `'withdrawn'` rows consistently across registration, active sections, check-in, feedback, and reports.
-- [ ] Wrap feedback submission in a single transaction, enforce `is_active`, and fix `feedback-summary.js` checkbox/scale/NPS math.
-- [ ] Strip `"checkin code"` from `/api/trainee/checkin/data` and unify UTC+7 date parsing (`repo-utils.js`, `checkin-repo.js`, `feedback-repo.js`, `report-data.js`).
-- [ ] Fix `updateClientInquiryPsql` status/audit field stripping, client access/profile precedence, org `pd_id` collisions, pending-org transaction/reassignment, and registration mailer field names.
-- [ ] Split `trainee-gsheet.js`, `client-repo.js`, `user-roles.js`, `report-data.js`, and `feedback-summary.js` into focused domain modules.
+- [x] Wrap course registration in `SELECT ... FOR UPDATE` transaction and exclude `'withdrawn'` rows consistently across registration, active sections, check-in, feedback, and reports.
+- [x] Wrap feedback submission in a single transaction, enforce `is_active`, and fix `feedback-summary.js` checkbox/scale/NPS math.
+- [x] Strip `"checkin code"` from `/api/trainee/checkin/data` and unify UTC+7 date parsing (`repo-utils.js`, `checkin-repo.js`, `feedback-repo.js`, `report-data.js`).
+- [x] Fix `updateClientInquiryPsql` status/audit field stripping, client access/profile precedence, org `pd_id` collisions, pending-org transaction/reassignment, and registration mailer field names.
+- [x] Split `trainee-gsheet.js`, `client-repo.js`, `user-roles.js`, `report-data.js`, and `feedback-summary.js` into focused domain modules.
 
 #### M5.4: Frontend Zero-Build ES Module Split & UI/UX Fixes
 - [ ] Extract shared CSS (`public/css/*`) and shared ES modules (`public/js/shared/*`) plus `portal-switcher.js`.

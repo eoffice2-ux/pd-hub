@@ -29,27 +29,21 @@ export async function sendRegistrationConfirmation(env, { traineeEmail, sectionI
     const course = details.course || {};
     const venue = details.venue || {};
 
-    // 2. Check early exit condition for calendar dates
+    // 2. Parse calendar dates (if available; still send email without .ics when TBD)
     const rawSectionDate = section["section date"] || "";
     const slots = parseSectionDateSlots(rawSectionDate);
-    
-    if (slots.length === 0) {
-      // Per plan: "Email is skipped entirely if section date yields zero valid slots"
-      console.log(`[Mailer] Skipped email for ${traineeEmail} - section ${sectionId} has no parseable date slots.`);
-      return;
-    }
 
     // 3. Fetch Trainee Profile
     const profile = await getTraineeProfilePsql(env, traineeEmail);
-    const traineeName = profile ? (profile["full name"] || profile["Full Name"] || traineeEmail) : traineeEmail;
+    const traineeName = profile ? (profile["trainee full name"] || profile["full name"] || profile["Full Name"] || traineeEmail) : traineeEmail;
     
     // 4. Extract necessary fields
     const courseNameEn = course["course name en"] || course["course name"] || course["course id"] || section["course id"] || "Course";
     const courseNameVn = course["course name vn"] || course["course name"] || "";
     const sectionNumber = section["section number"] || sectionId;
     const sectionDateRaw = String(section["section date"] || section["date"] || "N/A").replace(/\n/g, "<br>");
-    const venueName = venue["venue name"] || venue["name"] || section["section venue"] || section["venue"] || "N/A";
-    const roomTitle = venue["room title"] || venue["room"] || section["section room id"] || section["room id"] || "N/A";
+    const venueName = venue["facility name"] || venue["venue name"] || venue["name"] || section["section venue"] || section["venue"] || "N/A";
+    const roomTitle = venue["room title"] || venue["facility name"] || venue["room"] || section["section room id"] || section["room id"] || "N/A";
     const bdIncharge = section["bd incharge id"] || section["bd_incharge"] || "N/A";
     const sectionType = section["section type"] || section["section_type"] || "N/A";
     const traineeType = section["section trainee type"] || "N/A";
@@ -63,8 +57,8 @@ export async function sendRegistrationConfirmation(env, { traineeEmail, sectionI
       `Attendee ID: ${attendeeId}\n\n` +
       `Manage registration:\nhttps://pd-onestop.pages.dev/trainee`;
 
-    // 6. Build ICS Base64 Payload
-    const icsBase64 = buildIcsBase64({
+    // 6. Build ICS Base64 Payload (only when valid date slots exist)
+    const icsBase64 = slots.length > 0 ? buildIcsBase64({
       slots,
       courseName: courseNameEn,
       baseDescription,
@@ -72,7 +66,7 @@ export async function sendRegistrationConfirmation(env, { traineeEmail, sectionI
       traineeEmail,
       traineeName,
       sectionId
-    });
+    }) : "";
 
     // 7. Build Email Content
     const data = {
@@ -100,13 +94,13 @@ export async function sendRegistrationConfirmation(env, { traineeEmail, sectionI
         subject,
         html: htmlBody,
         text: textBody,
-        attachments: [
+        attachments: icsBase64 ? [
           {
             filename: "event.ics",
             content: icsBase64,
             mimeType: "text/calendar"
           }
-        ],
+        ] : [],
         logContext: "Registration Confirm"
       });
     } catch (sendErr) {

@@ -232,6 +232,9 @@ export function buildIcsBase64(options) {
   // Convert UTF-8 string to base64
   // We use TextEncoder + btoa for proper UTF-8 handling in JS
   const utf8Bytes = new TextEncoder().encode(icsString);
-  const binaryString = String.fromCharCode(...utf8Bytes);
+  let binaryString = "";
+  for (let i = 0; i < utf8Bytes.length; i++) {
+    binaryString += String.fromCharCode(utf8Bytes[i]);
+  }
   return btoa(binaryString);
 }

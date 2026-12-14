@@ -1,4 +1,4 @@
-import { queryPostgres } from "../postgres.js";
+import { queryPostgres, withPostgresTransaction } from "../postgres.js";
 import { getTablePsqlName, quoteIdentifierPath } from "../data-source.js";
 
 const ALLOWED_SORT = new Set(["name", "created_at", "status"]);
@@ -218,24 +218,32 @@ export async function batchReassignTraineesOrganization(env, {
     throw new Error("Must provide sourceOrgId, sourceOrgName, or traineeEmails.");
   }
 
-  const updateRes = await queryPostgres(env, updateSql, updateParams);
-  const updatedRows = updateRes.rows || [];
+  const { updatedRows, markedVerified } = await withPostgresTransaction(env, async (client) => {
+    const updateRes = await client.query(updateSql, updateParams);
+    const rows = updateRes.rows || [];
 
-  // If a pending organization row is associated and should be verified
-  const pdIdToUpdate = pendingPdId || sourceOrgId;
-  if (markPendingVerified && pdIdToUpdate && String(pdIdToUpdate).startsWith("pd_")) {
-    try {
-      await queryPostgres(env, `
-        UPDATE public.pdc_pending_organizations
-        SET "status" = 'verified'
-        WHERE LOWER(TRIM("pd_id")) = LOWER(TRIM($1))
-      `, [pdIdToUpdate]);
-    } catch (_) {}
-  }
+    const pdIdToUpdate = pendingPdId || sourceOrgId;
+    let verified = false;
+    if (markPendingVerified && pdIdToUpdate && String(pdIdToUpdate).startsWith("pd_")) {
+      const remRes = await client.query(
+        `SELECT COUNT(*)::int AS cnt FROM public."pdc_trainee general profile" WHERE LOWER(TRIM("trainee organization id")) = LOWER(TRIM($1))`,
+        [pdIdToUpdate]
+      );
+      if (Number(remRes.rows?.[0]?.cnt || 0) === 0) {
+        await client.query(
+          `UPDATE public.pdc_pending_organizations SET "status" = 'verified' WHERE LOWER(TRIM("pd_id")) = LOWER(TRIM($1))`,
+          [pdIdToUpdate]
+        );
+        verified = true;
+      }
+    }
+    return { updatedRows: rows, markedVerified: verified };
+  });
 
   return {
     ok: true,
     updatedCount: updatedRows.length,
+    markedVerified,
     updatedTrainees: updatedRows.map(r => ({ email: r["trainee email"], fullName: r["trainee full name"] })),
     targetCompanyId: cleanTargetId,
     targetCompanyName: finalTargetName

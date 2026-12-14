@@ -1,7 +1,14 @@
 import { psqlFindOne, psqlInsertRow, psqlSelectRows, eqTrimLower, quoteTableForKey } from "../psql-adapter.js";
-import { queryPostgres } from "../postgres.js";
+import { queryPostgres, withPostgresTransaction } from "../postgres.js";
 import { cleanEmail, nowVietnamLocal, parsePsqlVietnamDate } from "./repo-utils.js";
 import { getRegistrationPsql } from "./registration-repo.js";
+
+function isFormActive(form) {
+  if (!form) return false;
+  const val = form.is_active ?? form["is active"];
+  if (val === false || String(val ?? "").trim().toLowerCase() === "false") return false;
+  return true;
+}
 
 export async function listFeedbackFormsForSectionPsql(env, sectionId, options = {}) {
   return psqlSelectRows(env, "FB_SECTIONFORMS", {
@@ -115,14 +122,14 @@ export async function getFormsForSectionPsql(env, email, sectionId) {
     if (!formId || !mappingId) continue;
 
     const form = formMap.get(formId);
-    if (!form) continue;
+    if (!isFormActive(form)) continue;
 
     const hasSubmitted = submittedKeySet.has(`${formId}::${mappingId}`);
 
     const startVal = m["response starttime"] || m["response_starttime"];
     const endVal = m["response endtime"] || m["response_endtime"];
-    const startTime = parsePsqlVietnamDate(startVal, "2000-01-01T00:00:00Z");
-    const endTime = parsePsqlVietnamDate(endVal, "2099-12-31T23:59:59Z");
+    const startTime = parsePsqlVietnamDate(startVal, "2000-01-01T00:00:00Z", false);
+    const endTime = parsePsqlVietnamDate(endVal, "2099-12-31T23:59:59Z", true);
 
     let status = "Inactive";
     if (hasSubmitted) status = "Submitted";
@@ -168,11 +175,14 @@ export async function submitFeedbackFormPsql(env, email, formId, mappingId, answ
   if (!form) {
     return { status: "Form Not Found", message: "Feedback form was not found.", sectionId, formId: safeFormId, mappingId: safeMappingId, submitted: false };
   }
+  if (!isFormActive(form)) {
+    return { status: "Inactive", message: "This feedback form is currently inactive.", sectionId, formId: safeFormId, mappingId: safeMappingId, submitted: false };
+  }
   
   const startVal = mappingRow["response starttime"] || mappingRow["response_starttime"];
   const endVal = mappingRow["response endtime"] || mappingRow["response_endtime"];
-  const startTime = parsePsqlVietnamDate(startVal, "2000-01-01T00:00:00Z");
-  const endTime = parsePsqlVietnamDate(endVal, "2099-12-31T23:59:59Z");
+  const startTime = parsePsqlVietnamDate(startVal, "2000-01-01T00:00:00Z", false);
+  const endTime = parsePsqlVietnamDate(endVal, "2099-12-31T23:59:59Z", true);
   const now = new Date();
   const isOpen = now >= startTime && now <= endTime;
   
@@ -216,28 +226,43 @@ export async function submitFeedbackFormPsql(env, email, formId, mappingId, answ
 
   const submissionId = `SUB-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
   if (!dryRun) {
-    await insertFeedbackSubmissionPsql(env, safeFormId, safeMappingId, clean, {
-      "submission_id": submissionId,
-      "submitted_at": nowVietnamLocal(),
-      "section id": sectionId
-    });
-    
-    if (answerMap.size > 0) {
-      const respTable = quoteTableForKey(env, "FB_RESPONSES");
-      const values = [];
-      const placeholders = [];
-      let counter = 1;
-      let pIdx = 1;
-      for (const [questionId, answer] of answerMap.entries()) {
-        const responseId = `${submissionId}-R${counter++}`;
-        placeholders.push(`($${pIdx++}, $${pIdx++}, $${pIdx++}, $${pIdx++})`);
-        values.push(responseId, submissionId, String(questionId || "").trim(), answer ?? "");
-      }
-      await queryPostgres(
-        env,
-        `INSERT INTO ${respTable} ("response_id", "submission_id", "question_id", "answer_value") VALUES ${placeholders.join(", ")}`,
-        values
+    const subTable = quoteTableForKey(env, "FB_SUBMISSIONS");
+    const respTable = quoteTableForKey(env, "FB_RESPONSES");
+    const txRes = await withPostgresTransaction(env, async (client) => {
+      const existingRes = await client.query(
+        `SELECT "submission_id" FROM ${subTable} WHERE "form_id" = $1 AND "mapping_id" = $2 AND LOWER(TRIM("trainee_id")) = $3 LIMIT 1`,
+        [safeFormId, safeMappingId, clean]
       );
+      if ((existingRes.rows || []).length > 0) {
+        return { duplicate: true };
+      }
+
+      await client.query(
+        `INSERT INTO ${subTable} ("submission_id", "form_id", "mapping_id", "trainee_id", "submitted_at")
+         VALUES ($1, $2, $3, $4, $5)`,
+        [submissionId, safeFormId, safeMappingId, clean, nowVietnamLocal()]
+      );
+
+      if (answerMap.size > 0) {
+        const values = [];
+        const placeholders = [];
+        let counter = 1;
+        let pIdx = 1;
+        for (const [questionId, answer] of answerMap.entries()) {
+          const responseId = `${submissionId}-R${counter++}`;
+          placeholders.push(`($${pIdx++}, $${pIdx++}, $${pIdx++}, $${pIdx++})`);
+          values.push(responseId, submissionId, String(questionId || "").trim(), answer ?? "");
+        }
+        await client.query(
+          `INSERT INTO ${respTable} ("response_id", "submission_id", "question_id", "answer_value") VALUES ${placeholders.join(", ")}`,
+          values
+        );
+      }
+      return { duplicate: false };
+    });
+
+    if (txRes?.duplicate) {
+      return { status: "Already Submitted", message: "You have already submitted this feedback form.", sectionId, formId: safeFormId, mappingId: safeMappingId, submitted: true, duplicate: true };
     }
   }
 

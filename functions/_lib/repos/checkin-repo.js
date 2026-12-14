@@ -1,5 +1,5 @@
 import { psqlFindOne, psqlInsertRow, psqlSelectRows, eqTrimLower } from "../psql-adapter.js";
-import { cleanEmail, nowVietnamLocal } from "./repo-utils.js";
+import { cleanEmail, nowVietnamLocal, parseVietnamDateParts, parseTimeParts, vietnamLocalToUtcMs } from "./repo-utils.js";
 import { getRegistrationPsql } from "./registration-repo.js";
 
 export async function listCheckinPlansForSectionPsql(env, sectionId, options = {}) {
@@ -54,48 +54,42 @@ function buildCheckinTimeWindowPsql(slotRow) {
     return { enforced: false, reason: "Missing check-in date; time window not enforced for this slot.", typeValue };
   }
 
-  let dateObj = new Date(dateValue);
-  if (Number.isNaN(dateObj.getTime())) {
+  let dateParts = null;
+  if (dateValue instanceof Date) {
+    if (Number.isNaN(dateValue.getTime())) {
+      return { enforced: true, valid: false, reason: "Invalid check-in date configuration.", typeValue };
+    }
+    const vnParts = new Intl.DateTimeFormat("en-GB", {
+      timeZone: "Asia/Ho_Chi_Minh",
+      year: "numeric",
+      month: "numeric",
+      day: "numeric"
+    }).formatToParts(dateValue).reduce((acc, p) => { acc[p.type] = Number(p.value); return acc; }, {});
+    dateParts = { year: vnParts.year, month: vnParts.month, day: vnParts.day };
+  } else {
+    dateParts = parseVietnamDateParts(dateValue);
+  }
+
+  if (!dateParts || !dateParts.year || !dateParts.month || !dateParts.day) {
     return { enforced: true, valid: false, reason: "Invalid check-in date configuration.", typeValue };
   }
 
-  const year = dateObj.getFullYear();
-  const month = dateObj.getMonth();
-  const date = dateObj.getDate();
-
-  let fromHour = 0, fromMin = 0, fromSec = 0;
-  let toHour = 23, toMin = 59, toSec = 59;
+  let fParts = { hour: 0, minute: 0, second: 0 };
+  let tParts = { hour: 23, minute: 59, second: 59 };
 
   if (!isFlexible) {
     if (!fromValue || !toValue) {
       return { enforced: false, reason: "Missing scheduled check-in from/to; time window not enforced for this slot.", typeValue };
     }
-    const parseTime = (timeStr) => {
-      const parts = String(timeStr).split(":");
-      return {
-        hour: Number(parts[0] || 0),
-        minute: Number(parts[1] || 0),
-        second: Number(parts[2] || 0)
-      };
-    };
-    const fParts = parseTime(fromValue);
-    const tParts = parseTime(toValue);
-    
-    fromHour = fParts.hour;
-    fromMin = fParts.minute;
-    fromSec = fParts.second;
-    
-    toHour = tParts.hour;
-    toMin = tParts.minute;
-    toSec = tParts.second;
+    fParts = parseTimeParts(fromValue, false);
+    tParts = parseTimeParts(toValue, true);
+    if (!fParts || !tParts) {
+      return { enforced: true, valid: false, reason: "Invalid check-in time configuration.", typeValue };
+    }
   }
 
-  const buildDate = (h, m, s) => {
-    return new Date(Date.UTC(year, month, date, h - 7, m, s));
-  };
-
-  const startMs = buildDate(fromHour, fromMin, fromSec).getTime();
-  let endMs = buildDate(toHour, toMin, toSec).getTime();
+  const startMs = vietnamLocalToUtcMs({ ...dateParts, ...fParts });
+  let endMs = vietnamLocalToUtcMs({ ...dateParts, ...tParts });
   if (endMs < startMs) endMs += 24 * 60 * 60 * 1000;
 
   const nowMs = Date.now();
@@ -127,6 +121,15 @@ function buildCheckinTimeWindowPsql(slotRow) {
   };
 }
 
+function sanitizeCheckinPlanRow(plan) {
+  if (!plan || typeof plan !== "object") return plan;
+  const copy = { ...plan };
+  delete copy["checkin code"];
+  delete copy["checkin_code"];
+  delete copy.checkinCode;
+  return copy;
+}
+
 export async function getTraineeCheckinDataPsql(env, email, sectionId, options = {}) {
   const clean = cleanEmail(email);
   const safeSectionId = String(sectionId || "").trim();
@@ -144,7 +147,8 @@ export async function getTraineeCheckinDataPsql(env, email, sectionId, options =
     };
   }
 
-  const plans = await listCheckinPlansForSectionPsql(env, safeSectionId);
+  const rawPlans = await listCheckinPlansForSectionPsql(env, safeSectionId);
+  const plans = rawPlans.map(sanitizeCheckinPlanRow);
   const logs = await listCheckinLogsForTraineePsql(env, clean, safeSectionId);
 
   return {

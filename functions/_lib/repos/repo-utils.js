@@ -76,18 +76,48 @@ export function formatVietnamDateDdMmmYyyy(date) {
 }
 
 export function parsePsqlVietnamDate(value, fallbackStr, isEndDate = false) {
-  if (!value) return new Date(fallbackStr);
-  const d = new Date(value);
-  if (Number.isNaN(d.getTime())) return new Date(fallbackStr);
-  
-  if (isEndDate) d.setUTCHours(23, 59, 59, 999);
-  else if (value && !String(value).includes(":")) d.setUTCHours(0, 0, 0, 0);
+  if (value === null || value === undefined || value === "") return new Date(fallbackStr);
 
-  // The database string has no timezone, so Cloudflare parses it as UTC.
-  // E.g. "10:17" -> 10:17 UTC. We shift it back 7 hours so when the frontend 
-  // adds 7 hours for Vietnam time, it returns to exactly 10:17.
-  d.setUTCHours(d.getUTCHours() - 7);
-  return d;
+  // If pg already returned a Date (from TIMESTAMPTZ/TIMESTAMP), do not blindly shift -7h again.
+  if (value instanceof Date) {
+    if (Number.isNaN(value.getTime())) return new Date(fallbackStr);
+    const d = new Date(value.getTime());
+    if (isEndDate && d.getUTCHours() === 0 && d.getUTCMinutes() === 0 && d.getUTCSeconds() === 0) {
+      // Date-only value returned at midnight UTC -> end of that Vietnam calendar day
+      return new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate(), 23 - 7, 59, 59, 999));
+    }
+    return d;
+  }
+
+  const raw = String(value).trim();
+  if (!raw) return new Date(fallbackStr);
+
+  // Explicit ISO with Z or timezone offset (+/-HH:MM): already an instant
+  if (/[zZ]$|[+-]\d{2}:?\d{2}$/.test(raw)) {
+    const iso = new Date(raw);
+    return Number.isNaN(iso.getTime()) ? new Date(fallbackStr) : iso;
+  }
+
+  // Naive date or datetime string (YYYY-MM-DD, DD/MM/YYYY, optional time): interpret in Asia/Ho_Chi_Minh (UTC+7)
+  const dateParts = parseVietnamDateParts(raw);
+  if (dateParts && dateParts.year && dateParts.month && dateParts.day) {
+    const timePartMatch = raw.match(/(?:\s|T)(\d{1,2}(?::\d{1,2})?(?::\d{1,2})?\s*(?:AM|PM)?)/i);
+    if (timePartMatch) {
+      const tp = parseTimeParts(timePartMatch[1], isEndDate);
+      if (tp) {
+        return new Date(vietnamLocalToUtcMs({ ...dateParts, ...tp }));
+      }
+    }
+    return new Date(vietnamLocalToUtcMs({
+      ...dateParts,
+      hour: isEndDate ? 23 : 0,
+      minute: isEndDate ? 59 : 0,
+      second: isEndDate ? 59 : 0
+    }) + (isEndDate ? 999 : 0));
+  }
+
+  const fallbackParsed = new Date(raw);
+  return Number.isNaN(fallbackParsed.getTime()) ? new Date(fallbackStr) : fallbackParsed;
 }
 
 export function formatVietnamLocal(date) {

@@ -146,25 +146,23 @@ export async function updateClientProfilePsql(env, clientIdOrEmail, data = {}, o
 
 export async function getClientInquiriesPsql(env, email, options = {}) {
   const clean = cleanEmail(email);
-  const limit = options.limit || 200;
-  // Generic adapter supports AND where only; this route needs OR ownership.
-  // Use a parameterized custom query when this repo is wired later.
-  const rowsA = await psqlSelectRows(env, "CLIENT_INQUIRY", { where: { "client representative email": clean }, limit });
-  const rowsB = await psqlSelectRows(env, "CLIENT_INQUIRY", { where: { "internal requester": clean }, limit });
-  const seen = new Set();
-  return [...rowsA, ...rowsB].filter((row) => {
-    const id = String(row["inquiry id"] || JSON.stringify(row));
-    if (seen.has(id)) return false;
-    seen.add(id);
-    return true;
-  });
+  const limit = Math.max(1, Math.min(Number(options.limit || 200), 1000));
+  const table = quoteTableForKey(env, "CLIENT_INQUIRY");
+  const res = await queryPostgres(
+    env,
+    `SELECT * FROM ${table}
+     WHERE LOWER(TRIM("client representative email")) = $1
+        OR LOWER(TRIM("internal requester")) = $1
+     LIMIT $2`,
+    [clean, limit]
+  );
+  return res.rows || [];
 }
 
 export async function updateClientInquiryPsql(env, inquiryId, data = {}, options = {}) {
   const blocked = new Set([
-    "inquiry id", "client id", "bd incharge", "inquiry created datetime", "inquiry status",
-    "inquiry completed datetime", "inquiry completed by", "client representative",
-    "client representative name", "client representative email", "internal requester"
+    "inquiry id", "client id", "bd incharge", "inquiry created datetime",
+    "client representative", "client representative name", "client representative email", "internal requester"
   ]);
   const update = {};
   for (const [key, value] of Object.entries(data || {})) {
@@ -474,14 +472,11 @@ export async function getClientTraineesPsql(env, email, options = {}) {
             const cleanD = String(d || "").toLowerCase().trim();
             if (!cleanD) return false;
 
-            // Direct ID match
+            // Direct ID or exact normalized name match
             if (sId === cleanD || dId === cleanD) return true;
-
-            // Name substring match - ONLY if name is non-empty!
-            const matchSName = sName.length > 0 && (sName === cleanD || sName.includes(cleanD) || cleanD.includes(sName));
-            const matchDName = dName.length > 0 && (dName === cleanD || dName.includes(cleanD) || cleanD.includes(dName));
-
-            return matchSName || matchDName;
+            if (sName.length > 0 && sName === cleanD) return true;
+            if (dName.length > 0 && dName === cleanD) return true;
+            return false;
           });
 
           if (!matched) return false;

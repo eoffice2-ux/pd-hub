@@ -1,8 +1,8 @@
 import { psqlFindOne, psqlInsertRow, psqlSelectRows, eqTrimLower, quoteTableForKey } from "../psql-adapter.js";
-import { queryPostgres } from "../postgres.js";
+import { queryPostgres, withPostgresTransaction } from "../postgres.js";
 import { cleanEmail, formatVietnamDateTime, nowVietnamLocal, parsePsqlVietnamDate, calculateSlotEndTimestamp } from "./repo-utils.js";
 import { getSectionPsql, getSectionDetailsPsql } from "./section-repo.js";
-import { getUserType } from "../trainee-gsheet.js";
+import { getUserType } from "../domain/trainee-classification.js";
 import { listCheckinPlansForSectionPsql, listCheckinLogsForTraineePsql } from "./checkin-repo.js";
 import { listFeedbackFormsForSectionPsql, getFeedbackSubmissionPsql } from "./feedback-repo.js";
 import { getTraineeProfilePsql } from "./trainee-profile-repo.js";
@@ -21,18 +21,28 @@ function isProfileComplete(row) {
   return REQUIRED_PROFILE_FIELDS.every(f => String(row[f] || "").trim() !== "");
 }
 
+function isNotWithdrawn(row) {
+  return String(row?.["registration status"] || "").trim().toLowerCase() !== "withdrawn";
+}
+
 export async function getRegistrationPsql(env, email, sectionId, options = {}) {
-  return psqlFindOne(env, "SECTION_ATTENDEE", {
-    "trainee id": eqTrimLower(cleanEmail(email)),
-    "section id": String(sectionId || "").trim()
+  const clean = cleanEmail(email);
+  const sid = String(sectionId || "").trim();
+  const row = await psqlFindOne(env, "SECTION_ATTENDEE", {
+    "trainee id": eqTrimLower(clean),
+    "section id": sid
   }, options);
+  if (!row) return null;
+  if (!options.includeWithdrawn && !isNotWithdrawn(row)) return null;
+  return row;
 }
 
 export async function listRegistrationsForTraineePsql(env, email, options = {}) {
-  return psqlSelectRows(env, "SECTION_ATTENDEE", {
+  const rows = await psqlSelectRows(env, "SECTION_ATTENDEE", {
     where: { "trainee id": eqTrimLower(cleanEmail(email)) },
     limit: options.limit || 500
   });
+  return options.includeWithdrawn ? rows : rows.filter(isNotWithdrawn);
 }
 
 export async function listActiveRegistrationsForSectionPsql(env, sectionId, options = {}) {
@@ -41,9 +51,7 @@ export async function listActiveRegistrationsForSectionPsql(env, sectionId, opti
     limit: options.limit || 1000,
     bypassCache: options.bypassCache
   });
-  
-  // Filter out withdrawn trainees
-  return rows.filter(r => String(r["registration status"] || "").trim().toLowerCase() !== "withdrawn");
+  return rows.filter(isNotWithdrawn);
 }
 
 export async function insertRegistrationPsql(env, email, sectionId, data = {}, options = {}) {
@@ -142,12 +150,64 @@ export async function registerTraineeForSectionPsql(env, email, sectionId, dryRu
   
   let dbResult = null;
   if (!dryRun) {
-    dbResult = await insertRegistrationPsql(env, clean, safeSectionId, {
-      "section attendee id": `${safeSectionId}-${clean}`,
-      "section name": section["section name en"] || section["name_en"] || "",
-      "course id": section["course id"] || section["course_id"] || "",
-      "registered datetime": nowVietnamLocal()
+    const secTable = quoteTableForKey(env, "SECTION");
+    const attTable = quoteTableForKey(env, "SECTION_ATTENDEE");
+    const txResult = await withPostgresTransaction(env, async (client) => {
+      const lockRes = await client.query(
+        `SELECT "no of participant", "section name en", "course id" FROM ${secTable} WHERE "section id" = $1 FOR UPDATE`,
+        [safeSectionId]
+      );
+      const lockedSec = lockRes.rows?.[0] || section;
+      const lockedMax = parseInt(lockedSec["no of participant"]) || 0;
+
+      const dupRes = await client.query(
+        `SELECT "section attendee id", "registration status" FROM ${attTable} WHERE LOWER(TRIM("trainee id")) = $1 AND "section id" = $2 LIMIT 1`,
+        [clean, safeSectionId]
+      );
+      const existingRow = dupRes.rows?.[0];
+      if (existingRow && isNotWithdrawn(existingRow)) {
+        return { earlyReturn: { status: "Already Registered", message: "Already Registered", sectionId: safeSectionId, registered: true, duplicate: true, googleUpdatedCells: 0 } };
+      }
+
+      if (lockedMax > 0) {
+        const cntRes = await client.query(
+          `SELECT COUNT(*)::int AS cnt FROM ${attTable} WHERE "section id" = $1 AND COALESCE(LOWER(TRIM("registration status")), '') <> 'withdrawn'`,
+          [safeSectionId]
+        );
+        if (Number(cntRes.rows?.[0]?.cnt || 0) >= lockedMax) {
+          return {
+            earlyReturn: {
+              status: "Section Full",
+              message: "This section has reached its maximum participant limit.",
+              sectionId: safeSectionId,
+              registered: false,
+              googleUpdatedCells: 0
+            }
+          };
+        }
+      }
+
+      const attendeeId = existingRow?.["section attendee id"] || `${safeSectionId}-${clean}`;
+      const secName = lockedSec["section name en"] || section["name_en"] || "";
+      const cId = lockedSec["course id"] || section["course_id"] || "";
+      const regAt = nowVietnamLocal();
+
+      const insRes = await client.query(
+        `INSERT INTO ${attTable} ("section attendee id", "section id", "trainee id", "registered at", "section name", "course id", "registration status")
+         VALUES ($1, $2, $3, $4, $5, $6, 'Registered')
+         ON CONFLICT ("section attendee id") DO UPDATE SET
+           "registration status" = 'Registered',
+           "registered at" = EXCLUDED."registered at",
+           "section name" = EXCLUDED."section name",
+           "course id" = EXCLUDED."course id"
+         RETURNING *`,
+        [attendeeId, safeSectionId, clean, regAt, secName, cId]
+      );
+      return { rowCount: insRes.rowCount || 1, row: insRes.rows?.[0] || null };
     });
+
+    if (txResult?.earlyReturn) return txResult.earlyReturn;
+    dbResult = txResult;
   }
   
   return {

@@ -137,7 +137,7 @@ export function quoteSheetName(name) {
   return `'${String(name).replace(/'/g, "''")}'`;
 }
 
-async function getGoogleAccessToken(env = {}) {
+export async function getGoogleAccessToken(env = {}) {
   const now = Math.floor(Date.now() / 1000);
   const header = { alg: "RS256", typ: "JWT" };
   const payload = {
