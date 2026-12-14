@@ -302,10 +302,10 @@ flowchart TD
 - [x] Split `trainee-gsheet.js`, `client-repo.js`, `user-roles.js`, `report-data.js`, and `feedback-summary.js` into focused domain modules.
 
 #### M5.4: Frontend Zero-Build ES Module Split & UI/UX Fixes
-- [ ] Extract shared CSS (`public/css/*`) and shared ES modules (`public/js/shared/*`) plus `portal-switcher.js`.
-- [ ] Extract domain ES modules for all 5 UIs (`public/index.html`, `public/js/trainee/*`, `client/*`, `report/*`, `admin/*`).
-- [ ] Fix P0/P1 UI/XSS/Print/A11y/Performance issues (`#navItems` gate, `#formsModal` title, clipped sticky nav, `/report` A4 print CSS, DOM XSS & DOMPurify, lazy-load `mermaid`/`prism`/`marked`, remove global `MutationObserver`, WCAG landmarks/labels/ARIA, `_headers` + `_redirects`).
-- [ ] Update `test-script/audit-dom-ids.mjs` and static assertion tests for extracted modules, and add `test-script/audit-esm-syntax.mjs`.
+- [x] Extract shared CSS (`public/css/*`) and shared ES modules (`public/js/shared/*`) plus `portal-switcher.js`.
+- [x] Extract domain ES modules for all 5 UIs (`public/index.html`, `public/js/trainee/*`, `client/*`, `report/*`, `admin/*`).
+- [x] Fix P0/P1 UI/XSS/Print/A11y/Performance issues (`#navItems` gate, `#formsModal` title, clipped sticky nav, `/report` A4 print CSS, DOM XSS & DOMPurify, lazy-load `mermaid`/`prism`/`marked`, remove global `MutationObserver`, WCAG landmarks/labels/ARIA, `_headers` + `_redirects`).
+- [x] Update `test-script/audit-dom-ids.mjs` and static assertion tests for extracted modules, and add `test-script/audit-esm-syntax.mjs`.
 
 ### M6: Post-Patch UAT Test Suite, QA Verification & Production Deploy
 - [ ] Draft comprehensive **Post-Patch UAT Test Suite** (`doc/UAT_TEST_SUITE.md` + executable `test-script/uat-post-patch.mjs`) covering all 5 UIs (`/`, `/trainee`, `/client`, `/report`, `/admin`), all 5 roles (`trainee`, `client`, `report_viewer`, `admin`, `super_user`), auth flows (OTP, PIN, Google/MS OAuth, `portal-switcher.js`), core workflows (course registration, check-in, survey submit, org disambiguation, client inquiry, report export/print, admin roles/logs/pending-orgs), edge cases, and security checks (`/api/debug/*` disabled in prod).

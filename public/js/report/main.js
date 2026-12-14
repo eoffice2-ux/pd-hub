@@ -1,0 +1,2248 @@
+import { escapeHtml } from "/js/shared/dom.js";
+import { initScrollReveal } from "/js/shared/scroll-reveal.js";
+import { sendAccessLog } from "/js/shared/access-log.js";
+
+const REPORT_TOKEN_KEY = "pdhub_report_token";
+const REPORT_EXP_KEY = "pdhub_report_exp";
+const REPORT_EMAIL_KEY = "pdhub_report_email";
+const REPORT_ROLE_KEY = "pdhub_report_role";
+
+let allSectionsData = [];
+let currentFilter = "all";
+let currentModalSection = null;
+let detailModal = null;
+
+function getReportToken() {
+  let token = localStorage.getItem(REPORT_TOKEN_KEY) || sessionStorage.getItem(REPORT_TOKEN_KEY) || "";
+  let expStr = localStorage.getItem(REPORT_EXP_KEY) || sessionStorage.getItem(REPORT_EXP_KEY) || "";
+  let exp = Date.parse(expStr);
+
+  // Self-healing fallback: if legacy key missing/expired but OAuth session token exists
+  if (!token || !exp || exp <= Date.now()) {
+    const fallbackToken = localStorage.getItem("sessionToken") || localStorage.getItem("adminSessionToken") || "";
+    const userRolesJson = localStorage.getItem("userRoles") || "[]";
+    let roles = [];
+    try { roles = JSON.parse(userRolesJson); } catch (_) {}
+
+    if (fallbackToken && (roles.includes("report_viewer") || roles.includes("admin") || roles.includes("super_user"))) {
+      token = fallbackToken;
+      const email = localStorage.getItem("userEmail") || localStorage.getItem("adminEmail") || "";
+      const expIso = new Date(Date.now() + 8 * 3600 * 1000).toISOString();
+      setReportSession({
+        token,
+        expiresAt: expIso,
+        email,
+        role: roles.includes("super_user") ? "super_user" : roles.includes("admin") ? "admin" : "report_viewer"
+      });
+      return token;
+    }
+
+    clearReportSession();
+    return "";
+  }
+  return token;
+}
+
+function setReportSession(data) {
+  localStorage.setItem(REPORT_TOKEN_KEY, data.token || "");
+  localStorage.setItem(REPORT_EXP_KEY, data.expiresAt || "");
+  localStorage.setItem(REPORT_EMAIL_KEY, data.email || "");
+  localStorage.setItem(REPORT_ROLE_KEY, data.role || "report_viewer");
+  if (window.syncMultiPortalSession) {
+    try { window.syncMultiPortalSession(data); } catch (_) {}
+  }
+}
+
+function clearReportSession() {
+  if (window.clearMultiPortalSession) {
+    try { window.clearMultiPortalSession(); } catch (_) {}
+  }
+  localStorage.removeItem(REPORT_TOKEN_KEY);
+  localStorage.removeItem(REPORT_EXP_KEY);
+  localStorage.removeItem(REPORT_EMAIL_KEY);
+  localStorage.removeItem(REPORT_ROLE_KEY);
+  sessionStorage.removeItem(REPORT_TOKEN_KEY);
+  sessionStorage.removeItem(REPORT_EXP_KEY);
+  sessionStorage.removeItem(REPORT_EMAIL_KEY);
+  sessionStorage.removeItem(REPORT_ROLE_KEY);
+}
+
+function logoutReport() {
+  clearReportSession();
+  document.getElementById("logoutBtn").classList.add("hidden");
+  document.getElementById("profileBtn").classList.add("hidden");
+  location.reload();
+}
+
+function showLoader(show, text = "Đang xử lý dữ liệu...") {
+  const overlay = document.getElementById("loadingOverlay");
+  document.getElementById("loadingText").innerText = text;
+  overlay.classList.toggle("hidden", !show);
+}
+
+function showLoginMsg(text, cls = "") {
+  const el = document.getElementById("loginMessage");
+  el.className = "empty mt-4 " + cls;
+  el.innerText = text;
+}
+
+async function checkAutoLogin() {
+  const urlParams = new URLSearchParams(window.location.search);
+  if (urlParams.get("debug") === "1") {
+    const dbg = document.getElementById("debugTokenContainer");
+    if (dbg) dbg.classList.remove("hidden");
+  }
+  if (urlParams.get("access_denied") === "1" || urlParams.get("error") === "unauthorized") {
+    const deniedEmail = urlParams.get("email") || "";
+    showLoginMsg(
+      `Access Denied: Tài khoản ${deniedEmail ? "(" + deniedEmail + ") " : ""}chưa được cấp quyền xem Báo cáo (Report Viewer). Vui lòng liên hệ Admin.`,
+      "bad"
+    );
+    try {
+      window.history.replaceState({}, document.title, window.location.pathname);
+    } catch (_) {}
+    showPane("loginCard");
+    return;
+  }
+  if (urlParams.get("oauth_error")) {
+    showLoginMsg("Lỗi đăng nhập: " + urlParams.get("oauth_error"), "bad");
+    try {
+      window.history.replaceState({}, document.title, window.location.pathname);
+    } catch (_) {}
+    showPane("loginCard");
+    return;
+  }
+  const token = getReportToken();
+  if (token) {
+    showPane("reportApp");
+    document.getElementById("logoutBtn").classList.remove("hidden");
+    document.getElementById("profileBtn").classList.remove("hidden");
+    await loadReportData();
+  } else {
+    showPane("loginCard");
+  }
+}
+
+function showPane(id) {
+  document
+    .getElementById("loginCard")
+    .classList.toggle("hidden", id !== "loginCard");
+  document
+    .getElementById("reportApp")
+    .classList.toggle("hidden", id !== "reportApp");
+  document
+    .getElementById("reportProfile")
+    .classList.toggle("hidden", id !== "reportProfile");
+}
+
+// Login steps
+async function sendOtp(btn) {
+  const email = document
+    .getElementById("adminEmail")
+    .value.trim()
+    .toLowerCase();
+  if (!email) return showLoginMsg("Vui lòng nhập email Admin.", "warn");
+
+  const oldText = btn.innerText;
+  btn.disabled = true;
+  btn.innerText = "Checking...";
+
+  try {
+    const checkRes = await fetch(
+      "/api/auth/access-type?email=" +
+        encodeURIComponent(email) +
+        "&portal=report",
+    );
+    const json = await checkRes.json().catch(() => ({}));
+    if (!checkRes.ok || !json.success)
+      throw new Error(json.error || "Access check failed.");
+
+    if (json.data && json.data.hasPin) {
+      document.getElementById("stepEmail").classList.add("hidden");
+      document.getElementById("stepChoice").classList.remove("hidden");
+      showLoginMsg("Please choose your login method.", "ok");
+    } else {
+      await requestReportOtp(email, btn, oldText);
+    }
+  } catch (err) {
+    showLoginMsg(err.message || "Lỗi kiểm tra quyền truy cập.", "bad");
+  } finally {
+    btn.disabled = false;
+    btn.innerText = oldText;
+  }
+}
+
+function showReportPinEntry() {
+  document.getElementById("stepChoice").classList.add("hidden");
+  document.getElementById("stepPin").classList.remove("hidden");
+}
+
+async function requestReportOtp(email, btn, originalText) {
+  email =
+    email ||
+    document.getElementById("adminEmail").value.trim().toLowerCase();
+  if (!btn) btn = document.querySelector("#stepChoice button.btn-light");
+  if (!originalText && btn) originalText = btn.innerText;
+
+  if (btn) {
+    btn.disabled = true;
+    btn.innerText = "Sending...";
+  }
+  try {
+    const res = await fetch("/api/admin/auth/send-otp", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ email }),
+    });
+    const json = await res.json().catch(() => ({}));
+    if (!res.ok || !json.success)
+      throw new Error(json.error || "Gửi OTP thất bại.");
+
+    document.getElementById("stepEmail").classList.add("hidden");
+    document.getElementById("stepChoice").classList.add("hidden");
+    document.getElementById("stepOtp").classList.remove("hidden");
+    showLoginMsg("OTP sent to your admin email.", "ok");
+    startReportOtpTimer();
+  } catch (err) {
+    showLoginMsg(err.message || "Lỗi gửi OTP.", "bad");
+  } finally {
+    if (btn) {
+      btn.disabled = false;
+      btn.innerText = originalText;
+    }
+  }
+}
+
+async function submitReportPin(btn) {
+  const email = document
+    .getElementById("adminEmail")
+    .value.trim()
+    .toLowerCase();
+  const pin = document.getElementById("reportPin").value.trim();
+  if (!/^\d{4}$/.test(pin))
+    return showLoginMsg("Vui lòng nhập đúng 4 chữ số PIN.", "warn");
+
+  const oldText = btn.innerText;
+  btn.disabled = true;
+  btn.innerText = "Verifying...";
+
+  try {
+    const res = await fetch("/api/auth/verify-pin", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ email, pin, portal: "report" }),
+    });
+    const json = await res.json().catch(() => ({}));
+    if (!res.ok || !json.success || !json.data || !json.data.ok) {
+      throw new Error(json.error || "Mã PIN không chính xác.");
+    }
+
+    setReportSession(json.data || {});
+    document.getElementById("logoutBtn").classList.remove("hidden");
+    document.getElementById("profileBtn").classList.remove("hidden");
+    showPane("reportApp");
+    await loadReportData();
+  } catch (err) {
+    showLoginMsg(err.message || "Lỗi xác thực PIN.", "bad");
+  } finally {
+    btn.disabled = false;
+    btn.innerText = oldText;
+  }
+}
+
+async function verifyOtp(btn) {
+  const email = document
+    .getElementById("adminEmail")
+    .value.trim()
+    .toLowerCase();
+  const otp = document.getElementById("otpCode").value.trim();
+  if (!/^\d{6}$/.test(otp))
+    return showLoginMsg("Vui lòng nhập đúng 6 chữ số OTP.", "warn");
+
+  const oldText = btn.innerText;
+  btn.disabled = true;
+  btn.innerText = "Đang xác thực...";
+
+  try {
+    const res = await fetch("/api/admin/auth/verify-otp", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ email, otp }),
+    });
+    const json = await res.json().catch(() => ({}));
+    if (!res.ok || !json.success)
+      throw new Error(
+        json.error || "Mã xác thực không đúng hoặc đã hết hạn.",
+      );
+
+    const data = json.data || {};
+    setReportSession(data);
+
+    if (!data.hasPin) {
+      new bootstrap.Modal(
+        document.getElementById("setupPinModal"),
+      ).show();
+    } else {
+      finalizeReportLogin();
+    }
+  } catch (err) {
+    showLoginMsg(err.message || "Lỗi xác thực.", "bad");
+  } finally {
+    btn.disabled = false;
+    btn.innerText = oldText;
+  }
+}
+
+function finalizeReportLogin() {
+  document.getElementById("logoutBtn").classList.remove("hidden");
+  document.getElementById("profileBtn").classList.remove("hidden");
+  showPane("reportApp");
+  document.title = "Báo cáo Lớp học · PD Hub";
+  loadReportData();
+}
+
+async function processReportPinFirst(btn) {
+  const pin = document.getElementById("newPinInput").value.trim();
+  const confirmPin = document.getElementById("confirmNewPinInput").value.trim();
+  const msgEl = document.getElementById("setupPinMsg");
+  if (msgEl) msgEl.classList.add("hidden");
+
+  if (!/^\d{4}$/.test(pin)) {
+    if (msgEl) {
+      msgEl.textContent = "Mã PIN phải gồm đúng 4 chữ số.";
+      msgEl.classList.remove("hidden");
+    }
+    return;
+  }
+  if (pin !== confirmPin) {
+    if (msgEl) {
+      msgEl.textContent = "Mã xác nhận PIN không khớp.";
+      msgEl.classList.remove("hidden");
+    }
+    return;
+  }
+  const token = getReportToken();
+  if (!token) {
+    if (msgEl) {
+      msgEl.textContent =
+        "Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.";
+      msgEl.classList.remove("hidden");
+    }
+    return;
+  }
+
+  const oldText = btn.innerText;
+  btn.disabled = true;
+  btn.innerText = "Saving...";
+
+  try {
+    const res = await fetch("/api/auth/set-pin", {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        Authorization: "Bearer " + token,
+      },
+      body: JSON.stringify({ pin }),
+    });
+    const json = await res.json().catch(() => ({}));
+    if (!res.ok || !json.success)
+      throw new Error(json.error || "Set PIN failed.");
+
+    const modalEl = document.getElementById("setupPinModal");
+    const modalInstance = bootstrap.Modal.getInstance(modalEl);
+    if (modalInstance) modalInstance.hide();
+    document.body.classList.remove("modal-open");
+    document.body.style = "";
+    document
+      .querySelectorAll(".modal-backdrop")
+      .forEach((b) => b.remove());
+
+    finalizeReportLogin();
+  } catch (err) {
+    if (msgEl) {
+      msgEl.textContent = "Lỗi tạo PIN: " + err.message;
+      msgEl.classList.remove("hidden");
+    }
+  } finally {
+    btn.disabled = false;
+    btn.innerText = oldText;
+  }
+}
+
+async function updateReportPin(btn) {
+  const pin = document.getElementById("changePinInput").value.trim();
+  const confirmPin = document.getElementById("confirmChangePinInput").value.trim();
+  const msgEl = document.getElementById("changePinMsg");
+  if (msgEl) msgEl.className = "small mt-2 hidden";
+
+  if (!/^\d{4}$/.test(pin)) {
+    if (msgEl) {
+      msgEl.className = "small mt-2 text-danger";
+      msgEl.textContent = "Mã PIN phải gồm đúng 4 chữ số.";
+    }
+    return;
+  }
+  if (pin !== confirmPin) {
+    if (msgEl) {
+      msgEl.className = "small mt-2 text-danger";
+      msgEl.textContent = "Mã xác nhận PIN không khớp.";
+    }
+    return;
+  }
+  const token = getReportToken();
+  if (!token) {
+    if (msgEl) {
+      msgEl.className = "small mt-2 text-danger";
+      msgEl.textContent =
+        "Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.";
+    }
+    return;
+  }
+
+  const oldText = btn.innerText;
+  btn.disabled = true;
+  btn.innerText = "Saving...";
+
+  try {
+    const res = await fetch("/api/auth/set-pin", {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        Authorization: "Bearer " + token,
+      },
+      body: JSON.stringify({ pin }),
+    });
+    const json = await res.json().catch(() => ({}));
+    if (!res.ok || !json.success)
+      throw new Error(json.error || "Update PIN failed.");
+
+    if (msgEl) {
+      msgEl.className = "small mt-2 text-success fw-bold";
+      msgEl.textContent = "Đổi PIN thành công!";
+    }
+    document.getElementById("changePinInput").value = "";
+    document.getElementById("confirmChangePinInput").value = "";
+  } catch (err) {
+    if (msgEl) {
+      msgEl.className = "small mt-2 text-danger";
+      msgEl.textContent = "Lỗi đổi PIN: " + err.message;
+    }
+  } finally {
+    btn.disabled = false;
+    btn.innerText = oldText;
+  }
+}
+
+function toggleReportProfile() {
+  const btn = document.getElementById("profileBtn");
+  const profileVisible = !document
+    .getElementById("reportProfile")
+    .classList.contains("hidden");
+  if (profileVisible) {
+    showPane("reportApp");
+    btn.innerText = "Profile";
+    document.title = "Báo cáo Lớp học · PD Hub";
+  } else {
+    showPane("reportProfile");
+    btn.innerText = "Back to Reports";
+    document.title = "Admin Profile · PD Hub";
+    document.getElementById("profileEmail").innerText =
+      localStorage.getItem(REPORT_EMAIL_KEY) || "N/A";
+    document.getElementById("profileRole").innerText =
+      localStorage.getItem(REPORT_ROLE_KEY) || "report_viewer";
+  }
+}
+
+function backToChoice() {
+  document.getElementById("stepPin").classList.add("hidden");
+  document.getElementById("stepOtp").classList.add("hidden");
+  document.getElementById("stepChoice").classList.remove("hidden");
+}
+
+function backToEmail() {
+  document.getElementById("stepChoice").classList.add("hidden");
+  document.getElementById("stepPin").classList.add("hidden");
+  document.getElementById("stepOtp").classList.add("hidden");
+  document.getElementById("stepEmail").classList.remove("hidden");
+  showLoginMsg("Nhập email admin của bạn.");
+}
+
+async function loginWithDebugToken() {
+  const token = document.getElementById("debugToken").value.trim();
+  if (!token) return showLoginMsg("Vui lòng nhập DEBUG_TOKEN.", "warn");
+
+  showLoader(true, "Đang xác thực Token...");
+  try {
+    const res = await fetch("/api/admin/status", {
+      headers: { "x-debug-token": token },
+    });
+    const json = await res.json().catch(() => ({}));
+    if (!res.ok || !json.success)
+      throw new Error(json.error || "Token không hợp lệ.");
+
+    // Record audit log for debug token usage
+    fetch("/api/log/access", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        page: "report",
+        scope: "debug_token_auth",
+        email: "debug@pdhub",
+        path: location.pathname,
+        detail: "Emergency DEBUG_TOKEN used on report dashboard",
+      }),
+      keepalive: true,
+    }).catch(() => {});
+
+    // Save mock session exp
+    setReportSession({
+      token: token,
+      email: "debug@pdhub",
+      role: "admin",
+      expiresAt: new Date(Date.now() + 4 * 3600000).toISOString(),
+    });
+    document.getElementById("logoutBtn").classList.remove("hidden");
+    showPane("reportApp");
+    await loadReportData();
+  } catch (err) {
+    showLoginMsg(err.message, "bad");
+  } finally {
+    showLoader(false);
+  }
+}
+
+// Load Report Data
+async function loadReportData() {
+  showLoader(true, "Đang tải danh sách báo cáo lớp học...");
+  const token = getReportToken();
+  if (!token) {
+    showPane("loginCard");
+    return;
+  }
+
+  try {
+    const res = await fetch("/api/report/report-data", {
+      headers: { Authorization: "Bearer " + token },
+    });
+    const json = await res.json().catch(() => ({}));
+    if (!res.ok || !json.success)
+      throw new Error(json.error || "Không thể tải dữ liệu báo cáo.");
+
+    allSectionsData = json.data || [];
+    renderCards();
+  } catch (err) {
+    showLoginMsg("Lỗi dữ liệu: " + err.message, "bad");
+    clearReportSession();
+    document.getElementById("logoutBtn").classList.add("hidden");
+    showPane("loginCard");
+  } finally {
+    showLoader(false);
+  }
+}
+
+function renderCards() {
+  const container = document.getElementById("cardsGrid");
+  const label = document.getElementById("totalClassesLabel");
+
+  let filtered = allSectionsData;
+  if (currentFilter === "open") {
+    filtered = filtered.filter((s) => {
+      const st = String(s.status).toLowerCase();
+      return (
+        (st.includes("open") ||
+        st.includes("đang mở") ||
+        st.includes("in progress")) &&
+        st !== "registration closed"
+      );
+    });
+  } else if (currentFilter === "closed") {
+    filtered = filtered.filter((s) => {
+      const st = String(s.status).toLowerCase();
+      return (
+        st.includes("completed") ||
+        st.includes("hoan thanh") ||
+        st === "closed" ||
+        st === "registration closed"
+      );
+    });
+  }
+
+  // Advanced Filters
+  const searchName = (
+    document.getElementById("filterCourseName")?.value || ""
+  )
+    .toLowerCase()
+    .trim();
+  const fromDate = document.getElementById("filterDateFrom")?.value;
+  const toDate = document.getElementById("filterDateTo")?.value;
+
+  let fromMs = 0;
+  if (fromDate) fromMs = new Date(fromDate).getTime();
+  let toMs = Infinity;
+  if (toDate) toMs = new Date(toDate).getTime() + 86399999; // include the whole day
+
+  let hasUnparseableDates = false;
+
+  if (searchName || fromDate || toDate) {
+    filtered = filtered.filter((s) => {
+      if (searchName) {
+        const cName = String(s.courseName || "").toLowerCase();
+        const sId = String(s.sectionId || "").toLowerCase();
+        const sDate = String(s.sectionDate || "").toLowerCase();
+        const sVenue = String(s.venue || "").toLowerCase();
+        if (
+          !cName.includes(searchName) &&
+          !sId.includes(searchName) &&
+          !sDate.includes(searchName) &&
+          !sVenue.includes(searchName)
+        ) {
+          return false;
+        }
+      }
+      if (fromMs > 0 || toMs < Infinity) {
+        const sMs = parseDate(s.dateStart || s.sectionDate || "");
+        if (sMs > 0) {
+          if (sMs < fromMs) return false;
+          if (sMs > toMs) return false;
+        } else {
+          hasUnparseableDates = true;
+          if (fromMs > 0) return false;
+        }
+      }
+      return true;
+    });
+  }
+
+  const dateWarnEl = document.getElementById("dateFilterWarn");
+  if (dateWarnEl) {
+    dateWarnEl.classList.toggle("hidden", !(hasUnparseableDates && (fromMs > 0 || toMs < Infinity)));
+  }
+
+  // Sorting
+  const sortMode = document.getElementById("sortSections")?.value || "newest";
+  filtered.sort((a, b) => {
+    if (sortMode === "name_asc") {
+      return String(a.courseName || "").localeCompare(String(b.courseName || ""));
+    }
+    if (sortMode === "reg_desc") {
+      return (b.registeredCount || 0) - (a.registeredCount || 0);
+    }
+    if (sortMode === "checkin_desc") {
+      return (b.checkinRate || 0) - (a.checkinRate || 0);
+    }
+    const dateA = Number(a.checkinEndTimestamp) || parseDate(a.dateStart || a.sectionDate || "");
+    const dateB = Number(b.checkinEndTimestamp) || parseDate(b.dateStart || b.sectionDate || "");
+    if (sortMode === "oldest") {
+      return dateA - dateB;
+    }
+    // default "newest"
+    return dateB - dateA;
+  });
+
+  label.innerText = `Tìm thấy ${filtered.length} lớp học`;
+
+  if (filtered.length === 0) {
+    container.innerHTML = `<div class="col-12"><div class="empty">Không tìm thấy lớp học nào phù hợp.</div></div>`;
+    return;
+  }
+
+  container.innerHTML = filtered
+    .map((sec) => {
+      const regCount = sec.registeredCount || 0;
+      const checkinPercent = regCount > 0 ? Math.round(((sec.checkinCount || 0) / regCount) * 100) : 0;
+      const feedbackPercent = regCount > 0 ? Math.round(((sec.feedbackCount || 0) / regCount) * 100) : 0;
+      const stBadge = String(sec.status).toLowerCase();
+      const isOpen =
+        (stBadge.includes("open") ||
+        stBadge.includes("đang mở") ||
+        stBadge.includes("in progress")) &&
+        stBadge !== "registration closed";
+      const statusClass = isOpen ? "badge-open" : "badge-closed";
+
+      return `
+    <div class="col-lg-4 col-md-6 col-sm-12">
+      <div class="card class-card" onclick="openClassDetail('${sec.sectionId}')">
+        <div class="d-flex justify-content-between align-items-start mb-2">
+          <span class="badge ${statusClass}">${escapeHTML(sec.status)}</span>
+          <small class="text-muted fw-bold">${escapeHTML(sec.sectionId)}</small>
+        </div>
+        <h5 class="class-title">${escapeHTML(sec.courseName)}</h5>
+        
+        <div class="class-info-item">
+          <i class="far fa-clock"></i>
+          <span>${escapeHTML(sec.sectionDate || "Chưa xếp lịch")}</span>
+        </div>
+        <div class="class-info-item">
+          <i class="fas fa-map-marker-alt"></i>
+          <span>${escapeHTML(sec.venue || "N/A")}</span>
+        </div>
+        
+        <div class="rate-section">
+          <div class="rate-label">
+            <span>Học viên đăng ký:</span>
+            <span class="text-dark fw-bold">${regCount}</span>
+          </div>
+          <div class="rate-label">
+            <span>Tỉ lệ điểm danh:</span>
+            <span class="text-primary fw-bold">${checkinPercent}% (${sec.checkinCount || 0}/${regCount})</span>
+          </div>
+          <div class="progress">
+            <div class="progress-bar progress-bar-checkin" style="width: ${checkinPercent}%"></div>
+          </div>
+          
+          <div class="rate-label">
+            <span>Tỉ lệ feedback:</span>
+            <span class="text-info fw-bold">${feedbackPercent}% (${sec.feedbackCount || 0}/${regCount})</span>
+          </div>
+          <div class="progress mb-0">
+            <div class="progress-bar progress-bar-feedback" style="width: ${feedbackPercent}%"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  `;
+    })
+    .join("");
+}
+
+function filterSections(mode) {
+  currentFilter = mode;
+  document
+    .getElementById("btnFilterAll")
+    .classList.toggle("active", mode === "all");
+  document
+    .getElementById("btnFilterOpen")
+    .classList.toggle("active", mode === "open");
+  document
+    .getElementById("btnFilterClosed")
+    .classList.toggle("active", mode === "closed");
+  renderCards();
+}
+
+function openClassDetail(sectionId) {
+  const sec = allSectionsData.find((s) => s.sectionId === sectionId);
+  if (!sec) return;
+  currentModalSection = sec;
+
+  document.getElementById("modalClassTitle").innerText = sec.courseName;
+  document.getElementById("modalClassObjectives").innerText =
+    sec.courseObjectives || "Nội dung/Mục tiêu chưa được cập nhật.";
+  document.getElementById("modalClassId").innerText = sec.sectionId;
+  document.getElementById("modalClassDate").innerText =
+    sec.sectionDate || "N/A";
+  document.getElementById("modalClassVenue").innerText =
+    sec.venue || "N/A";
+  document.getElementById("modalClassRegCount").innerText =
+    sec.registeredCount;
+  document.getElementById("modalClassFbCount").innerText =
+    sec.feedbackCount;
+
+  // Reset report tab state on modal open
+  const reportEmailSwitch = document.getElementById("reportShowEmail");
+  if (reportEmailSwitch) reportEmailSwitch.checked = false;
+  if (typeof currentSessionLoggedReveals !== "undefined") currentSessionLoggedReveals.clear();
+
+  renderModalTrainees(sec);
+
+  // Open modal
+  if (!detailModal) {
+    detailModal = new bootstrap.Modal(
+      document.getElementById("classDetailModal"),
+    );
+  }
+
+  // Default to first tab
+  const firstTab = document.querySelector(
+    "#detailTabs button:first-child",
+  );
+  bootstrap.Tab.getInstance(firstTab)?.show() ||
+    new bootstrap.Tab(firstTab).show();
+
+  detailModal.show();
+}
+
+let currentTrainees = [];
+let currentSlots = [];
+let currentMappings = [];
+
+let regSort = { column: "registeredAt", asc: false };
+let checkinSort = { column: "latestTime", asc: false };
+let feedbackSort = { column: "latestTime", asc: false };
+
+const getTraineeDisplayName = (t) => {
+  let name = String(t.name || "").trim();
+  if (!name || name === "Học viên") {
+    if (t.email) {
+      name = t.email.split("@")[0];
+    } else {
+      name = "Học viên";
+    }
+  }
+  return name;
+};
+
+function getSortIcon(column, sortState) {
+  if (sortState.column !== column) {
+    return `<i class="fas fa-sort ms-1 text-muted" style="font-size: 0.8rem;"></i>`;
+  }
+  return sortState.asc
+    ? `<i class="fas fa-sort-up ms-1 text-primary" style="font-size: 0.8rem;"></i>`
+    : `<i class="fas fa-sort-down ms-1 text-primary" style="font-size: 0.8rem;"></i>`;
+}
+
+function sortRegTab(column) {
+  if (regSort.column === column) {
+    regSort.asc = !regSort.asc;
+  } else {
+    regSort.column = column;
+    regSort.asc = column === "name" || column === "index";
+  }
+  renderRegTab();
+}
+
+function sortCheckinTab(column) {
+  if (checkinSort.column === column) {
+    checkinSort.asc = !checkinSort.asc;
+  } else {
+    checkinSort.column = column;
+    checkinSort.asc = column === "name" || column === "index";
+  }
+  renderCheckinTab();
+}
+
+function sortFeedbackTab(column) {
+  if (feedbackSort.column === column) {
+    feedbackSort.asc = !feedbackSort.asc;
+  } else {
+    feedbackSort.column = column;
+    feedbackSort.asc = column === "name" || column === "index";
+  }
+  renderFeedbackTab();
+}
+
+function renderRegTab() {
+  const trainees = [...currentTrainees];
+
+  trainees.sort((a, b) => {
+    let valA, valB;
+    if (regSort.column === "index") {
+      valA = a.originalIndex;
+      valB = b.originalIndex;
+    } else if (regSort.column === "name") {
+      valA = String(a.name || "")
+        .trim()
+        .toLowerCase();
+      valB = String(b.name || "")
+        .trim()
+        .toLowerCase();
+    } else if (regSort.column === "registeredAt") {
+      valA = parseDate(a.registeredAt || "");
+      valB = parseDate(b.registeredAt || "");
+    }
+
+    if (valA < valB) return regSort.asc ? -1 : 1;
+    if (valA > valB) return regSort.asc ? 1 : -1;
+    return 0;
+  });
+
+  const headerHtml = `
+  <th style="width: 70px; cursor: pointer; user-select: none;" onclick="sortRegTab('index')">STT ${getSortIcon("index", regSort)}</th>
+  <th style="cursor: pointer; user-select: none;" onclick="sortRegTab('name')">Học viên / Trainee ${getSortIcon("name", regSort)}</th>
+  <th style="cursor: pointer; user-select: none;" onclick="sortRegTab('registeredAt')">Thời gian đăng ký / Registered At ${getSortIcon("registeredAt", regSort)}</th>
+`;
+  document.getElementById("tableRegHeader").innerHTML = headerHtml;
+
+  const body = document.getElementById("tableRegBody");
+  if (trainees.length === 0) {
+    body.innerHTML = `<tr><td colspan="3" class="text-center text-muted">Chưa có học viên nào đăng ký.</td></tr>`;
+  } else {
+    body.innerHTML = trainees
+      .map(
+        (t, idx) => `
+    <tr>
+      <td>${idx + 1}</td>
+      <td>
+        <div><b>${escapeHTML(getTraineeDisplayName(t))}</b></div>
+        <small class="text-secondary" style="font-size: 11px;">${escapeHTML(t.email)}</small>
+      </td>
+      <td class="text-secondary">${escapeHTML(formatTimestampDisplay(t.registeredAt))}</td>
+    </tr>
+  `,
+      )
+      .join("");
+  }
+}
+
+function renderCheckinTab() {
+  const trainees = [...currentTrainees];
+  const slots = currentSlots;
+
+  trainees.sort((a, b) => {
+    let valA, valB;
+    if (checkinSort.column === "index") {
+      valA = a.originalIndex;
+      valB = b.originalIndex;
+    } else if (checkinSort.column === "name") {
+      valA = String(a.name || "")
+        .trim()
+        .toLowerCase();
+      valB = String(b.name || "")
+        .trim()
+        .toLowerCase();
+    } else if (checkinSort.column === "rate") {
+      valA = a.checkinCompletionRate;
+      valB = b.checkinCompletionRate;
+    } else if (checkinSort.column === "latestTime") {
+      valA = a.latestCheckinMs;
+      valB = b.latestCheckinMs;
+    }
+
+    if (valA < valB) return checkinSort.asc ? -1 : 1;
+    if (valA > valB) return checkinSort.asc ? 1 : -1;
+    return 0;
+  });
+
+  const slotHeaders = slots
+    .map((s, idx) => {
+      const displayDate =
+        formatTimestampDisplay(s.dateStr).split(" ")[0] || "Ca";
+      return `<th class="text-center" style="font-size: 11px; white-space: nowrap;">Ca ${idx + 1}<br><span class="fw-normal text-muted" style="font-size: 10px;">${escapeHTML(displayDate)}</span></th>`;
+    })
+    .join("");
+  const headerHtml = `
+  <th style="width: 70px; cursor: pointer; user-select: none;" onclick="sortCheckinTab('index')">STT ${getSortIcon("index", checkinSort)}</th>
+  <th style="cursor: pointer; user-select: none;" onclick="sortCheckinTab('name')">Họ tên / Email ${getSortIcon("name", checkinSort)}</th>
+  ${slotHeaders}
+  <th class="text-center" style="cursor: pointer; user-select: none;" onclick="sortCheckinTab('latestTime')">Cập nhật lúc ${getSortIcon("latestTime", checkinSort)}</th>
+  <th class="text-center" style="cursor: pointer; user-select: none;" onclick="sortCheckinTab('rate')">Tỉ lệ hoàn thành ${getSortIcon("rate", checkinSort)}</th>
+`;
+  document.getElementById("tableCheckinHeader").innerHTML = headerHtml;
+
+  const body = document.getElementById("tableCheckinBody");
+  if (slots.length === 0) {
+    document.getElementById("tableCheckinHeader").innerHTML =
+      `<tr><th>STT</th><th>Học viên</th><th class="text-center">Trạng thái</th></tr>`;
+    body.innerHTML = `<tr><td colspan="3" class="text-center text-muted">Lớp học này chưa cấu hình buổi điểm danh.</td></tr>`;
+  } else if (trainees.length === 0) {
+    body.innerHTML = `<tr><td colspan="${slots.length + 4}" class="text-center text-muted">Chưa có học viên nào đăng ký.</td></tr>`;
+  } else {
+    body.innerHTML = trainees
+      .map((t, idx) => {
+        const starCells = t.checkinStatus
+          .map((st) => {
+            let icon = "";
+            if (st.status === "checked") {
+              icon = `<i class="fas fa-check-circle text-success" title="Có mặt lúc: ${escapeHTML(formatTimestampDisplay(st.timestamp))}"></i>`;
+            } else if (st.status === "absent") {
+              icon = `<i class="fas fa-times-circle text-danger" title="Vắng mặt"></i>`;
+            } else {
+              icon = `<i class="fas fa-minus-circle text-muted" title="Chưa diễn ra"></i>`;
+            }
+            return `<td class="text-center"><div class="star-indicator">${icon}</div></td>`;
+          })
+          .join("");
+
+        const rate = Math.round(t.checkinCompletionRate * 100);
+        const rateClass =
+          rate === 100
+            ? "text-success"
+            : rate > 0
+              ? "text-primary"
+              : "text-danger";
+        const doneSlots = t.checkinStatus.filter(
+          (s) => s.status === "checked",
+        ).length;
+
+        return `
+      <tr>
+        <td>${idx + 1}</td>
+        <td>
+          <div><b>${escapeHTML(getTraineeDisplayName(t))}</b></div>
+          <small class="text-secondary" style="font-size: 11px;">${escapeHTML(t.email)}</small>
+        </td>
+        ${starCells}
+        <td class="text-center text-secondary small" style="font-size: 11px;">${escapeHTML(formatTimestampDisplay(t.latestCheckinStr))}</td>
+        <td class="text-center fw-bold ${rateClass}">${rate}% (${doneSlots}/${slots.length})</td>
+      </tr>
+    `;
+      })
+      .join("");
+  }
+}
+
+function renderFeedbackTab() {
+  const trainees = [...currentTrainees];
+  const mappings = currentMappings;
+
+  trainees.sort((a, b) => {
+    let valA, valB;
+    if (feedbackSort.column === "index") {
+      valA = a.originalIndex;
+      valB = b.originalIndex;
+    } else if (feedbackSort.column === "name") {
+      valA = String(a.name || "")
+        .trim()
+        .toLowerCase();
+      valB = String(b.name || "")
+        .trim()
+        .toLowerCase();
+    } else if (feedbackSort.column === "rate") {
+      valA = a.feedbackCompletionRate;
+      valB = b.feedbackCompletionRate;
+    } else if (feedbackSort.column === "latestTime") {
+      valA = a.latestFeedbackMs;
+      valB = b.latestFeedbackMs;
+    }
+
+    if (valA < valB) return feedbackSort.asc ? -1 : 1;
+    if (valA > valB) return feedbackSort.asc ? 1 : -1;
+    return 0;
+  });
+
+  const mappingHeaders = mappings
+    .map(
+      (m, idx) => {
+        const rawTitle = m.formTitle || "Khảo sát";
+        const shortTitle = rawTitle.length > 15 ? rawTitle.slice(0, 15) + "..." : rawTitle;
+        return `<th class="text-center" style="font-size: 11px; white-space: nowrap;">Đợt ${idx + 1}<br><span class="fw-normal text-muted" style="font-size: 10px;" title="${escapeHTML(rawTitle)}">${escapeHTML(shortTitle)}</span></th>`;
+      },
+    )
+    .join("");
+  const headerHtml = `
+  <th style="width: 70px; cursor: pointer; user-select: none;" onclick="sortFeedbackTab('index')">STT ${getSortIcon("index", feedbackSort)}</th>
+  <th style="cursor: pointer; user-select: none;" onclick="sortFeedbackTab('name')">Họ tên / Email ${getSortIcon("name", feedbackSort)}</th>
+  ${mappingHeaders}
+  <th class="text-center" style="cursor: pointer; user-select: none;" onclick="sortFeedbackTab('latestTime')">Cập nhật lúc ${getSortIcon("latestTime", feedbackSort)}</th>
+  <th class="text-center" style="cursor: pointer; user-select: none;" onclick="sortFeedbackTab('rate')">Tỉ lệ hoàn thành ${getSortIcon("rate", feedbackSort)}</th>
+`;
+  document.getElementById("tableFeedbackHeader").innerHTML = headerHtml;
+
+  const body = document.getElementById("tableFeedbackBody");
+  if (mappings.length === 0) {
+    document.getElementById("tableFeedbackHeader").innerHTML =
+      `<tr><th>STT</th><th>Học viên</th><th class="text-center">Trạng thái</th></tr>`;
+    body.innerHTML = `<tr><td colspan="3" class="text-center text-muted">Lớp học này chưa cấu hình đợt khảo sát.</td></tr>`;
+  } else if (trainees.length === 0) {
+    body.innerHTML = `<tr><td colspan="${mappings.length + 4}" class="text-center text-muted">Chưa có học viên nào đăng ký.</td></tr>`;
+  } else {
+    body.innerHTML = trainees
+      .map((t, idx) => {
+        const starCells = t.feedbackStatus
+          .map((st) => {
+            let icon = "";
+            if (st.status === "submitted") {
+              icon = `<i class="fas fa-check-circle text-success" title="Đã nộp lúc: ${escapeHTML(formatTimestampDisplay(st.timestamp))}"></i>`;
+            } else if (st.status === "absent") {
+              icon = `<i class="fas fa-times-circle text-danger" title="Bỏ lỡ"></i>`;
+            } else {
+              icon = `<i class="fas fa-minus-circle text-muted" title="Chưa mở"></i>`;
+            }
+            return `<td class="text-center"><div class="star-indicator">${icon}</div></td>`;
+          })
+          .join("");
+
+        const rate = Math.round(t.feedbackCompletionRate * 100);
+        const rateClass =
+          rate === 100
+            ? "text-success"
+            : rate > 0
+              ? "text-primary"
+              : "text-danger";
+        const doneFeedbacks = t.feedbackStatus.filter(
+          (s) => s.status === "submitted",
+        ).length;
+
+        return `
+      <tr>
+        <td>${idx + 1}</td>
+        <td>
+          <div><b>${escapeHTML(getTraineeDisplayName(t))}</b></div>
+          <small class="text-secondary" style="font-size: 11px;">${escapeHTML(t.email)}</small>
+        </td>
+        ${starCells}
+        <td class="text-center text-secondary small" style="font-size: 11px;">${escapeHTML(formatTimestampDisplay(t.latestFeedbackStr))}</td>
+        <td class="text-center fw-bold ${rateClass}">${rate}% (${doneFeedbacks}/${mappings.length})</td>
+      </tr>
+    `;
+      })
+      .join("");
+  }
+}
+
+function renderModalTrainees(sec) {
+  currentTrainees = (sec.trainees || []).map((t, idx) => {
+    // Pick the latest check-in timestamp across all checked slots.
+    // Even if parseDate can't parse it (returns 0), still prefer the last found.
+    let latestCheckinMs = -1;
+    let latestCheckinStr = "";
+    (t.checkinStatus || []).forEach((st) => {
+      if (st.status === "checked") {
+        const raw = st.timestamp || "";
+        const ms = parseDate(raw);
+        if (ms > latestCheckinMs) {
+          latestCheckinMs = ms;
+          latestCheckinStr = raw;
+        } else if (latestCheckinMs === -1) {
+          // Unparseable but still a real check-in — show whatever string we have
+          latestCheckinStr = raw;
+        }
+      }
+    });
+    if (latestCheckinMs < 0) latestCheckinMs = 0;
+    if (!latestCheckinStr) latestCheckinStr = "N/A";
+
+    let latestFeedbackMs = -1;
+    let latestFeedbackStr = "";
+    (t.feedbackStatus || []).forEach((st) => {
+      if (st.status === "submitted") {
+        const raw = st.timestamp || "";
+        const ms = parseDate(raw);
+        if (ms > latestFeedbackMs) {
+          latestFeedbackMs = ms;
+          latestFeedbackStr = raw;
+        } else if (latestFeedbackMs === -1) {
+          latestFeedbackStr = raw;
+        }
+      }
+    });
+    if (latestFeedbackMs < 0) latestFeedbackMs = 0;
+    if (!latestFeedbackStr) latestFeedbackStr = "N/A";
+
+    return {
+      ...t,
+      originalIndex: idx,
+      latestCheckinMs,
+      latestCheckinStr,
+      latestFeedbackMs,
+      latestFeedbackStr,
+    };
+  });
+  currentSlots = sec.slots || [];
+  currentMappings = sec.mappings || [];
+
+  // Default sort on load
+  regSort = { column: "registeredAt", asc: false };
+  checkinSort = { column: "latestTime", asc: false };
+  feedbackSort = { column: "latestTime", asc: false };
+
+  renderRegTab();
+  renderCheckinTab();
+  renderFeedbackTab();
+  renderReportTab();
+}
+
+function parseDate(dateStr) {
+  if (!dateStr) return 0;
+  // Try direct parse (ISO, etc.)
+  let ms = Date.parse(dateStr);
+  if (Number.isFinite(ms) && ms > 0) return ms;
+
+  // Try DD/MM/YYYY [hh:mm[:ss]]
+  const match = String(dateStr).match(
+    /^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{4})/,
+  );
+  if (match) {
+    const d = parseInt(match[1], 10);
+    const m = parseInt(match[2], 10) - 1;
+    const y = parseInt(match[3], 10);
+    const timeMatch = String(dateStr).match(
+      /(\d{1,2}):(\d{2}):?(\d{2})?/,
+    );
+    if (timeMatch) {
+      const hh = parseInt(timeMatch[1], 10);
+      const mm = parseInt(timeMatch[2], 10);
+      const ss = timeMatch[3] ? parseInt(timeMatch[3], 10) : 0;
+      return new Date(y, m, d, hh, mm, ss).getTime();
+    }
+    return new Date(y, m, d).getTime();
+  }
+  return 0;
+}
+
+function formatTimestampDisplay(raw) {
+  if (!raw || raw === "N/A") return raw || "";
+  const ms = parseDate(raw);
+  if (ms > 0) {
+    const d = new Date(ms);
+    const yyyy = d.getFullYear();
+    const mm = String(d.getMonth() + 1).padStart(2, "0");
+    const dd = String(d.getDate()).padStart(2, "0");
+    const hh = String(d.getHours()).padStart(2, "0");
+    const min = String(d.getMinutes()).padStart(2, "0");
+    const ss = String(d.getSeconds()).padStart(2, "0");
+    return `${yyyy}/${mm}/${dd} ${hh}:${min}:${ss}`;
+  }
+  return String(raw);
+}
+
+const escapeHTML = escapeHtml;
+
+// Resend OTP with countdown for Report login
+let reportOtpTimer;
+function startReportOtpTimer(sec = 60) {
+  const btn = document.getElementById("reportResendOtpBtn");
+  if (!btn) return;
+  clearInterval(reportOtpTimer);
+  btn.disabled = true;
+  let t = sec;
+  btn.innerText = `Resend OTP in ${t}s`;
+  reportOtpTimer = setInterval(() => {
+    t--;
+    if (t <= 0) {
+      clearInterval(reportOtpTimer);
+      btn.disabled = false;
+      btn.innerText = "Resend OTP";
+    } else {
+      btn.innerText = `Resend OTP in ${t}s`;
+    }
+  }, 1000);
+}
+async function resendReportOtp() {
+  const email = document
+    .getElementById("adminEmail")
+    .value.trim()
+    .toLowerCase();
+  if (!email) return showLoginMsg("Please enter admin email.", "warn");
+  const btn = document.getElementById("reportResendOtpBtn");
+  btn.disabled = true;
+  btn.innerText = "Sending...";
+  try {
+    const res = await fetch("/api/admin/auth/send-otp", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ email }),
+    });
+    const json = await res.json().catch(() => ({}));
+    if (!res.ok || !json.success)
+      throw new Error(json.error || "Failed to resend OTP.");
+    showLoginMsg("OTP resent. Check your email.", "ok");
+    startReportOtpTimer();
+  } catch (err) {
+    showLoginMsg(err.message || "Failed to resend OTP.", "bad");
+    btn.disabled = false;
+    btn.innerText = "Resend OTP";
+  }
+}
+
+// Refresh Data button for class detail modal
+async function refreshClassDetail(btnEl) {
+  if (!currentModalSection) return;
+  const sectionId = currentModalSection.sectionId;
+  const btn = btnEl || document.querySelector('#classDetailModal button[onclick*="refreshClassDetail"]') || null;
+  const originalText = btn ? btn.innerHTML : "";
+  if (btn) {
+    btn.disabled = true;
+    btn.innerHTML = `<i class="fas fa-spinner fa-spin me-1"></i>Refreshing...`;
+  }
+  try {
+    const token = getReportToken();
+    if (!token) throw new Error("Session expired. Please log in again.");
+    const res = await fetch("/api/report/report-data", {
+      headers: { Authorization: "Bearer " + token },
+    });
+    const json = await res.json().catch(() => ({}));
+    if (!res.ok || !json.success)
+      throw new Error(json.error || "Failed to reload report data.");
+
+    allSectionsData = json.data || [];
+    renderCards();
+
+    const updatedSec = allSectionsData.find(
+      (s) => s.sectionId === sectionId,
+    );
+    if (updatedSec) {
+      currentModalSection = updatedSec;
+      document.getElementById("modalClassTitle").innerText =
+        updatedSec.courseName;
+      document.getElementById("modalClassObjectives").innerText =
+        updatedSec.courseObjectives || "Objectives not yet updated.";
+      document.getElementById("modalClassId").innerText =
+        updatedSec.sectionId;
+      document.getElementById("modalClassDate").innerText =
+        updatedSec.sectionDate || "N/A";
+      document.getElementById("modalClassVenue").innerText =
+        updatedSec.venue || "N/A";
+      document.getElementById("modalClassRegCount").innerText =
+        updatedSec.registeredCount;
+      document.getElementById("modalClassFbCount").innerText =
+        updatedSec.feedbackCount;
+      currentFeedbackSummary = null;
+      renderModalTrainees(updatedSec);
+      if (document.getElementById("tabReport")?.classList.contains("active")) {
+        loadReportFeedbackSummary(true);
+      }
+    } else {
+      bootstrap.Modal.getInstance(
+        document.getElementById("classDetailModal"),
+      )?.hide();
+    }
+  } catch (e) {
+    console.error("Failed to refresh:", e);
+    document.getElementById("modalClassTitle").innerText =
+      "Error: " + escapeHTML(e.message);
+  } finally {
+    if (btn) {
+      btn.disabled = false;
+      btn.innerHTML = originalText;
+    }
+  }
+}
+
+function exportModalCsv() {
+  if (!currentModalSection) return;
+  const sec = currentModalSection;
+  const activeTabBtn = document.querySelector("#detailTabs button.active");
+  const tabTarget = activeTabBtn ? activeTabBtn.getAttribute("data-bs-target") : "#tabReg";
+
+  let headers = [];
+  let rows = [];
+  let filename = "";
+
+  if (tabTarget === "#tabReg") {
+    filename = `trainees_${sec.sectionId}.csv`;
+    headers = ["STT", "Học viên", "Email", "Thời gian đăng ký"];
+    rows = currentTrainees.map((t, idx) => [
+      idx + 1,
+      getTraineeDisplayName(t),
+      t.email || "",
+      formatTimestampDisplay(t.registeredAt)
+    ]);
+  } else if (tabTarget === "#tabCheckin") {
+    filename = `attendance_${sec.sectionId}.csv`;
+    const slotNames = currentSlots.map((s, i) => `Ca ${i + 1} (${formatTimestampDisplay(s.dateStr).split(" ")[0]})`);
+    headers = ["STT", "Học viên", "Email", ...slotNames, "Cập nhật lúc", "Tỉ lệ hoàn thành"];
+    rows = currentTrainees.map((t, idx) => {
+      const slotVals = t.checkinStatus.map((st) =>
+        st.status === "checked" ? "Có mặt" : st.status === "absent" ? "Vắng mặt" : "Chưa diễn ra"
+      );
+      const rate = Math.round(t.checkinCompletionRate * 100);
+      return [
+        idx + 1,
+        getTraineeDisplayName(t),
+        t.email || "",
+        ...slotVals,
+        formatTimestampDisplay(t.latestCheckinStr),
+        `${rate}%`
+      ];
+    });
+  } else if (tabTarget === "#tabFeedback") {
+    filename = `feedback_${sec.sectionId}.csv`;
+    const formNames = currentMappings.map((m, i) => `Đợt ${i + 1} (${m.formTitle || "Khảo sát"})`);
+    headers = ["STT", "Học viên", "Email", ...formNames, "Cập nhật lúc", "Tỉ lệ hoàn thành"];
+    rows = currentTrainees.map((t, idx) => {
+      const formVals = t.feedbackStatus.map((st) =>
+        st.status === "submitted" ? "Đã nộp" : st.status === "absent" ? "Bỏ lỡ" : "Chưa mở"
+      );
+      const rate = Math.round(t.feedbackCompletionRate * 100);
+      return [
+        idx + 1,
+        getTraineeDisplayName(t),
+        t.email || "",
+        ...formVals,
+        formatTimestampDisplay(t.latestFeedbackStr),
+        `${rate}%`
+      ];
+    });
+  } else if (tabTarget === "#tabReport") {
+    filename = `report_${sec.sectionId}.csv`;
+    const showEmail = document.getElementById("reportShowEmail")?.checked || false;
+    if (showEmail) {
+      logEmailReveal("csv_export");
+    }
+    headers = ["Đợt khảo sát", "Câu hỏi", "Loại", "Câu trả lời"];
+    if (showEmail) headers.push("Email");
+
+    const selectedMappingId = document.getElementById("reportRoundSelect")?.value;
+    const round = (currentFeedbackSummary?.rounds || []).find((r) => r.mappingId === selectedMappingId) || (currentFeedbackSummary?.rounds || [])[0];
+    if (round) {
+      (round.questions || []).forEach((q) => {
+        if (q.kind === "single" || q.kind === "multi" || q.kind === "scale") {
+          (q.options || []).forEach((opt) => {
+            const row = [round.formTitle, q.text, q.type, `${opt.label}: ${opt.count} lượt (${opt.percent}%)`];
+            if (showEmail) row.push("");
+            rows.push(row);
+          });
+        } else if (q.kind === "nps") {
+          const groups = q.groups || {};
+          const npsSummary = `NPS: ${q.npsScore > 0 ? "+" : ""}${q.npsScore} | Điểm TB: ${q.average}/10 (Promoters: ${groups.promoters?.percent || 0}%, Passives: ${groups.passives?.percent || 0}%, Detractors: ${groups.detractors?.percent || 0}%)`;
+          const summaryRow = [round.formTitle, q.text, q.type, npsSummary];
+          if (showEmail) summaryRow.push("");
+          rows.push(summaryRow);
+
+          (q.options || []).forEach((opt) => {
+            const row = [round.formTitle, q.text, q.type, `Điểm ${opt.label}: ${opt.count} lượt (${opt.percent}%)`];
+            if (showEmail) row.push("");
+            rows.push(row);
+          });
+        } else {
+          (q.texts || []).forEach((t) => {
+            const row = [round.formTitle, q.text, q.type, t.text || ""];
+            if (showEmail) row.push(t.email || "");
+            rows.push(row);
+          });
+        }
+      });
+    }
+  }
+
+  const csvContent =
+    "\uFEFF" +
+    [
+      headers.map((h) => `"${String(h).replace(/"/g, '""')}"`).join(","),
+      ...rows.map((row) =>
+        row.map((cell) => `"${String(cell ?? "").replace(/"/g, '""')}"`).join(",")
+      ),
+    ].join("\r\n");
+
+  const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
+  const link = document.createElement("a");
+  link.href = URL.createObjectURL(blob);
+  link.setAttribute("download", filename);
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
+}
+
+// ==========================================
+// CLASS DETAIL: REPORT TAB LOGIC
+// ==========================================
+let currentFeedbackSummary = null;
+const currentSessionLoggedReveals = new Set();
+const reportExpandedQuotes = new Set();
+
+function onReportToggleEmail(checked) {
+  if (checked) {
+    logEmailReveal("show");
+  }
+  renderReportFeedbackDetails();
+}
+
+function onReportRoundChange(mappingId) {
+  const showEmail = document.getElementById("reportShowEmail")?.checked;
+  if (showEmail) {
+    logEmailReveal("show");
+  }
+  renderReportFeedbackDetails();
+}
+
+function logEmailReveal(action = "show") {
+  if (!currentModalSection) return;
+  const selectedMappingId = document.getElementById("reportRoundSelect")?.value || "";
+  const revealKey = `${currentModalSection.sectionId}_${selectedMappingId}_${action}`;
+  if (currentSessionLoggedReveals.has(revealKey)) return;
+  currentSessionLoggedReveals.add(revealKey);
+
+  const token = getReportToken();
+  fetch("/api/report/log-email-view", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      ...(token ? { Authorization: "Bearer " + token } : {})
+    },
+    body: JSON.stringify({
+      sectionId: currentModalSection.sectionId,
+      mappingId: selectedMappingId,
+      action
+    })
+  }).catch((err) => console.warn("Failed to log email view:", err));
+}
+
+function toggleShowAllQuotes(questionId) {
+  if (reportExpandedQuotes.has(questionId)) {
+    reportExpandedQuotes.delete(questionId);
+  } else {
+    reportExpandedQuotes.add(questionId);
+  }
+  renderReportFeedbackDetails();
+}
+
+function renderReportTab() {
+  if (!currentModalSection) return;
+  const sec = currentModalSection;
+  const regCount = sec.registeredCount || 0;
+  const checkinCount = sec.checkinCount || 0;
+  const checkinRate = Math.round((sec.checkinRate || 0) * 100);
+  const feedbackCount = sec.feedbackCount || 0;
+  const feedbackRate = Math.round((sec.feedbackRate || 0) * 100);
+
+  // 1. Calculate checkin breakdown
+  let totalChecked = 0;
+  let totalAbsent = 0;
+  let totalUpcoming = 0;
+  currentTrainees.forEach((t) => {
+    (t.checkinStatus || []).forEach((st) => {
+      if (st.status === "checked") totalChecked++;
+      else if (st.status === "absent") totalAbsent++;
+      else totalUpcoming++;
+    });
+  });
+
+  const checkinDonutSlices = [
+    { label: "Có mặt / Present", value: totalChecked, color: "#10b981" },
+    { label: "Vắng mặt / Absent", value: totalAbsent, color: "#ef4444" },
+    { label: "Chưa diễn ra / Upcoming", value: totalUpcoming, color: "#94a3b8" }
+  ];
+
+  const slotBarsHtml = (currentSlots || []).map((s, idx) => {
+    let slotDone = 0;
+    currentTrainees.forEach((t) => {
+      const st = (t.checkinStatus || []).find((x) => x.slotId === s.slotId);
+      if (st && st.status === "checked") slotDone++;
+    });
+    const slotRate = regCount > 0 ? Math.round((slotDone / regCount) * 100) : 0;
+    const displayDate = formatTimestampDisplay(s.dateStr).split(" ")[0] || "Ca";
+    return `
+      <div class="mb-2">
+        <div class="d-flex justify-content-between small mb-1">
+          <span class="fw-semibold">Ca ${idx + 1} (${escapeHTML(displayDate)})</span>
+          <span class="text-primary fw-bold">${slotRate}% (${slotDone}/${regCount})</span>
+        </div>
+        <div class="progress" style="height: 8px;">
+          <div class="progress-bar bg-success" style="width: ${slotRate}%"></div>
+        </div>
+      </div>
+    `;
+  }).join("") || '<div class="text-muted small">Lớp học này chưa cấu hình buổi điểm danh.</div>';
+
+  // 2. Calculate feedback breakdown
+  let totalFbSubmitted = 0;
+  let totalFbAbsent = 0;
+  let totalFbUpcoming = 0;
+  currentTrainees.forEach((t) => {
+    (t.feedbackStatus || []).forEach((st) => {
+      if (st.status === "submitted") totalFbSubmitted++;
+      else if (st.status === "absent") totalFbAbsent++;
+      else totalFbUpcoming++;
+    });
+  });
+
+  const feedbackDonutSlices = [
+    { label: "Đã nộp / Submitted", value: totalFbSubmitted, color: "#3b82f6" },
+    { label: "Bỏ lỡ / Missed", value: totalFbAbsent, color: "#f59e0b" },
+    { label: "Chưa mở / Upcoming", value: totalFbUpcoming, color: "#94a3b8" }
+  ];
+
+  const roundBarsHtml = (currentMappings || []).map((m, idx) => {
+    let roundDone = 0;
+    currentTrainees.forEach((t) => {
+      const st = (t.feedbackStatus || []).find((x) => x.mappingId === m.mappingId);
+      if (st && st.status === "submitted") roundDone++;
+    });
+    const roundRate = regCount > 0 ? Math.round((roundDone / regCount) * 100) : 0;
+    return `
+      <div class="mb-2">
+        <div class="d-flex justify-content-between small mb-1">
+          <span class="fw-semibold">Đợt ${idx + 1}: ${escapeHTML(m.formTitle || "Khảo sát")}</span>
+          <span class="text-info fw-bold">${roundRate}% (${roundDone}/${regCount})</span>
+        </div>
+        <div class="progress" style="height: 8px;">
+          <div class="progress-bar bg-info" style="width: ${roundRate}%"></div>
+        </div>
+      </div>
+    `;
+  }).join("") || '<div class="text-muted small">Lớp học này chưa cấu hình đợt khảo sát.</div>';
+
+  const nowVN = new Date().toLocaleString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh", hour12: false });
+
+  const html = `
+    <!-- Report Header -->
+    <div class="rpt-card rpt-avoid-break mb-3">
+      <div class="d-flex justify-content-between align-items-start flex-wrap gap-2">
+        <div>
+          <h4 class="fw-bold mb-1 text-primary">${escapeHTML(sec.courseName)}</h4>
+          <div class="text-muted small d-flex flex-wrap gap-3">
+            <span><b>Mã lớp / ID:</b> ${escapeHTML(sec.sectionId)}</span>
+            <span><b>Ngày / Date:</b> ${escapeHTML(sec.sectionDate || "N/A")}</span>
+            <span><b>Địa điểm / Venue:</b> ${escapeHTML(sec.venue || "N/A")}</span>
+          </div>
+        </div>
+        <div class="text-end small text-secondary">
+          <div><b>Thời gian xuất / Generated:</b> ${escapeHTML(nowVN)} (ICT)</div>
+        </div>
+      </div>
+
+      <!-- KPI Row -->
+      <div class="row g-2 mt-2">
+        <div class="col-6 col-md-3">
+          <div class="rpt-kpi-card">
+            <div class="rpt-kpi-val text-primary">${regCount}</div>
+            <div class="rpt-kpi-lbl">Học viên / Registered</div>
+          </div>
+        </div>
+        <div class="col-6 col-md-3">
+          <div class="rpt-kpi-card">
+            <div class="rpt-kpi-val text-success">${checkinRate}%</div>
+            <div class="rpt-kpi-lbl">Điểm danh / Check-in</div>
+          </div>
+        </div>
+        <div class="col-6 col-md-3">
+          <div class="rpt-kpi-card">
+            <div class="rpt-kpi-val text-info">${feedbackRate}%</div>
+            <div class="rpt-kpi-lbl">Khảo sát / Feedback</div>
+          </div>
+        </div>
+        <div class="col-6 col-md-3">
+          <div class="rpt-kpi-card">
+            <div class="rpt-kpi-val text-warning" id="reportKpiRating">--</div>
+            <div class="rpt-kpi-lbl">Đánh giá TB / Avg Rating</div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Section 1 & 2: Rates Overview -->
+    <div class="row g-3 mb-3">
+      <!-- 1. Checkin Overview -->
+      <div class="col-12 col-lg-6">
+        <div class="rpt-card rpt-avoid-break h-100 mb-0">
+          <h6 class="fw-bold text-dark mb-3"><i class="fas fa-user-check me-2 text-success"></i>1. Tỉ lệ điểm danh / Attendance Summary</h6>
+          <div class="d-flex align-items-center justify-content-center mb-3">
+            ${svgPie({ slices: checkinDonutSlices, size: 160, isDonut: true, centerLabel: `${checkinRate}%`, centerSub: "Hoàn thành" })}
+          </div>
+          <hr class="my-3 opacity-25">
+          <div class="small fw-bold text-secondary mb-2">Chi tiết từng ca điểm danh:</div>
+          ${slotBarsHtml}
+        </div>
+      </div>
+
+      <!-- 2. Feedback Overview -->
+      <div class="col-12 col-lg-6">
+        <div class="rpt-card rpt-avoid-break h-100 mb-0">
+          <h6 class="fw-bold text-dark mb-3"><i class="fas fa-poll me-2 text-info"></i>2. Tỉ lệ khảo sát / Feedback Participation</h6>
+          <div class="d-flex align-items-center justify-content-center mb-3">
+            ${svgPie({ slices: feedbackDonutSlices, size: 160, isDonut: true, centerLabel: `${feedbackRate}%`, centerSub: "Hoàn thành" })}
+          </div>
+          <hr class="my-3 opacity-25">
+          <div class="small fw-bold text-secondary mb-2">Chi tiết từng đợt khảo sát:</div>
+          ${roundBarsHtml}
+        </div>
+      </div>
+    </div>
+
+    <!-- Section 3: Feedback Details by Question -->
+    <div class="rpt-card mb-0">
+      <h5 class="fw-bold text-dark mb-3"><i class="fas fa-comments me-2 text-primary"></i>3. Kết quả khảo sát chi tiết / Survey Results</h5>
+      <div id="reportFeedbackDetails">
+        <div class="text-center py-4 text-muted">
+          <div class="spinner-border spinner-border-sm text-primary me-2"></div> Đang tải kết quả khảo sát...
+        </div>
+      </div>
+    </div>
+  `;
+
+  const reportContainer = document.getElementById("reportContent");
+  if (reportContainer) {
+    reportContainer.innerHTML = html;
+  }
+
+  // If feedback summary is already loaded for this section, render details immediately
+  if (currentFeedbackSummary && currentFeedbackSummary.sectionId === sec.sectionId) {
+    renderReportFeedbackDetails();
+  }
+}
+
+async function loadReportFeedbackSummary(forceReload = false) {
+  if (!currentModalSection) return;
+  const sectionId = currentModalSection.sectionId;
+  if (!forceReload && currentFeedbackSummary && currentFeedbackSummary.sectionId === sectionId) {
+    renderReportFeedbackDetails();
+    return;
+  }
+
+  const detailsContainer = document.getElementById("reportFeedbackDetails");
+  if (detailsContainer) {
+    detailsContainer.innerHTML = `<div class="text-center py-4 text-muted"><div class="spinner-border spinner-border-sm text-primary me-2"></div> Đang tải kết quả khảo sát...</div>`;
+  }
+
+  try {
+    const token = getReportToken();
+    const res = await fetch(`/api/report/feedback-summary?sectionId=${encodeURIComponent(sectionId)}`, {
+      headers: token ? { Authorization: "Bearer " + token } : {}
+    });
+    const json = await res.json().catch(() => ({}));
+    if (!res.ok || !json.success) {
+      throw new Error(json.error || "Không thể tải chi tiết khảo sát.");
+    }
+
+    currentFeedbackSummary = json.data;
+
+    // Populate rounds dropdown
+    const select = document.getElementById("reportRoundSelect");
+    if (select) {
+      const rounds = currentFeedbackSummary.rounds || [];
+      if (rounds.length === 0) {
+        select.innerHTML = '<option value="">(Không có đợt khảo sát nào)</option>';
+      } else {
+        select.innerHTML = rounds.map((r, i) =>
+          `<option value="${escapeHTML(r.mappingId)}">Đợt ${i + 1}: ${escapeHTML(r.formTitle || "Khảo sát")} (${r.submittedCount} lượt)</option>`
+        ).join("");
+        // Pick first round with submissions > 0, or first round
+        const firstWithSubs = rounds.find((r) => r.submittedCount > 0);
+        if (firstWithSubs) {
+          select.value = firstWithSubs.mappingId;
+        } else {
+          select.value = rounds[0].mappingId;
+        }
+      }
+    }
+
+    renderReportFeedbackDetails();
+  } catch (err) {
+    console.error("Error loading feedback summary:", err);
+    if (detailsContainer) {
+      detailsContainer.innerHTML = `
+        <div class="alert alert-warning my-3 d-flex align-items-center justify-content-between">
+          <span><i class="fas fa-exclamation-triangle me-2"></i> ${escapeHTML(err.message)}</span>
+          <button class="btn btn-sm btn-outline-dark" onclick="loadReportFeedbackSummary(true)"><i class="fas fa-sync-alt me-1"></i> Thử lại</button>
+        </div>
+      `;
+    }
+  }
+}
+
+function getQuestionTypeBadge(q) {
+  const t = (q.type || "").toLowerCase();
+  const k = q.kind || "";
+  if (k === "single" || t === "radio") return { label: "Chọn 1 / Single choice", cls: "bg-primary-subtle text-primary border-primary-subtle" };
+  if (k === "multi" || t === "checkbox") return { label: "Chọn nhiều / Multiple choice", cls: "bg-info-subtle text-info-emphasis border-info-subtle" };
+  if (k === "scale" || t === "scale" || t === "rating") return { label: "Thang điểm / Rating scale", cls: "bg-warning-subtle text-warning-emphasis border-warning-subtle" };
+  if (k === "nps" || t === "nps") return { label: "Chỉ số NPS", cls: "bg-success-subtle text-success-emphasis border-success-subtle" };
+  if (t === "short_text") return { label: "Văn bản ngắn / Short text", cls: "bg-light text-secondary border" };
+  if (t === "long_text") return { label: "Văn bản dài / Long text", cls: "bg-light text-secondary border" };
+  if (t === "text") return { label: "Ý kiến / Text", cls: "bg-light text-secondary border" };
+  return { label: `Ý kiến / ${escapeHTML(q.type || "Text")}`, cls: "bg-light text-secondary border" };
+}
+
+function renderReportFeedbackDetails() {
+  const detailsContainer = document.getElementById("reportFeedbackDetails");
+  if (!detailsContainer) return;
+  if (!currentFeedbackSummary || !currentFeedbackSummary.rounds) {
+    detailsContainer.innerHTML = '<div class="text-muted text-center py-4">Chưa có dữ liệu khảo sát.</div>';
+    return;
+  }
+
+  const rounds = currentFeedbackSummary.rounds || [];
+  if (rounds.length === 0) {
+    detailsContainer.innerHTML = '<div class="text-muted text-center py-4">Lớp học này chưa có cấu hình khảo sát.</div>';
+    return;
+  }
+
+  const selectedMappingId = document.getElementById("reportRoundSelect")?.value;
+  const currentRound = rounds.find((r) => r.mappingId === selectedMappingId) || rounds[0];
+  const showEmail = document.getElementById("reportShowEmail")?.checked || false;
+
+  // Calculate average satisfaction for this round across scale/rating questions
+  const scaleQuestions = (currentRound.questions || []).filter((q) => (q.kind === "scale" || q.type === "scale" || q.type === "rating") && q.average > 0);
+  const ratingKpiEl = document.getElementById("reportKpiRating");
+  if (ratingKpiEl) {
+    if (scaleQuestions.length > 0) {
+      const overallAvg = scaleQuestions.reduce((acc, q) => acc + q.average, 0) / scaleQuestions.length;
+      ratingKpiEl.innerHTML = `${Math.round(overallAvg * 10) / 10} <span style="font-size: 0.9rem; color: #f59e0b;">⭐</span>`;
+    } else {
+      ratingKpiEl.innerText = "--";
+    }
+  }
+
+  if (!currentRound.questions || currentRound.questions.length === 0) {
+    detailsContainer.innerHTML = '<div class="text-muted text-center py-4">Đợt khảo sát này chưa có câu hỏi nào.</div>';
+    return;
+  }
+
+  const choiceColors = ["#3b82f6", "#10b981", "#8b5cf6", "#f59e0b", "#ec4899", "#06b6d4", "#f97316", "#64748b"];
+  const ratingColors = {
+    "5": "#10b981",
+    "4": "#3b82f6",
+    "3": "#f59e0b",
+    "2": "#f97316",
+    "1": "#ef4444"
+  };
+
+  const questionsHtml = currentRound.questions.map((q, qIdx) => {
+    let bodyHtml = "";
+    if (q.kind === "single" || q.type === "radio" || q.type === "choice") {
+      const slices = (q.options || []).map((opt, i) => ({
+        label: opt.label,
+        value: opt.count,
+        color: choiceColors[i % choiceColors.length]
+      }));
+      bodyHtml = `
+        <div class="row align-items-center g-3">
+          <div class="col-12 col-md-5 d-flex justify-content-center">
+            ${svgPie({ slices, size: 150, isDonut: false })}
+          </div>
+          <div class="col-12 col-md-7">
+            <div class="text-muted small mb-2">${q.answered || 0} lượt trả lời</div>
+            <div class="d-flex flex-wrap gap-2">
+              ${(q.options || []).map((opt, i) => `
+                <div class="rpt-legend-item">
+                  <span class="rpt-legend-color" style="background:${choiceColors[i % choiceColors.length]}"></span>
+                  <span class="small"><b>${escapeHTML(opt.label)}:</b> ${opt.count} (${opt.percent}%)</span>
+                </div>
+              `).join("")}
+            </div>
+          </div>
+        </div>
+      `;
+    } else if (q.kind === "scale" || q.type === "scale" || q.type === "rating") {
+      const slices = (q.options || []).map((opt) => ({
+        label: opt.label,
+        value: opt.count,
+        color: ratingColors[String(opt.level)] || ratingColors[String(opt.label).replace(/[^\d]/g, "")] || "#6366f1"
+      }));
+      bodyHtml = `
+        <div class="row align-items-center g-3">
+          <div class="col-12 col-md-5 d-flex justify-content-center">
+            ${svgPie({ slices, size: 150, isDonut: false })}
+          </div>
+          <div class="col-12 col-md-7">
+            <div class="d-flex align-items-center gap-2 mb-2 flex-wrap">
+              <span class="badge bg-warning text-dark px-3 py-2 fs-6 fw-bold">
+                ⭐ Điểm TB: ${q.average || 0} / ${q.max || 5}
+              </span>
+              <span class="text-muted small">(${q.answered || 0} lượt trả lời)</span>
+            </div>
+            <div class="d-flex flex-wrap gap-2">
+              ${(q.options || []).map((opt) => {
+                const col = ratingColors[String(opt.level)] || ratingColors[String(opt.label).replace(/[^\d]/g, "")] || "#6366f1";
+                return `
+                  <div class="rpt-legend-item">
+                    <span class="rpt-legend-color" style="background:${col}"></span>
+                    <span class="small"><b>${escapeHTML(opt.label)}:</b> ${opt.count} (${opt.percent}%)</span>
+                  </div>
+                `;
+              }).join("")}
+            </div>
+          </div>
+        </div>
+      `;
+    } else if (q.kind === "multi" || q.type === "checkbox") {
+      const opts = q.options || [];
+      if (opts.length === 0) {
+        bodyHtml = '<div class="text-muted small italic">Chưa có lựa chọn nào được ghi nhận.</div>';
+      } else {
+        const barsHtml = opts.map((opt, i) => {
+          const color = choiceColors[i % choiceColors.length];
+          return `
+            <div class="mb-2">
+              <div class="d-flex justify-content-between align-items-center small mb-1">
+                <span class="fw-semibold text-dark">${escapeHTML(opt.label)}</span>
+                <span class="text-secondary fw-bold">${opt.percent}% <span class="text-muted fw-normal">(${opt.count}/${q.answered || 0})</span></span>
+              </div>
+              <div class="progress" style="height: 10px; background: #e2e8f0; border-radius: 6px;">
+                <div class="progress-bar" style="width: ${opt.percent}%; background-color: ${color}; border-radius: 6px;"></div>
+              </div>
+            </div>
+          `;
+        }).join("");
+
+        bodyHtml = `
+          <div>
+            <div class="d-flex justify-content-between align-items-center mb-2 flex-wrap gap-1">
+              <span class="text-muted small">${q.answered || 0} người trả lời (chọn nhiều đáp án)</span>
+              <span class="text-muted small fst-italic">% tính trên tổng số người trả lời</span>
+            </div>
+            <div class="rpt-bars-container mt-1">
+              ${barsHtml}
+            </div>
+          </div>
+        `;
+      }
+    } else if (q.kind === "nps" || q.type === "nps") {
+      const groups = q.groups || {
+        promoters: { count: 0, percent: 0 },
+        passives: { count: 0, percent: 0 },
+        detractors: { count: 0, percent: 0 }
+      };
+      const npsVal = q.npsScore ?? 0;
+      const npsBadgeCls = npsVal > 30 ? "bg-success" : npsVal > 0 ? "bg-info text-dark" : npsVal === 0 ? "bg-secondary" : "bg-danger";
+
+      bodyHtml = `
+        <div>
+          <div class="d-flex align-items-center gap-3 flex-wrap mb-3">
+            <span class="badge ${npsBadgeCls} px-3 py-2 fs-6 fw-bold">
+              NPS Score: ${npsVal > 0 ? "+" : ""}${npsVal}
+            </span>
+            <span class="badge bg-light text-dark border px-3 py-2 fw-semibold">
+              Điểm TB: ${q.average || 0} / 10
+            </span>
+            <span class="text-muted small">(${q.answered || 0} lượt đánh giá)</span>
+          </div>
+
+          <!-- 3-tier NPS group distribution -->
+          <div class="row g-2 mb-3">
+            <div class="col-12 col-md-4">
+              <div class="p-2 rounded border bg-light">
+                <div class="d-flex justify-content-between small mb-1">
+                  <span class="fw-bold text-success"><i class="fas fa-smile me-1"></i> Promoters (9-10)</span>
+                  <span class="fw-bold text-success">${groups.promoters.percent}% (${groups.promoters.count})</span>
+                </div>
+                <div class="progress" style="height: 6px;">
+                  <div class="progress-bar bg-success" style="width: ${groups.promoters.percent}%"></div>
+                </div>
+              </div>
+            </div>
+            <div class="col-12 col-md-4">
+              <div class="p-2 rounded border bg-light">
+                <div class="d-flex justify-content-between small mb-1">
+                  <span class="fw-bold text-warning"><i class="fas fa-meh me-1"></i> Passives (7-8)</span>
+                  <span class="fw-bold text-warning">${groups.passives.percent}% (${groups.passives.count})</span>
+                </div>
+                <div class="progress" style="height: 6px;">
+                  <div class="progress-bar bg-warning" style="width: ${groups.passives.percent}%"></div>
+                </div>
+              </div>
+            </div>
+            <div class="col-12 col-md-4">
+              <div class="p-2 rounded border bg-light">
+                <div class="d-flex justify-content-between small mb-1">
+                  <span class="fw-bold text-danger"><i class="fas fa-frown me-1"></i> Detractors (0-6)</span>
+                  <span class="fw-bold text-danger">${groups.detractors.percent}% (${groups.detractors.count})</span>
+                </div>
+                <div class="progress" style="height: 6px;">
+                  <div class="progress-bar bg-danger" style="width: ${groups.detractors.percent}%"></div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Detailed 0-10 score chips -->
+          <div class="small fw-semibold text-secondary mb-1">Phân bố chi tiết thang điểm 0 - 10:</div>
+          <div class="d-flex flex-wrap gap-1">
+            ${(q.options || []).map((opt) => {
+              const score = opt.level;
+              const col = score >= 9 ? "#10b981" : score >= 7 ? "#f59e0b" : "#ef4444";
+              return `
+                <span class="badge border bg-white text-dark py-1 px-2" style="font-size: 11px;">
+                  <span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:${col};margin-right:4px;"></span>
+                  <b>${score}:</b> ${opt.count} (${opt.percent}%)
+                </span>
+              `;
+            }).join("")}
+          </div>
+        </div>
+      `;
+    } else {
+      // Text quotes (text, short_text, long_text, and unknown types)
+      const texts = q.texts || [];
+      if (texts.length === 0) {
+        bodyHtml = '<div class="text-muted small italic">Chưa có ý kiến phản hồi nào.</div>';
+      } else {
+        const isExpanded = reportExpandedQuotes.has(q.questionId);
+        const visibleTexts = isExpanded ? texts : texts.slice(0, 10);
+        const quotesHtml = visibleTexts.map((t) => `
+          <div class="rpt-quote">
+            <div>"${escapeHTML(t.text)}"</div>
+            ${showEmail && t.email ? `<span class="rpt-email">(${escapeHTML(t.email)})</span>` : ""}
+          </div>
+        `).join("");
+
+        let expandBtnHtml = "";
+        if (texts.length > 10) {
+          expandBtnHtml = `
+            <div class="rpt-no-print mt-2">
+              <button class="btn btn-sm btn-link p-0 text-decoration-none fw-semibold" onclick="toggleShowAllQuotes('${escapeHTML(q.questionId)}')">
+                ${isExpanded ? 'Thu gọn / Show less' : `Xem thêm ${texts.length - 10} ý kiến khác / Show all (${texts.length})`}
+              </button>
+            </div>
+          `;
+        }
+
+        bodyHtml = `
+          <div class="text-muted small mb-2">${texts.length} ý kiến phản hồi:</div>
+          <div class="rpt-quotes-container">${quotesHtml}</div>
+          ${expandBtnHtml}
+        `;
+      }
+    }
+
+    const badge = getQuestionTypeBadge(q);
+    return `
+      <div class="rpt-card rpt-avoid-break mb-3">
+        <div class="d-flex justify-content-between align-items-center mb-2 flex-wrap gap-1">
+          <h6 class="fw-bold mb-0 text-dark">Câu ${qIdx + 1}: ${escapeHTML(q.text)}</h6>
+          <span class="badge ${badge.cls} small">${escapeHTML(badge.label)}</span>
+        </div>
+        ${bodyHtml}
+      </div>
+    `;
+  }).join("");
+
+  detailsContainer.innerHTML = questionsHtml;
+}
+
+function svgPie({ slices = [], size = 160, isDonut = false, centerLabel = "", centerSub = "" }) {
+  const total = slices.reduce((acc, s) => acc + (s.value || 0), 0);
+  const r = (size / 2) - 10;
+  const cx = size / 2;
+  const cy = size / 2;
+  const innerR = isDonut ? r * 0.62 : 0;
+
+  if (total === 0) {
+    return `
+      <svg width="${size}" height="${size}" viewBox="0 0 ${size} ${size}">
+        <circle cx="${cx}" cy="${cy}" r="${r}" fill="none" stroke="#e2e8f0" stroke-width="2" />
+        <text x="${cx}" y="${cy + 4}" text-anchor="middle" font-size="11" fill="#94a3b8">0</text>
+      </svg>
+    `;
+  }
+
+  const nonZeroSlices = slices.filter((s) => (s.value || 0) > 0);
+  if (nonZeroSlices.length === 1) {
+    const s = nonZeroSlices[0];
+    return `
+      <svg width="${size}" height="${size}" viewBox="0 0 ${size} ${size}">
+        <circle cx="${cx}" cy="${cy}" r="${r}" fill="${s.color}" />
+        ${isDonut ? `
+          <circle cx="${cx}" cy="${cy}" r="${innerR}" fill="#ffffff" />
+          <text x="${cx}" y="${cy - 2}" text-anchor="middle" font-size="16" font-weight="700" fill="#1e293b">${escapeHTML(centerLabel)}</text>
+          <text x="${cx}" y="${cy + 14}" text-anchor="middle" font-size="10" fill="#64748b">${escapeHTML(centerSub)}</text>
+        ` : ''}
+      </svg>
+    `;
+  }
+
+  let startAngle = -Math.PI / 2;
+  const paths = slices.map((s) => {
+    if (!s.value) return "";
+    const sliceAngle = (s.value / total) * 2 * Math.PI;
+    const endAngle = startAngle + sliceAngle;
+    const x1 = cx + r * Math.cos(startAngle);
+    const y1 = cy + r * Math.sin(startAngle);
+    const x2 = cx + r * Math.cos(endAngle);
+    const y2 = cy + r * Math.sin(endAngle);
+    const largeArc = sliceAngle > Math.PI ? 1 : 0;
+
+    let d = "";
+    if (isDonut) {
+      const x3 = cx + innerR * Math.cos(endAngle);
+      const y3 = cy + innerR * Math.sin(endAngle);
+      const x4 = cx + innerR * Math.cos(startAngle);
+      const y4 = cy + innerR * Math.sin(startAngle);
+      d = `M ${x1} ${y1} A ${r} ${r} 0 ${largeArc} 1 ${x2} ${y2} L ${x3} ${y3} A ${innerR} ${innerR} 0 ${largeArc} 0 ${x4} ${y4} Z`;
+    } else {
+      d = `M ${cx} ${cy} L ${x1} ${y1} A ${r} ${r} 0 ${largeArc} 1 ${x2} ${y2} Z`;
+    }
+    startAngle = endAngle;
+    return `<path d="${d}" fill="${s.color}" stroke="#ffffff" stroke-width="1.5" />`;
+  }).join("");
+
+  const centerText = isDonut ? `
+    <circle cx="${cx}" cy="${cy}" r="${innerR}" fill="#ffffff" />
+    <text x="${cx}" y="${cy - 2}" text-anchor="middle" font-size="16" font-weight="700" fill="#1e293b">${escapeHTML(centerLabel)}</text>
+    <text x="${cx}" y="${cy + 14}" text-anchor="middle" font-size="10" fill="#64748b">${escapeHTML(centerSub)}</text>
+  ` : '';
+
+  return `
+    <svg width="${size}" height="${size}" viewBox="0 0 ${size} ${size}">
+      ${paths}
+      ${centerText}
+    </svg>
+  `;
+}
+
+function printClassReport() {
+  if (!currentModalSection) return;
+  const showEmail = document.getElementById("reportShowEmail")?.checked || false;
+  if (showEmail) {
+    logEmailReveal("print");
+  }
+
+  const contentEl = document.getElementById("reportContent");
+  if (!contentEl) return;
+
+  const tempSummary = currentFeedbackSummary;
+  const selectedMappingId = document.getElementById("reportRoundSelect")?.value;
+  const round = (tempSummary?.rounds || []).find((r) => r.mappingId === selectedMappingId) || (tempSummary?.rounds || [])[0];
+  const roundTitle = round ? round.formTitle : "Báo cáo lớp học";
+
+  // Temporarily expand all collapsed text quotes for print output, then restore UI state
+  const tempAddedIds = [];
+  if (round && Array.isArray(round.questions)) {
+    round.questions.forEach((q) => {
+      if ((q.texts || []).length > 10 && !reportExpandedQuotes.has(q.questionId)) {
+        reportExpandedQuotes.add(q.questionId);
+        tempAddedIds.push(q.questionId);
+      }
+    });
+  }
+  if (tempAddedIds.length > 0) {
+    renderReportFeedbackDetails();
+  }
+  const printableHtml = contentEl.innerHTML;
+  if (tempAddedIds.length > 0) {
+    tempAddedIds.forEach((id) => reportExpandedQuotes.delete(id));
+    renderReportFeedbackDetails();
+  }
+
+  const printIframe = document.createElement("iframe");
+  printIframe.style.position = "fixed";
+  printIframe.style.right = "0";
+  printIframe.style.bottom = "0";
+  printIframe.style.width = "0";
+  printIframe.style.height = "0";
+  printIframe.style.border = "0";
+  document.body.appendChild(printIframe);
+
+  const cleanupPrintIframe = () => {
+    if (document.body.contains(printIframe)) {
+      document.body.removeChild(printIframe);
+    }
+  };
+
+  const printDoc = printIframe.contentWindow.document;
+  printDoc.open();
+  printDoc.write(`
+    <!DOCTYPE html>
+    <html lang="vi">
+    <head>
+      <meta charset="utf-8">
+      <title>Báo cáo ${escapeHTML(currentModalSection.sectionId)} - ${escapeHTML(roundTitle)}</title>
+      <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" />
+      <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+      <style>
+        @page { size: A4; margin: 12mm; }
+        body { font-family: 'Be Vietnam Pro', system-ui, -apple-system, "Segoe UI", sans-serif; font-size: 12px; color: #1e293b; margin: 0; padding: 0; background: #fff; }
+        * { -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; box-sizing: border-box; }
+        .rpt-card { border: 1px solid #e2e8f0; border-radius: 12px; padding: 14px; margin-bottom: 12px; background: #fff; }
+        .rpt-avoid-break { break-inside: avoid; page-break-inside: avoid; }
+        .rpt-no-print { display: none !important; }
+        .rpt-kpi-card { background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 10px; text-align: center; }
+        .rpt-kpi-val { font-size: 1.3rem; font-weight: 700; color: #1e293b; }
+        .rpt-kpi-lbl { font-size: 0.7rem; color: #64748b; text-transform: uppercase; font-weight: 600; margin-top: 2px; }
+        .rpt-quote { border-left: 3px solid #6366f1; background: #f8fafc; padding: 8px 12px; margin-bottom: 6px; font-size: 11px; line-height: 1.4; break-inside: avoid; page-break-inside: avoid; }
+        .rpt-email { font-size: 10px; color: #64748b; font-weight: 600; margin-left: 6px; }
+        .rpt-legend-item { display: inline-flex; align-items: center; gap: 4px; font-size: 11px; margin-right: 12px; margin-bottom: 4px; }
+        .rpt-legend-color { width: 10px; height: 10px; border-radius: 2px; display: inline-block; }
+        .progress { background: #e2e8f0; border-radius: 4px; height: 8px; overflow: hidden; margin-top: 4px; }
+        .progress-bar { height: 100%; }
+        .bg-success { background-color: #10b981 !important; }
+        .bg-info { background-color: #06b6d4 !important; }
+        .bg-primary-subtle { background-color: #e0e7ff !important; color: #3730a3 !important; border: 1px solid #c7d2fe !important; }
+        .bg-info-subtle { background-color: #e0f2fe !important; color: #0369a1 !important; border: 1px solid #bae6fd !important; }
+        .bg-warning-subtle { background-color: #fef3c7 !important; color: #92400e !important; border: 1px solid #fde68a !important; }
+        .bg-success-subtle { background-color: #dcfce7 !important; color: #166534 !important; border: 1px solid #bbf7d0 !important; }
+        .text-info-emphasis { color: #0369a1 !important; }
+        .text-warning-emphasis { color: #92400e !important; }
+        .text-success-emphasis { color: #166534 !important; }
+        .row { display: flex; flex-wrap: wrap; margin-left: -6px; margin-right: -6px; }
+        .col-12 { width: 100%; padding-left: 6px; padding-right: 6px; }
+        .col-6 { width: 50%; padding-left: 6px; padding-right: 6px; }
+        .col-md-3 { width: 25%; padding-left: 6px; padding-right: 6px; }
+        .col-md-4 { width: 33.333%; padding-left: 6px; padding-right: 6px; }
+        .col-md-5 { width: 41.6667%; padding-left: 6px; padding-right: 6px; }
+        .col-md-7 { width: 58.3333%; padding-left: 6px; padding-right: 6px; }
+        .col-lg-6 { width: 50%; padding-left: 6px; padding-right: 6px; }
+        .d-flex { display: flex; }
+        .align-items-center { align-items: center; }
+        .justify-content-between { justify-content: space-between; }
+        .justify-content-center { justify-content: center; }
+        .flex-wrap { flex-wrap: wrap; }
+        .fw-bold { font-weight: 700; }
+        .fw-semibold { font-weight: 600; }
+        .text-primary { color: #4338ca !important; }
+        .text-secondary { color: #64748b !important; }
+        .text-muted { color: #64748b !important; }
+        .text-dark { color: #1e293b !important; }
+        .text-success { color: #10b981 !important; }
+        .text-info { color: #0284c7 !important; }
+        .text-warning { color: #d97706 !important; }
+        .text-danger { color: #dc2626 !important; }
+        .text-end { text-align: right; }
+        .badge { display: inline-block; padding: 4px 8px; border-radius: 4px; font-size: 10px; font-weight: 600; }
+        .bg-light { background-color: #f1f5f9 !important; }
+        .bg-warning { background-color: #fef3c7 !important; color: #92400e !important; }
+        .bg-danger { background-color: #fee2e2 !important; color: #991b1b !important; }
+        .bg-secondary { background-color: #f1f5f9 !important; color: #475569 !important; }
+        .bg-white { background-color: #ffffff !important; }
+        .p-2 { padding: 8px; }
+        .rounded { border-radius: 6px; }
+        .fst-italic { font-style: italic; }
+        .gap-1 { gap: 4px; }
+        .gap-2 { gap: 8px; }
+        .gap-3 { gap: 12px; }
+        .border { border: 1px solid #cbd5e1; }
+        hr { border: 0; border-top: 1px solid #e2e8f0; margin: 12px 0; }
+        .rpt-footer-note { font-size: 10px; color: #94a3b8; border-top: 1px solid #e2e8f0; padding-top: 8px; margin-top: 16px; text-align: center; }
+      </style>
+    </head>
+    <body>
+      ${printableHtml}
+      ${showEmail ? '<div class="rpt-footer-note">Báo cáo có chứa thông tin cá nhân (email học viên) - Chỉ lưu hành nội bộ / Contains trainee personal data - internal use only.</div>' : ''}
+    </body>
+    </html>
+  `);
+  printDoc.close();
+
+  let cleaned = false;
+  const safeCleanup = () => {
+    if (cleaned) return;
+    cleaned = true;
+    cleanupPrintIframe();
+  };
+  if (printIframe.contentWindow) {
+    printIframe.contentWindow.onafterprint = safeCleanup;
+  }
+
+  setTimeout(() => {
+    try {
+      printIframe.contentWindow?.focus();
+      printIframe.contentWindow?.print();
+    } finally {
+      setTimeout(safeCleanup, 10000);
+    }
+  }, 450);
+}
+
+// Hook tab switch event to load feedback summary
+const bootReportPortal = () => {
+  const reportTabBtn = document.getElementById("tabReport-tab");
+  if (reportTabBtn) {
+    reportTabBtn.addEventListener("shown.bs.tab", () => {
+      loadReportFeedbackSummary();
+    });
+  }
+  checkAutoLogin();
+};
+if (document.readyState === "loading") {
+  document.addEventListener("DOMContentLoaded", bootReportPortal, { once: true });
+} else {
+  bootReportPortal();
+}
+
+sendAccessLog({
+  page: "report",
+  scope: "admin",
+  emailKeys: ["pdhub_report_email"]
+});
+initScrollReveal();
+
+Object.assign(window, {
+  logoutReport,
+  showPane,
+  sendOtp,
+  showReportPinEntry,
+  requestReportOtp,
+  submitReportPin,
+  verifyOtp,
+  processReportPinFirst,
+  updateReportPin,
+  toggleReportProfile,
+  backToChoice,
+  backToEmail,
+  loginWithDebugToken,
+  renderCards,
+  filterSections,
+  openClassDetail,
+  sortRegTab,
+  sortCheckinTab,
+  sortFeedbackTab,
+  escapeHTML,
+  resendReportOtp,
+  refreshClassDetail,
+  exportModalCsv,
+  onReportToggleEmail,
+  onReportRoundChange,
+  toggleShowAllQuotes,
+  loadReportFeedbackSummary,
+  printClassReport
+});

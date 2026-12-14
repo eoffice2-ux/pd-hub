@@ -6,14 +6,41 @@
   Strict-Transport-Security: max-age=31536000; includeSubDomains; preload
   Permissions-Policy: camera=(), microphone=(), geolocation=()
 
+/css/*
+  Cache-Control: public, max-age=3600, stale-while-revalidate=86400
+
+/js/*
+  Cache-Control: public, max-age=3600, stale-while-revalidate=86400
+
+/oce-theme.css
+  Cache-Control: public, max-age=3600, stale-while-revalidate=86400
+
+/dev-theme.css
+  Cache-Control: public, max-age=3600, stale-while-revalidate=86400
+
+/portal-switcher.js
+  Cache-Control: public, max-age=3600, stale-while-revalidate=86400
+
 /trainee/index.html
-  Cache-Control: no-store, no-cache, must-revalidate
+  Cache-Control: no-cache, must-revalidate
 
 /trainee
-  Cache-Control: no-store, no-cache, must-revalidate
+  Cache-Control: no-cache, must-revalidate
 
 /client/index.html
-  Cache-Control: no-store, no-cache, must-revalidate
+  Cache-Control: no-cache, must-revalidate
 
 /client
-  Cache-Control: no-store, no-cache, must-revalidate
+  Cache-Control: no-cache, must-revalidate
+
+/admin/index.html
+  Cache-Control: no-cache, must-revalidate
+
+/admin
+  Cache-Control: no-cache, must-revalidate
+
+/report.html
+  Cache-Control: no-cache, must-revalidate
+
+/report
+  Cache-Control: no-cache, must-revalidate

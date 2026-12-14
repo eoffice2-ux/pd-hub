@@ -1,16 +1,15 @@
 import fs from "fs";
 
-function auditFile(file) {
-  const content = fs.readFileSync(file, "utf8");
-  const lines = content.split("\n");
-  
-  // Find all document.getElementById
+function auditPortal({ htmlFile, jsFiles }) {
+  const htmlContent = fs.readFileSync(htmlFile, "utf8");
+  const combinedSource = [htmlContent, ...jsFiles.filter((f) => fs.existsSync(f)).map((f) => fs.readFileSync(f, "utf8"))].join("\n");
+
   const idRegex = /document\.getElementById\(\s*["'`]([^"'`]+)["'`]\s*\)/g;
   const directChainRegex = /document\.getElementById\(\s*["'`]([^"'`]+)["'`]\s*\)\.([a-zA-Z0-9_$]+)/;
-  
+
   const allIds = new Set();
   let m;
-  while ((m = idRegex.exec(content)) !== null) {
+  while ((m = idRegex.exec(combinedSource)) !== null) {
     if (!m[1].includes("${")) {
       allIds.add(m[1]);
     }
@@ -18,74 +17,80 @@ function auditFile(file) {
 
   const missingIds = new Set();
   for (const id of allIds) {
-    const hasId = content.includes(`id="${id}"`) || content.includes(`id='${id}'`) || content.includes(`id=${id}`);
+    const hasId =
+      combinedSource.includes(`id="${id}"`) ||
+      combinedSource.includes(`id='${id}'`) ||
+      combinedSource.includes(`id=${id}`);
     if (!hasId) {
       missingIds.add(id);
     }
   }
 
-  // Find all direct property accesses on missing or potentially missing IDs
   const chainIssues = [];
-  lines.forEach((line, idx) => {
-    const chainMatch = line.match(directChainRegex);
-    if (chainMatch) {
-      const id = chainMatch[1];
-      const prop = chainMatch[2];
-      if (missingIds.has(id)) {
+  for (const srcFile of [htmlFile, ...jsFiles]) {
+    if (!fs.existsSync(srcFile)) continue;
+    const lines = fs.readFileSync(srcFile, "utf8").split("\n");
+    lines.forEach((line, idx) => {
+      const chainMatch = line.match(directChainRegex);
+      if (chainMatch && missingIds.has(chainMatch[1])) {
         chainIssues.push({
+          file: srcFile,
           lineNum: idx + 1,
-          id,
-          prop,
+          id: chainMatch[1],
+          prop: chainMatch[2],
           code: line.trim()
         });
       }
-    }
-  });
+    });
+  }
 
-  // Also find all direct assignments or calls on element references that don't check for null
-  // E.g.: const el = document.getElementById("..."); el.innerHTML = ...
-  const unsafeLocalUsage = [];
-  lines.forEach((line, idx) => {
-    // pattern: const/let/var x = document.getElementById("missingId");
-    // then next few lines: x.innerHTML or x.innerText without if (x)
-    for (const id of missingIds) {
-      if (line.includes(`getElementById("${id}")`) || line.includes(`getElementById('${id}')`)) {
-        unsafeLocalUsage.push({
-          lineNum: idx + 1,
-          id,
-          code: line.trim()
-        });
-      }
-    }
-  });
-
-  return { file, totalIds: allIds.size, missingIds: Array.from(missingIds), chainIssues, unsafeLocalUsage };
+  return { file: htmlFile, totalIds: allIds.size, missingIds: Array.from(missingIds), chainIssues };
 }
 
-const files = [
-  "public/admin/index.html",
-  "public/trainee/index.html",
-  "public/client/index.html",
-  "public/index.html",
-  "public/report.html"
+const portals = [
+  {
+    htmlFile: "public/admin/index.html",
+    jsFiles: ["public/js/admin/main.js", "public/js/shared/dom.js", "public/js/shared/scroll-reveal.js", "public/js/shared/access-log.js"]
+  },
+  {
+    htmlFile: "public/trainee/index.html",
+    jsFiles: ["public/js/trainee/main.js", "public/js/shared/dom.js", "public/js/shared/scroll-reveal.js", "public/js/shared/access-log.js"]
+  },
+  {
+    htmlFile: "public/client/index.html",
+    jsFiles: ["public/js/client/main.js", "public/js/shared/dom.js", "public/js/shared/scroll-reveal.js", "public/js/shared/access-log.js"]
+  },
+  {
+    htmlFile: "public/index.html",
+    jsFiles: ["public/js/home/main.js", "public/js/shared/scroll-reveal.js", "public/js/shared/access-log.js", "public/portal-switcher.js"]
+  },
+  {
+    htmlFile: "public/report.html",
+    jsFiles: ["public/js/report/main.js", "public/js/shared/dom.js", "public/js/shared/scroll-reveal.js", "public/js/shared/access-log.js"]
+  }
 ];
 
-for (const f of files) {
-  if (fs.existsSync(f)) {
-    const res = auditFile(f);
-    console.log(`\n========================================`);
-    console.log(`FILE: ${res.file} (Total static IDs: ${res.totalIds})`);
-    if (res.missingIds.length === 0) {
-      console.log(`  ✅ All IDs exist in HTML!`);
+let hasErrors = false;
+for (const portal of portals) {
+  if (!fs.existsSync(portal.htmlFile)) continue;
+  const res = auditPortal(portal);
+  console.log(`\n========================================`);
+  console.log(`FILE: ${res.file} (Total static IDs: ${res.totalIds})`);
+  if (res.missingIds.length === 0) {
+    console.log(`  ✅ All IDs exist in portal HTML/JS!`);
+  } else {
+    console.log(`  ℹ️ IDs not statically declared:`, res.missingIds);
+    if (res.chainIssues.length > 0) {
+      hasErrors = true;
+      console.log(`  ❌ Direct unhandled chained calls on missing IDs:`);
+      res.chainIssues.forEach((c) =>
+        console.log(`     ${c.file}:${c.lineNum}: [id: ${c.id}] .${c.prop} in: ${c.code}`)
+      );
     } else {
-      console.log(`  ℹ️ IDs not statically declared in HTML:`, res.missingIds);
-      if (res.chainIssues.length > 0) {
-        console.log(`  ❌ Direct unhandled chained calls on missing IDs:`);
-        res.chainIssues.forEach(c => console.log(`     Line ${c.lineNum}: [id: ${c.id}] .${c.prop} in: ${c.code}`));
-      } else {
-        console.log(`  ✅ 0 unhandled chained dereferences on missing IDs.`);
-      }
+      console.log(`  ✅ 0 unhandled chained dereferences on missing IDs.`);
     }
   }
 }
-console.log(`\nAudit completed: DOM null-safety verified across all files! 🚀\n`);
+
+console.log(`\nAudit completed: DOM null-safety verified across all files!`);
+if (hasErrors) process.exit(1);

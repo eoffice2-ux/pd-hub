@@ -93,6 +93,18 @@ header h6,
   color: var(--c-white) !important;
 }
 
+/* Preserve dark heading contrast inside light/white modal headers (e.g. #formsModal) */
+.modal-header.bg-white h1,
+.modal-header.bg-white h2,
+.modal-header.bg-white h3,
+.modal-header.bg-white h4,
+.modal-header.bg-white h5,
+.modal-header.bg-white h6,
+.modal-header.bg-white .modal-title,
+.modal-header.bg-light .modal-title {
+  color: var(--c-deep-navy) !important;
+}
+
 /* 4. Unified OCE Header (64px, Deep Navy, sticky) */
 .pd-oce-header {
   height: 64px;
@@ -148,7 +160,7 @@ header h6,
 }
 
 .pd-oce-footer-logo {
-  height: 96px !important;
+  height: 48px !important;
   width: auto !important;
   max-width: 100%;
   object-fit: contain;
@@ -413,12 +425,35 @@ header h6,
   opacity: 0.85;
 }
 
-/* Ensure hidden links inside pd-app-tabs remain strictly hidden */
+/* Ensure hidden links & onboarding gate inside pd-app-tabs remain strictly hidden */
+#navItems.d-none,
+#navItems.pd-app-tabs.d-none,
+.pd-app-tabs.d-none,
 #navItems.pd-app-tabs .nav-link.hidden,
 .pd-app-tabs .nav-link.hidden,
 .pd-app-tabs .hidden,
 .hidden {
   display: none !important;
+}
+
+/* Focus visibility for keyboard accessibility */
+a:focus-visible,
+button:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible,
+[tabindex]:focus-visible {
+  outline: 2px solid var(--c-cyan-accent);
+  outline-offset: 2px;
+}
+
+.text-light-muted {
+  color: rgba(255, 255, 255, 0.78) !important;
+}
+
+.pd-oce-hero .text-light-muted,
+.pd-oce-hero h6.text-light-muted {
+  color: var(--c-text-muted) !important;
 }
 
 /* 11. Bento Grid Enforcements */
@@ -444,6 +479,11 @@ header h6,
 #catalogList > div:nth-child(even),
 #activeList > div:nth-child(even) {
   grid-column: span 5 !important;
+}
+
+#catalogList > .col-12:only-child,
+#activeList > .col-12:only-child {
+  grid-column: 1 / -1 !important;
 }
 
 /* === Responsive: Tablet Landscape (≤991px) === */

@@ -31,7 +31,7 @@
             display: inline-flex;
             align-items: center;
             z-index: 10050;
-            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+            font-family: 'Be Vietnam Pro', sans-serif;
           }
           @media (max-width: 576px) {
             .pd-oce-header-inner .pd-oce-dept {
@@ -156,12 +156,12 @@
       }
 
       wrapper.innerHTML = `
-        <button id="portalSwitcherBtn" type="button" aria-expanded="false" title="Switch between portals">
+        <button id="portalSwitcherBtn" type="button" aria-expanded="false" aria-controls="portalSwitcherMenu" title="Switch between portals">
           <i class="fas fa-th-large" style="font-size:11px;"></i>
           <span>${activePortalLabel}</span>
           <i class="fas fa-chevron-down" style="font-size:9px; opacity:0.8; margin-left:1px;"></i>
         </button>
-        <ul id="portalSwitcherMenu">
+        <ul id="portalSwitcherMenu" role="menu">
           <li class="ps-header">Switch Portal</li>
           ${itemsHtml}
         </ul>
@@ -183,6 +183,14 @@
         if (!wrapper.contains(e.target)) {
           menu.classList.remove("show");
           btn.setAttribute("aria-expanded", "false");
+        }
+      });
+
+      document.addEventListener("keydown", function(e) {
+        if (e.key === "Escape" && menu.classList.contains("show")) {
+          menu.classList.remove("show");
+          btn.setAttribute("aria-expanded", "false");
+          btn.focus();
         }
       });
     } catch (e) {
