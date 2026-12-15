@@ -50,6 +50,11 @@ body {
   color: var(--c-text-primary) !important;
 }
 
+main,
+.pd-oce-hero {
+  flex: 1 0 auto;
+}
+
 /* 3. Typography Standards */
 h1,
 h2,
@@ -135,6 +140,28 @@ header h6,
   color: var(--c-text-light-muted);
   font-weight: 500;
   font-size: 0.875rem;
+}
+
+.pd-admin-gear-link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 9999px;
+  color: #ffffff;
+  background: rgba(255, 255, 255, 0.14);
+  border: 1px solid rgba(255, 255, 255, 0.32);
+  text-decoration: none;
+  margin-left: 10px;
+  transition: background 0.15s ease, transform 0.15s ease;
+  flex-shrink: 0;
+}
+
+.pd-admin-gear-link:hover {
+  background: rgba(255, 255, 255, 0.26);
+  color: #ffffff;
+  transform: translateY(-1px);
 }
 
 /* 5. Unified OCE Footer (Sticky bottom, 96px logo) */

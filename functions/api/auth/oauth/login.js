@@ -1,5 +1,5 @@
 import { getOAuthSettings } from "../../../_lib/repos/system-settings-repo.js";
-import { jsonResponse, signHmacPayload } from "../../../_lib/security.js";
+import { jsonResponse, sanitizeNextPath, signHmacPayload } from "../../../_lib/security.js";
 
 const ALLOWED_OAUTH_DOMAINS = [
   "pd-onestop.pages.dev",
@@ -44,6 +44,7 @@ export async function onRequestGet(context) {
 
   const provider = String(url.searchParams.get("provider") || "google").toLowerCase().trim();
   const portal = String(url.searchParams.get("portal") || "trainee").toLowerCase().trim();
+  const nextPath = sanitizeNextPath(url.searchParams.get("next") || "");
 
   const settings = await getOAuthSettings(env);
   const redirectUri = resolveOAuthRedirectUri(request, env);
@@ -55,7 +56,8 @@ export async function onRequestGet(context) {
     nonce,
     portal,
     provider,
-    origin: allowedOrigin
+    origin: allowedOrigin,
+    next: nextPath
   }, env, 600);
   const secureFlag = url.protocol === "https:" ? "; Secure" : "";
   const nonceCookie = `pd_oauth_nonce=${encodeURIComponent(nonce)}; Path=/api/auth/oauth; HttpOnly; SameSite=Lax; Max-Age=600${secureFlag}`;

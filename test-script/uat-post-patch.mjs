@@ -201,7 +201,7 @@ await test("should_enforce_httponly_pd_session_without_frontend_cookie_reads", a
   // Arrange
   const callbackSrc = fs.readFileSync(path.join(process.cwd(), "functions/api/auth/oauth/callback.js"), "utf8");
   const secSrc = fs.readFileSync(path.join(process.cwd(), "functions/_lib/security.js"), "utf8");
-  assert(callbackSrc.includes("pd_session=") && callbackSrc.includes("HttpOnly"), "OAuth callback must set HttpOnly pd_session");
+  assert((callbackSrc.includes("pd_session=") && callbackSrc.includes("HttpOnly")) || (callbackSrc.includes("buildSessionCookieHeader") && secSrc.includes("pd_session=") && secSrc.includes("HttpOnly")), "OAuth callback must set HttpOnly pd_session");
   assert(secSrc.includes("pd_session="), "security.js must read pd_session server-side");
 
   // Walk public/ for any JS/HTML reading document.cookie
@@ -241,6 +241,99 @@ await test("should_enforce_httponly_pd_session_without_frontend_cookie_reads", a
   );
   const resGet = await logoutGet();
   assert.equal(resGet.status, 405);
+});
+
+await test("should_validate_m7_auth_me_sanitize_next_and_rbac_anti_lockout_and_escalation", async () => {
+  // Arrange
+  const { onRequestGet: authMeGet } = await import("../functions/api/auth/me.js");
+  const { onRequestPost: rbacPost } = await import("../functions/api/admin/rbac.js");
+  const { onRequestPost: bizRolesPost } = await import("../functions/api/report/business-roles.js");
+  const { sanitizeNextPath, requirePermission } = await import("../functions/_lib/security.js");
+  const { mergeRbacPolicy, resolveUserPermissions } = await import("../functions/_lib/auth/rbac-service.js");
+  const { generateQrSvg } = await import("../public/js/shared/qr.js");
+
+  const env = {
+    API_SESSION_SECRET: "uat-m7-secret",
+    ADMIN_EMAILS: "eoffice2@eiu.edu.vn",
+    DB_MODE: "mock"
+  };
+
+  // Act & Assert: sanitizeNextPath
+  assert.equal(sanitizeNextPath("/trainee/?action=checkin"), "/trainee/?action=checkin");
+  assert.equal(sanitizeNextPath("//evil.com"), "");
+  assert.equal(sanitizeNextPath("https://evil.com"), "");
+  assert.equal(sanitizeNextPath("javascript:alert(1)"), "");
+
+  // Act & Assert: /api/auth/me unauthenticated vs authenticated
+  const unauthJson = await (await authMeGet({ request: new Request("https://pd-onestop.pages.dev/api/auth/me"), env })).json();
+  assert.equal(unauthJson.authenticated, false);
+  assert.equal(unauthJson.canAccessAdmin, false);
+
+  const pdadminTok = await issueSessionToken("staff@eiu.edu.vn", env, "hub", ["pdadmin", "trainee"]);
+  const pdadminReq = new Request("https://pd-onestop.pages.dev/api/auth/me", {
+    headers: { authorization: `Bearer ${pdadminTok.token}` }
+  });
+  const pdadminMe = await (await authMeGet({ request: pdadminReq, env })).json();
+  assert.equal(pdadminMe.authenticated, true);
+  assert.equal(pdadminMe.canAccessAdmin, false, "pdadmin must NEVER have canAccessAdmin");
+
+  // Act & Assert: pdadmin blocked (403) from /api/admin/rbac
+  const rbacDeniedRes = await rbacPost({
+    request: new Request("https://pd-onestop.pages.dev/api/admin/rbac", {
+      method: "POST",
+      headers: { authorization: `Bearer ${pdadminTok.token}`, "content-type": "application/json" },
+      body: JSON.stringify({ policy: {} })
+    }),
+    env
+  });
+  assert.equal(rbacDeniedRes.status, 403);
+
+  // Act & Assert: anti-lockout — super_user/admin retains all permissions even if policy sets false
+  const restrictivePolicy = mergeRbacPolicy({
+    super_user: { classroom_view_export: false },
+    admin: { classroom_view_export: false },
+    pdadmin: { assign_business_roles: false }
+  });
+  const adminPerms = resolveUserPermissions(["admin"], restrictivePolicy, false);
+  assert.equal(adminPerms.classroom_view_export, true);
+  assert.equal(adminPerms.assign_business_roles, true);
+  const pdadminPerms = resolveUserPermissions(["pdadmin"], restrictivePolicy, false);
+  assert.equal(pdadminPerms.assign_business_roles, false);
+
+  // Act & Assert: requirePermission denies trainee on classroom_profile_register (403)
+  const traineeTok = await issueSessionToken("student@eiu.edu.vn", env, "trainee", ["trainee"]);
+  const permCheck = await requirePermission(
+    new Request("https://pd-onestop.pages.dev/api/report/register-on-behalf", {
+      headers: { authorization: `Bearer ${traineeTok.token}` }
+    }),
+    env,
+    "classroom_profile_register"
+  );
+  assert.equal(permCheck.ok, false);
+  assert.equal(permCheck.response.status, 403);
+
+  // Act & Assert: pdadmin anti-escalation (403 when trying to assign admin or pdadmin)
+  const escRes = await bizRolesPost({
+    request: new Request("https://pd-onestop.pages.dev/api/report/business-roles", {
+      method: "POST",
+      headers: { authorization: `Bearer ${pdadminTok.token}`, "content-type": "application/json" },
+      body: JSON.stringify({ email: "target@eiu.edu.vn", roles: ["admin"] })
+    }),
+    env
+  });
+  assert.equal(escRes.status, 403);
+
+  // Act & Assert: qr.js generates valid SVG
+  const svg = generateQrSvg("https://pd-onestop.pages.dev/trainee/?action=checkin", { size: 220 });
+  assert(svg.startsWith("<svg") && svg.includes("<path d=\"M") && svg.endsWith("</svg>"));
+
+  // Act & Assert: repo & endpoint support overrideCapacity/overrideWindow, assisted_by, and feedback_reminder_sent
+  const regRepoSrc = fs.readFileSync(path.join(process.cwd(), "functions/_lib/repos/registration-repo.js"), "utf8");
+  const checkinApiSrc = fs.readFileSync(path.join(process.cwd(), "functions/api/report/assisted-checkin.js"), "utf8");
+  const reportDataSrc = fs.readFileSync(path.join(process.cwd(), "functions/api/report/report-data.js"), "utf8");
+  assert(regRepoSrc.includes("overrideCapacity") && regRepoSrc.includes("overrideWindow"));
+  assert(checkinApiSrc.includes("assisted_by") && checkinApiSrc.includes("assisted_checkin"));
+  assert(reportDataSrc.includes("feedback_reminder_sent") && reportDataSrc.includes("lastRemindedAt"));
 });
 
 // --- Part B: Live HTTP Checks against Wrangler Pages Dev (when UAT_BASE_URL set) ---

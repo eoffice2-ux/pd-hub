@@ -24,7 +24,64 @@ body {
   font-style: italic;
 }
 .hub-shell {
-  padding: 54px 0 48px;
+  padding: 40px 0 48px;
+}
+.hub-intro-banner .intro-title {
+  font-size: clamp(1.35rem, 2.4vw, 1.85rem);
+}
+.hub-auth-wrap {
+  display: flex;
+  justify-content: center;
+}
+.hub-auth-card {
+  width: 100%;
+  max-width: 440px;
+}
+.hub-divider {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  color: var(--pd-muted);
+  font-size: 0.78rem;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+.hub-divider::before,
+.hub-divider::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background: #e2e8f0;
+}
+.hub-oauth-btn {
+  border-radius: 10px;
+  font-weight: 600;
+  padding: 10px 14px;
+}
+.hub-user-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 14px 18px;
+  border-radius: 16px;
+  background: rgba(255, 255, 255, 0.9);
+  border: 1px solid var(--pd-border);
+  box-shadow: 0 6px 20px rgba(15, 23, 42, 0.04);
+}
+.hub-portal-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(280px, 340px));
+  justify-content: center;
+  gap: 22px;
+}
+.portal-card.classroom {
+  --accent: #16a34a;
+}
+.icon-classroom {
+  background: rgba(22, 163, 74, 0.1);
+  color: #15803d;
 }
 .hero-eyebrow,
 .eyebrow {

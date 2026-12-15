@@ -307,26 +307,111 @@ flowchart TD
 - [x] Fix P0/P1 UI/XSS/Print/A11y/Performance issues (`#navItems` gate, `#formsModal` title, clipped sticky nav, `/report` A4 print CSS, DOM XSS & DOMPurify, lazy-load `mermaid`/`prism`/`marked`, remove global `MutationObserver`, WCAG landmarks/labels/ARIA, `_headers` + `_redirects`).
 - [x] Update `test-script/audit-dom-ids.mjs` and static assertion tests for extracted modules, and add `test-script/audit-esm-syntax.mjs`.
 
-### M6: Post-Patch UAT Test Suite, QA Verification & Production Deploy
-- [x] Draft comprehensive **Post-Patch UAT Test Suite** (`doc/UAT_TEST_SUITE.md` + executable `test-script/uat-post-patch.mjs`) covering all 5 UIs (`/`, `/trainee`, `/client`, `/report`, `/admin`), all 5 roles (`trainee`, `client`, `report_viewer`, `admin`, `super_user`), auth flows (OTP, PIN, Google/MS OAuth, `portal-switcher.js`), core workflows (course registration, check-in, survey submit, org disambiguation, client inquiry, report export/print, admin roles/logs/pending-orgs), edge cases, and security checks (`/api/debug/*` disabled in prod).
-- [x] Run full automated test suite + `test-script/uat-post-patch.mjs` from `test-script/`.
-- [x] Invoke `Independent QA Verifier` subagent against `wrangler pages dev` across all 5 UIs. *(Code/security QA Verifier PASSED; live Chrome UI Verifier PASSED across `/`, `/trainee`, `/client`, `/report`, `/admin` on desktop + `390x844` mobile with 0 console errors.)*
-- [ ] Deploy to Cloudflare Pages (`npx wrangler pages deploy public --branch production`) and verify `/api/health` + core portal flows.
+### M6: Post-Patch UAT, Live DB Indexes, `HttpOnly` Logout & Browser QA *(Pre-Deploy — Completed at `d6d0a56`)*
+- [x] Draft comprehensive **Post-Patch UAT Test Suite** (`doc/UAT_TEST_SUITE.md` + executable `test-script/uat-post-patch.mjs`) covering all 5 UIs (`/`, `/trainee`, `/client`, `/report`, `/admin`), all 5 baseline roles (`trainee`, `client`, `report_viewer`, `admin`, `super_user`), auth flows (OTP, PIN, Google/MS OAuth, `portal-switcher.js`), core workflows, edge cases, and security checks (`/api/debug/*` disabled in prod).
+- [x] Apply `sql_migrations/010_add_performance_indexes.sql` against Live PG Owner DB (20 `CREATE INDEX CONCURRENTLY IF NOT EXISTS` statements + `pg_trgm` `1.6` + 3 GIN trigram indexes; verified `0` invalid indexes); back up `OWNER_DB_URL` non-destructively to gitignored `credential.md`.
+- [x] Add server-side `HttpOnly` logout endpoint (`functions/api/auth/logout.js`, wired into `public/portal-switcher.js`, commit `20dd63b`) and resolve Pages bundle/redirect blockers (`functions/api/debug/migrate-final-tables.js`, `public/_redirects`, commit `701e916`).
+- [x] Run full automated test suite (all 10 scripts including `test-script/uat-post-patch.mjs`) against live `wrangler pages dev` (`http://127.0.0.1:8788`).
+- [x] Invoke `Independent QA Verifier` subagents against `wrangler pages dev` across all 5 UIs. *(Code/security QA Verifier PASSED; live Chrome UI Verifier PASSED across `/`, `/trainee`, `/client`, `/report`, `/admin` on desktop + `390x844` mobile with 0 console errors.)*
+
+---
+
+### M7: Unified Hub Login, Dynamic RBAC & Classroom Staff Operations *(New Feature Branch `feat/unified-hub-and-classroom-ops` from `d6d0a56`)*
+
+> **Locked-In Design Decisions (Pre-Approved for Execution):**
+> 1. **Branch & Baseline:** Create branch `feat/unified-hub-and-classroom-ops` from `d6d0a56`; zero DB DDL changes (100% AppSheet-safe).
+> 2. **Dynamic RBAC Storage:** Store policy JSON in existing `public.pdc_system_settings` under `key = "rbac_permissions_v1"`, `category = "rbac"` with safe code defaults merged at read time.
+> 3. **Assisted Check-in & Reminder Audit:** Store `assisted_by` (`event: "assisted_checkin"`, `scope: "pdadmin"`) and `"Đã nhắc lúc..."` (`event: "feedback_reminder_sent"`) exclusively in `public.pdc_app_logs` (leveraging `idx_pdc_app_logs_event_ts_email`).
+> 4. **Register-on-Behalf Overrides:** Allow `overrideCapacity: true` + `overrideWindow: true` by default for classroom staff while requiring a valid/complete trainee profile and preserving `SELECT ... FOR UPDATE` + `.ics` confirmation email.
+> 5. **Sub-Portal Auth Redirects:** Unauthenticated visits to `/trainee`, `/client`, `/report`, `/admin` redirect to `/?next=<safe_relative_path>`, preserving `?local_login=1` on `/admin` and `/report` as an emergency fallback.
+> 6. **Zero-Build QR Code:** Use a self-contained zero-dependency SVG QR encoder (`public/js/shared/qr.js`, ~4KB, offline/CSP-safe).
+> 7. **Strict Role Boundaries & Guards:** Default every newly self-registered user strictly to `["trainee"]`. `pdadmin` is a business role (**not** a system admin): strictly blocked (`403`) from `/admin` & `/api/admin/*` and never sees the top-right Admin Gear badge. `admin`/`super_user` access to `/admin` & RBAC tab is locked `true` (anti-lockout). Business role assignment by `pdadmin` strictly allows `client` and `report_viewer` only (`403` anti-escalation if assigning `pdadmin`/`admin`/`super_user` or modifying existing privileged accounts).
+
+#### M7.1: Phase 1 — Unified Home Login, Navigation & Visual Balance
+
+**Target Files:**
+- `[NEW]` `functions/api/auth/me.js`
+- `[MODIFY]` `functions/_lib/security.js`, `functions/_lib/auth/rbac-service.js`
+- `[MODIFY]` `functions/api/auth/{access-type.js,verify-pin.js,verify-otp.js,send-otp.js,oauth/login.js,oauth/callback.js}`, `functions/api/trainee/pin/verify.js`
+- `[MODIFY]` `public/{index.html,oce-theme.css,portal-switcher.js,report.html}`, `public/css/portal-home.css`, `public/js/{home,trainee,client,report,admin}/main.js`
+
+**Checklist:**
+- [x] Create feature branch `feat/unified-hub-and-classroom-ops` from `d6d0a56`.
+- [x] Add `buildSessionCookieHeader(token, request, ttlSeconds)` and `sanitizeNextPath(raw)` (`^\/(?!\/)`) in `functions/_lib/security.js`; emit `HttpOnly; SameSite=Lax` (+ `; Secure` on HTTPS) `pd_session` across all OTP, PIN, and OAuth login endpoints.
+- [x] Create `GET /api/auth/me` (`functions/api/auth/me.js`) validating `HttpOnly` `pd_session` (or Bearer token), returning fresh roles (defaulting new users strictly to `["trainee"]`) and effective dynamic permissions (`{ authenticated, email, roles, permissions, canAccessAdmin, expiresAt }`).
+- [x] Update `functions/api/auth/{access-type.js,verify-pin.js,verify-otp.js}` and `functions/api/trainee/pin/verify.js` to support `portal: "hub"` / `scope: "hub"` (unified PIN lookup checking `pdc_user_roles."pin number"` first, then `pdc_trainee general profile."trainee pin"`).
+- [x] Update `functions/api/auth/oauth/{login.js,callback.js}` to validate/preserve `?next=` inside HMAC-signed `state` and redirect back after setting `HttpOnly` `pd_session` and syncing `localStorage`.
+- [x] Refactor `public/index.html`, `public/css/portal-home.css`, and `public/js/home/main.js`: show only the centered unified login card (Email -> PIN/OTP + Google/MS OAuth) when unauthenticated; once authenticated, render only authorized module cards (`trainee` -> `/trainee/`, `client` -> `/client/`, `classroom_view_export` -> **Classroom Management** `/report` with subtitle **Quản lý lớp học**) in a balanced 1/2/3-card centered grid.
+- [x] Remove Admin Panel from the main module grid on `/`; render a top-right Gear icon badge (`aria-label="Admin Panel"`, `<a href="/admin/">`) inside `.pd-oce-header-inner` visible strictly to `admin` and `super_user` (never `pdadmin`).
+- [x] Update `public/portal-switcher.js` & `public/report.html` to rename `"Report Dashboard"` / `"Staff & System"` to `"Classroom Management"` (`Quản lý lớp học`), include `pdadmin`, exclude `pdadmin` from Admin links, and render the Admin Gear badge consistently.
+- [x] Update `public/js/{trainee,client,report,admin}/main.js` to hydrate via `/api/auth/me` and redirect unauthenticated visits to `/?next=${encodeURIComponent(location.pathname + location.search)}` (retaining `?local_login=1` emergency fallback on `/admin` & `/report`).
+- [x] Fix floating/empty footer in `public/oce-theme.css` (`body { display: flex; flex-direction: column; min-height: 100vh; }`, `main, .pd-oce-hero { flex: 1 0 auto; }`, `48px` `.pd-oce-footer-logo`).
+- [x] Verify Phase 1 via automated test suites (`audit-esm-syntax.mjs`, `audit-dom-ids.mjs`, `test-oauth-multirole.mjs`, `uat-post-patch.mjs`) and Chrome Browser QA across all 5 portals (desktop + `390x844` mobile) before starting Phase 2.
+
+#### M7.2: Phase 2 — Dynamic RBAC, Section Dashboard, Universal QR & `pdadmin` Operations
+
+**Dynamic RBAC Permission Matrix (`pdc_system_settings` key `rbac_permissions_v1`, category `rbac`):**
+
+| Permission Key | Capability | `super_user` / `admin` (Locked) | `pdadmin` (Default) | `report_viewer` (Default) | `client` / `trainee` (Default) |
+| :--- | :--- | :---: | :---: | :---: | :---: |
+| `classroom_view_export` | Classroom View & Report Export/Print | `true` (locked) | `true` | `true` | `false` |
+| `classroom_profile_register` | Create/Edit Trainee Profile & Register on Behalf (`overrideCapacity` + `overrideWindow`) | `true` (locked) | `true` | `false` | `false` |
+| `classroom_checkin_reminder` | Assisted Check-in & Feedback Reminder Emails | `true` (locked) | `true` | `false` | `false` |
+| `assign_business_roles` | Assign Business Roles (`client`, `report_viewer` only) | `true` (locked) | `true` | `false` | `false` |
+
+**Target Files:**
+- `[MODIFY]` `functions/_lib/auth/rbac-service.js`, `functions/_lib/repos/system-settings-repo.js`, `functions/_lib/security.js`
+- `[NEW]` `functions/api/admin/rbac.js` (`GET`, `POST`)
+- `[MODIFY]` `public/admin/index.html`, `public/js/admin/main.js`
+- `[NEW]` `public/js/shared/qr.js`
+- `[MODIFY]` `public/report.html`, `public/js/report/main.js`, `public/js/trainee/main.js`
+- `[MODIFY]` `functions/_lib/repos/{registration-repo.js,checkin-repo.js,trainee-profile-repo.js}`
+- `[NEW]` `functions/api/report/{trainee-profile.js,register-on-behalf.js,assisted-checkin.js,feedback-reminder.js,business-roles.js}`
+- `[MODIFY]` `functions/api/report/report-data.js`
+- `[MODIFY]` `doc/UAT_TEST_SUITE.md`, `test-script/{audit-esm-syntax.mjs,audit-dom-ids.mjs,test-oauth-multirole.mjs,test-class-report-tab.mjs,uat-post-patch.mjs}`
+
+**Checklist:**
+- [x] Add `"pdadmin"` (`PDAdmin` UI label) to `VALID_ROLES`, `ROLE_PRIORITY` (`super_user > admin > pdadmin > report_viewer > client > trainee`), and `ALLOWED_TOKEN_SCOPES`; add `DEFAULT_RBAC_POLICY`, `getRbacPolicy(env)`, `saveRbacPolicy(env, policy, updatedBy)`, `resolveUserPermissions(roles, policy, isEnvAdmin)`, and `requirePermission(request, env, permKey)`.
+- [x] Create `GET/POST /api/admin/rbac` (`functions/api/admin/rbac.js`, strictly `admin`/`super_user` only; `pdadmin` -> `403`): persist toggles for `["pdadmin", "report_viewer", "client"]` in `pdc_system_settings` (`rbac_permissions_v1`), reject/ignore attempts to disable `admin`/`super_user` (anti-lockout), and audit `event: "admin_rbac_update"` in `pdc_app_logs`.
+- [x] Update `/admin` (`public/admin/index.html`, `public/js/admin/main.js`): add `PDAdmin` checkbox (`value="pdadmin"`) & badge in Role Matrix + add **RBAC** tab with toggle switches for business roles and locked indicators for `admin`/`super_user`.
+- [x] Create `public/js/shared/qr.js` (self-contained zero-dependency MIT SVG QR generator) and add **"Check-in Link"** button + modal (SVG QR + Copy Link button) in Section Dashboard (`public/report.html`, `public/js/report/main.js`) pointing to `${origin}/trainee/?action=checkin`.
+- [x] Polish Section Dashboard (`public/report.html`, `public/js/report/main.js`): rename **"Report Dashboard"** -> **"Section Dashboard"**, fix filter/sort state consistency (preserve active filters on refresh, clearable filter controls), and polish visual hierarchy.
+- [x] Implement universal `?action=checkin` and `?action=feedback&sectionId=<id>` handlers in `public/js/trainee/main.js`: resolve strictly the logged-in trainee's active registered sections (`1` -> direct check-in view, `>1` -> quick selector of active registered sections, `0` -> clear bilingual message with Catalog/History links; feedback link -> section active detail view + `viewActiveForms(sectionId)`).
+- [x] Implement Staff Write Endpoint 1 — `GET/POST /api/report/trainee-profile` (`functions/api/report/trainee-profile.js`, `requirePermission(..., "classroom_profile_register")`) reusing `updateTraineeProfileFromUiPsql` with `updated by` / `updated at` & `pdc_app_logs` audit.
+- [x] Implement Staff Write Endpoint 2 — `POST /api/report/register-on-behalf` (`functions/api/report/register-on-behalf.js` + `overrideCapacity`/`overrideWindow` options in `functions/_lib/repos/registration-repo.js`, `requirePermission(..., "classroom_profile_register")`) keeping `SELECT ... FOR UPDATE`, profile completeness check, `context.waitUntil(sendRegistrationConfirmation(...))` (`.ics` + GAS/Brevo email), and `pdc_app_logs` audit.
+- [x] Implement Staff Write Endpoint 3 — `POST /api/report/assisted-checkin` (`functions/api/report/assisted-checkin.js` + `submitAssistedCheckinPsql` in `functions/_lib/repos/checkin-repo.js`, `requirePermission(..., "classroom_checkin_reminder")`) bypassing check-in code, inserting `pdc_section checkin log`, and recording `assisted_by: <manager_email>` exclusively in `pdc_app_logs` (`event: "assisted_checkin"`).
+- [x] Implement Staff Write Endpoint 4 — `POST /api/report/feedback-reminder` (`functions/api/report/feedback-reminder.js`, `requirePermission(..., "classroom_checkin_reminder")`) + `report-data.js` update returning `lastRemindedAt` (**"Đã nhắc lúc..."**) from `pdc_app_logs` and live `permissions` map; send bilingual emails via `sendEmail(env, ...)` with direct link `${origin}/?next=${encodeURIComponent('/trainee/?action=feedback&sectionId=' + sectionId)}` and log `feedback_reminder_sent`.
+- [x] Implement Conditional Role Assignment — `GET/POST/DELETE /api/report/business-roles` (`functions/api/report/business-roles.js`, `requirePermission(..., "assign_business_roles")`) with hard backend anti-escalation (`pdadmin` can only assign/revoke `client` and `report_viewer`, returning `403` on any `pdadmin`/`admin`/`super_user` assignment or modification of privileged accounts).
+- [x] Render the 4 staff controls + conditional **"Role Assignment / Phân quyền người dùng"** UI in `public/report.html` & `public/js/report/main.js` strictly gated on live `permissions` (hidden from `report_viewer`; Role Assignment hidden when `assign_business_roles` is off for `pdadmin`).
+- [x] Update/expand `test-script/` suites (`audit-esm-syntax.mjs`, `audit-dom-ids.mjs`, `test-oauth-multirole.mjs`, `test-class-report-tab.mjs`, `uat-post-patch.mjs`) and `doc/UAT_TEST_SUITE.md` with AAA unit/integration/HTTP tests covering `GET /api/auth/me`, `sanitizeNextPath`, `pdadmin` `/admin` block (`403`), dynamic RBAC toggle (`403`/`200`), anti-escalation (`403`), anti-lockout, `overrideCapacity`/`overrideWindow`, `assisted_by`, `feedback_reminder_sent` + `"Đã nhắc lúc..."`, and `qr.js` SVG output.
+
+---
+
+### M8: Final Pre-Deploy UAT/Browser QA & Production Deploy
+- [ ] Run full automated test suite (all 10 `test-script/*.mjs` suites including expanded RBAC, anti-escalation, QR, and SSO tests in `test-script/uat-post-patch.mjs`) against local `wrangler pages dev`.
+- [ ] Invoke `Independent QA Verifier` (code audit + live Chrome Browser QA on desktop & `390x844` mobile across all 5 portals via `wrangler pages dev`) and verify zero console errors or regressions.
+- [ ] Merge verified feature branch `feat/unified-hub-and-classroom-ops` into `main` with clean checkpoint commits (`M7.1`, `M7.2`).
+- [ ] Deploy to Cloudflare Pages (`npx wrangler pages deploy public --branch production`) and verify `/api/health` + core portal flows on live `https://pd-onestop.pages.dev`.
 
 ---
 
 ## Verification Plan
 
 ### Automated Tests
-Run from `d:\Google Antigravity\PD Onestop\3. Cloudflare PDHub\step 44 - Production Stable` after M0 and after M5:
+Run from `d:\Google Antigravity\PD Onestop\3. Cloudflare PDHub\step 44 - Production Stable`:
 ```powershell
+node test-script/audit-esm-syntax.mjs
+node test-script/audit-dom-ids.mjs
+node test-script/test-oauth-multirole.mjs
+node test-script/test-section-status-type-expansion.mjs
 node test-script/test-trainee-profile-org-disambig.mjs
 node test-script/test-class-report-tab.mjs
-node test-script/audit-dom-ids.mjs
 node test-script/test-operational-logs-enhancements.mjs
 node test-script/test-registration-otp-fixes.mjs
+node test-script/test-pin-login-static.mjs
+$env:UAT_BASE_URL = "http://127.0.0.1:8788"; node test-script/uat-post-patch.mjs
 ```
 
 ### Manual Verification
 - **Post-M0:** Verify `git status` shows clean renames (`R`) with zero accidental deletions and clean root directory listing.
-- **Post-M5/M6:** Smoke-test `/trainee`, `/client`, `/report`, `/admin`, and `/api/health` locally via `npx wrangler pages dev public` and on live `https://pd-onestop.pages.dev`.
+- **Post-M6 / Pre-M7 / Post-M8:** Smoke-test `/`, `/trainee`, `/client`, `/report`, `/admin`, and `/api/health` locally via `npx wrangler pages dev public` (desktop + `390x844` mobile) and on live `https://pd-onestop.pages.dev` after M8 final deploy.

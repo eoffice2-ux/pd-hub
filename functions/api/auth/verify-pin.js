@@ -1,7 +1,10 @@
-import { jsonResponse, normalizeEmail, isAdminEmail, issueSessionToken, timingSafeEqual } from "../../_lib/security.js";
+import { buildSessionCookieHeader, jsonResponse, normalizeEmail, isAdminEmail, issueSessionToken, timingSafeEqual } from "../../_lib/security.js";
 import { checkAuthRateLimit, rateLimitExceededResponse, recordAuthAttempt } from "../../_lib/rate-limit.js";
 import { getUserInfo, getUserRoles } from "../../_lib/user-roles.js";
 import { appendAppLog } from "../../_lib/app-logs.js";
+import { isPsql } from "../../_lib/repos/repo-utils.js";
+import { getTraineeProfilePsql } from "../../_lib/repos/trainee-profile-repo.js";
+import { findTraineeRow, getPinValue, readTraineeTable } from "../../_lib/trainee-gsheet.js";
 
 export async function onRequestPost(context) {
   const env = context.env || {};
@@ -47,9 +50,9 @@ export async function onRequestPost(context) {
       await appendAppLog(env, { event: eventType, scope: "auth", email, success: false, detail: "Invalid PIN (mock)", request: context.request });
       return jsonResponse({ success: true, source: "mock", data: { ok: false } });
     }
-    const scope = portal === "client" ? "client" : "admin";
+    const scope = portal === "client" ? "client" : (portal === "hub" ? "hub" : "admin");
     const session = await issueSessionToken(email, env, scope);
-    const role = portal === "client" ? "client" : (email.includes("viewer") ? "report_viewer" : "admin");
+    const role = portal === "client" ? "client" : (portal === "hub" ? "trainee" : (email.includes("viewer") ? "report_viewer" : "admin"));
     await appendAppLog(env, { event: eventType, scope: "auth", email, success: true, detail: `PIN verified (mock). Role: ${role}`, request: context.request });
     return jsonResponse({
       success: true,
@@ -59,25 +62,42 @@ export async function onRequestPost(context) {
         email,
         scope,
         role,
+        roles: [role],
         token: session.token,
         expiresAt: session.expiresAt,
         expiresInSeconds: session.expiresInSeconds
       }
-    });
+    }, 200, { "set-cookie": buildSessionCookieHeader(session.token, context.request, session.expiresInSeconds) });
   }
 
   try {
     const userInfo = await getUserInfo(env, email);
     const isEnvAdmin = isAdminEmail(email, env);
     const roles = await getUserRoles(env, email);
-    const realPin = userInfo ? userInfo.pin : "";
+    let realPin = userInfo ? userInfo.pin : "";
+    if (portal === "hub" && !realPin) {
+      try {
+        if (isPsql(env, "TRAINEE_PROFILE")) {
+          const trainee = await getTraineeProfilePsql(env, email);
+          realPin = trainee ? String(trainee["trainee pin"] || "").trim() : "";
+        } else {
+          const { values, headers } = await readTraineeTable(env);
+          const found = findTraineeRow(values, headers, email);
+          realPin = found ? String(getPinValue(found.row, headers) || "").trim() : "";
+        }
+      } catch (_) {}
+    }
 
     let authorized = false;
-    let resolvedRole = roles[0] || "client";
+    let resolvedRole = roles[0] || "trainee";
     let scope = "client";
-    const eventType = portal === "client" ? "client_login" : "admin_login";
+    const eventType = portal === "client" ? "client_login" : (portal === "hub" ? "hub_login" : "admin_login");
 
-    if (portal === "client") {
+    if (portal === "hub") {
+      authorized = true;
+      scope = "hub";
+      resolvedRole = roles[0] || "trainee";
+    } else if (portal === "client") {
       authorized = isEnvAdmin || roles.includes("super_user") || roles.includes("admin") || roles.includes("client");
       scope = "client";
       resolvedRole = roles.includes("client") ? "client" : roles[0];
@@ -86,9 +106,9 @@ export async function onRequestPost(context) {
       scope = "admin";
       resolvedRole = roles.includes("super_user") ? "super_user" : "admin";
     } else if (portal === "report") {
-      authorized = isEnvAdmin || roles.includes("super_user") || roles.includes("admin") || roles.includes("report_viewer");
-      scope = (isEnvAdmin || roles.includes("super_user") || roles.includes("admin")) ? "admin" : "report_viewer";
-      resolvedRole = roles.includes("super_user") ? "super_user" : (roles.includes("admin") ? "admin" : "report_viewer");
+      authorized = isEnvAdmin || roles.includes("super_user") || roles.includes("admin") || roles.includes("report_viewer") || roles.includes("pdadmin");
+      scope = (isEnvAdmin || roles.includes("super_user") || roles.includes("admin")) ? "admin" : (roles.includes("pdadmin") ? "pdadmin" : "report_viewer");
+      resolvedRole = roles.includes("super_user") ? "super_user" : (roles.includes("admin") ? "admin" : (roles.includes("pdadmin") ? "pdadmin" : "report_viewer"));
     } else {
       return jsonResponse({ success: false, error: "Invalid portal parameter." }, 400);
     }
@@ -124,7 +144,7 @@ export async function onRequestPost(context) {
         expiresAt: session.expiresAt,
         expiresInSeconds: session.expiresInSeconds
       }
-    });
+    }, 200, { "set-cookie": buildSessionCookieHeader(session.token, context.request, session.expiresInSeconds) });
   } catch (err) {
     const eventType = portal === "client" ? "client_login" : "admin_login";
     await appendAppLog(env, { event: eventType, scope: "auth", email, success: false, detail: err?.message || String(err), request: context.request });

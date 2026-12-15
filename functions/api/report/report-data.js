@@ -1,32 +1,20 @@
-import { jsonResponse, requireAdminOrDebug, requireAdminSession, requireReportSession, isAdminEmail, normalizeEmail } from "../../_lib/security.js";
+import { jsonResponse, requireAdminOrDebug, requirePermission, normalizeEmail } from "../../_lib/security.js";
 import { getCoreSpreadsheetId, getFeedbackSpreadsheetId, getSheetValues, quoteSheetName } from "../../_lib/google-sheets.js";
 import { getTableSource, getTableSheetName, getTablePsqlName, quoteIdentifierPath } from "../../_lib/data-source.js";
 import { queryPostgres } from "../../_lib/postgres.js";
-import { getUserRole } from "../../_lib/user-roles.js";
+import { resolveUserPermissions } from "../../_lib/auth/rbac-service.js";
 
 export async function onRequestGet(context) {
   const env = context.env || {};
   const request = context.request;
 
-  // Allow: debug token, ADMIN_EMAILS env, role=admin, or role=report_viewer
+  let livePermissions = resolveUserPermissions(["super_user"], null, true);
+  // Allow: debug token, or dynamic RBAC permission classroom_view_export
   const debugAuth = await requireAdminOrDebug(request, env);
   if (!debugAuth.ok) {
-    // Not admin/debug - check if they have report_viewer role
-    const sessionAuth = await requireReportSession(request, env);
-    if (!sessionAuth.ok) return sessionAuth.response;
-    const sessionRoles = Array.isArray(sessionAuth.session.roles) ? sessionAuth.session.roles : [sessionAuth.session.scope];
-    const role = await getUserRole(env, sessionAuth.session.email);
-    const isEnvAdmin = isAdminEmail(sessionAuth.session.email, env);
-    const hasReportAccess = isEnvAdmin ||
-                            sessionRoles.includes("super_user") ||
-                            sessionRoles.includes("admin") ||
-                            sessionRoles.includes("report_viewer") ||
-                            role === "admin" ||
-                            role === "super_user" ||
-                            role === "report_viewer";
-    if (!hasReportAccess) {
-      return jsonResponse({ success: false, error: "Forbidden. Requires admin or report_viewer role." }, 403);
-    }
+    const permAuth = await requirePermission(request, env, "classroom_view_export");
+    if (!permAuth.ok) return permAuth.response;
+    livePermissions = permAuth.permissions;
   }
 
   try {
@@ -449,9 +437,34 @@ export async function onRequestGet(context) {
       return a.sectionId.localeCompare(b.sectionId);
     });
 
+    const lastRemindedBySection = {};
+    try {
+      const remRes = await queryPostgres(env, `
+        SELECT "detail", "timestamp"
+        FROM public.pdc_app_logs
+        WHERE "event" = 'feedback_reminder_sent' AND "success" = true
+        ORDER BY "timestamp" DESC
+        LIMIT 200
+      `);
+      for (const row of remRes.rows || []) {
+        try {
+          const parsed = JSON.parse(row.detail || "{}");
+          const sid = String(parsed.sectionId || "").trim();
+          if (sid && !lastRemindedBySection[sid]) {
+            lastRemindedBySection[sid] = parsed.remindedAt || row.timestamp || null;
+          }
+        } catch (_) {}
+      }
+    } catch (_) {}
+
+    sections.forEach((s) => {
+      s.lastRemindedAt = lastRemindedBySection[s.sectionId] || null;
+    });
+
     return jsonResponse({
       success: true,
-      data: sections
+      data: sections,
+      permissions: livePermissions
     });
   } catch (err) {
     return jsonResponse({ success: false, error: err.message || String(err) }, 500);

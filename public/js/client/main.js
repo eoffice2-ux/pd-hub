@@ -1298,7 +1298,7 @@ function toggleOtherVenue() {
 }
 
 // Kiểm tra session mỗi khi load lại trang
-function bootClientApp() {
+async function bootClientApp() {
   const urlParams = new URLSearchParams(window.location.search);
   const errBanner = document.getElementById("clientLoginError");
 
@@ -1369,10 +1369,39 @@ function bootClientApp() {
       loggedInEmail = savedEmail;
       document.getElementById("emailInput").value = savedEmail;
       onLoginSuccess();
+      return;
     } else {
       clearSession();
     }
   }
+
+  try {
+    const res = await fetch("/api/auth/me", { credentials: "same-origin" });
+    const me = await res.json();
+    if (me?.authenticated && me.email) {
+      const roles = Array.isArray(me.roles) ? me.roles : [];
+      if (roles.includes("client") || roles.includes("admin") || roles.includes("super_user")) {
+        loggedInEmail = me.email;
+        localStorage.setItem("pdhub_session_email", me.email);
+        localStorage.setItem("pdhub_session_time", Date.now().toString());
+        if (me.expiresAt) localStorage.setItem("pdhub_session_expires_at", me.expiresAt);
+        localStorage.setItem("clientEmail", me.email);
+        localStorage.setItem("userEmail", me.email);
+        localStorage.setItem("userRoles", JSON.stringify(roles));
+        document.getElementById("emailInput").value = me.email;
+        onLoginSuccess();
+        return;
+      }
+      if (errBanner) {
+        errBanner.innerHTML = '<i class="fas fa-exclamation-circle me-2"></i>Tài khoản chưa được cấp quyền truy cập Cổng Doanh nghiệp (Client Portal).';
+        errBanner.classList.remove("d-none");
+      }
+      showPane("viewLogin");
+      return;
+    }
+  } catch (_) {}
+
+  window.location.replace("/?next=" + encodeURIComponent(window.location.pathname + window.location.search));
 }
 if (document.readyState === "complete") {
   bootClientApp();

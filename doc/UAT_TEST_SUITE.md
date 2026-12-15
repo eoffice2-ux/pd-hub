@@ -64,3 +64,15 @@
 - [ ] Double-click prevention verified on login OTP, PIN submit, catalog reload, and batch org reassignment buttons.
 - [ ] Direct navigation via `/report`, `/report/`, `/trainee`, `/client`, `/admin` resolves HTTP `200` via `_redirects`.
 - [ ] Cross-portal OAuth redirect loop (`client` role-denied redirects with `?access_denied=1` and displays non-breaking error banner).
+
+---
+
+## 6. M7 Unified Hub, Dynamic RBAC & Classroom Operations (`UAT-M7-*`)
+
+| ID | Scope & Action | Expected Result |
+| --- | --- | --- |
+| `UAT-M7-01` | Unauthenticated visit to `/`, `/trainee/`, `/client/`, `/report`, `/admin/`. | `/` displays centered unified login card (`#hubAuthCard`) with no Staff/Admin cards; sub-portals redirect to `/?next=...` (`?local_login=1` fallback preserved on `/admin` and `/report`). |
+| `UAT-M7-02` | `GET /api/auth/me` with `pdadmin` vs `admin` session. | `pdadmin` receives `canAccessAdmin: false` and is blocked (`403`) from `/api/admin/rbac` & `/admin`. |
+| `UAT-M7-03` | Toggle `pdadmin` permissions in `/admin` RBAC tab (`POST /api/admin/rbac`). | Policy persists in `pdc_system_settings` (`rbac_permissions_v1`); `super_user`/`admin` remain locked `true` (anti-lockout). |
+| `UAT-M7-04` | `pdadmin` calls `POST /api/report/business-roles` to assign `admin`/`pdadmin` or modify privileged accounts. | Rejected with **HTTP 403** (anti-escalation). Assigning `client` or `report_viewer` succeeds when `assign_business_roles` is enabled. |
+| `UAT-M7-05` | Staff operations in `/report` (`trainee-profile`, `register-on-behalf`, `assisted-checkin`, `feedback-reminder`) & Universal QR (`public/js/shared/qr.js`). | Controls strictly gated on live `permissions`; `register-on-behalf` supports `overrideCapacity`/`overrideWindow`; `assisted-checkin` logs `assisted_by` in `pdc_app_logs`; `feedback-reminder` logs `feedback_reminder_sent` and surfaces `"Đã nhắc lúc..."`. |

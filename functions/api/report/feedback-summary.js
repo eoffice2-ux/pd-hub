@@ -20,9 +20,11 @@ export async function onRequestGet(context) {
     const hasReportAccess = isEnvAdmin ||
                             sessionRoles.includes("super_user") ||
                             sessionRoles.includes("admin") ||
+                            sessionRoles.includes("pdadmin") ||
                             sessionRoles.includes("report_viewer") ||
                             role === "admin" ||
                             role === "super_user" ||
+                            role === "pdadmin" ||
                             role === "report_viewer";
     if (!hasReportAccess) {
       return jsonResponse({ success: false, error: "Forbidden. Requires admin or report_viewer role." }, 403);

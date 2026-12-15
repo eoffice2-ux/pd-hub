@@ -50,7 +50,7 @@
       >
         <div class="pd-page-title me-auto">
           <h2 style="margin: 0; color: var(--c-deep-navy)">
-            <i class="fas fa-chart-line me-2"></i>Report Dashboard
+            <i class="fas fa-chalkboard-teacher me-2"></i>Classroom Management
           </h2>
           <span class="text-muted small"
             >Thống kê chỉ số đăng ký, điểm danh (check-in) và khảo sát.</span
@@ -368,6 +368,34 @@
 
       <!-- REPORT VIEW -->
       <section id="reportApp" class="hidden">
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-3">
+          <div>
+            <h2 class="h4 fw-bold mb-0" style="color: var(--pd-indigo);">
+              <i class="fas fa-chalkboard-teacher me-2"></i>Section Dashboard
+            </h2>
+            <p class="small text-muted mb-0">
+              Quản lý lớp học, điểm danh và khảo sát / <span class="en">Manage classes, check-in, and feedback</span>
+            </p>
+          </div>
+          <div class="d-flex flex-wrap gap-2 align-items-center">
+            <button
+              type="button"
+              id="btnShowCheckinQr"
+              class="btn btn-outline-primary btn-sm fw-semibold"
+              onclick="openCheckinQrModal()"
+            >
+              <i class="fas fa-qrcode me-1"></i>Check-in Link
+            </button>
+            <button
+              type="button"
+              id="btnOpenBusinessRoles"
+              class="btn btn-outline-secondary btn-sm fw-semibold hidden"
+              onclick="openBusinessRolesModal()"
+            >
+              <i class="fas fa-user-tag me-1"></i>Role Assignment / Phân quyền người dùng
+            </button>
+          </div>
+        </div>
         <!-- Filters and Summary -->
         <div class="filters-bar">
           <div class="d-flex flex-wrap gap-3 align-items-center">
@@ -432,6 +460,15 @@
                 <option value="reg_desc">Học viên nhiều nhất</option>
                 <option value="checkin_desc">Tỉ lệ điểm danh</option>
               </select>
+              <button
+                type="button"
+                id="btnClearReportFilters"
+                class="btn btn-sm btn-outline-secondary"
+                onclick="clearReportFilters()"
+                title="Xóa bộ lọc"
+              >
+                <i class="fas fa-times me-1"></i>Clear
+              </button>
             </div>
           </div>
           <div class="d-flex flex-column align-items-end">
@@ -523,6 +560,149 @@
       <span id="loadingText">Đang xử lý dữ liệu...</span>
     </div>
 
+    <!-- STAFF PROFILE & REGISTER ON BEHALF MODAL -->
+    <div class="modal fade" id="staffRegisterModal" tabindex="-1" aria-hidden="true">
+      <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content">
+          <div class="modal-header">
+            <h5 class="modal-title"><i class="fas fa-user-plus me-2"></i>Profile &amp; Register on Behalf</h5>
+            <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+          </div>
+          <div class="modal-body p-4">
+            <div id="staffRegMsg" class="alert d-none small py-2 px-3 mb-3"></div>
+            <div class="mb-3">
+              <label for="staffRegEmail" class="form-label small fw-bold">Trainee Email</label>
+              <div class="input-group input-group-sm">
+                <input type="email" id="staffRegEmail" class="form-control" placeholder="trainee@eiu.edu.vn" />
+                <button type="button" class="btn btn-outline-secondary" onclick="lookupStaffTraineeProfile()">Lookup</button>
+              </div>
+            </div>
+            <div class="row g-2 mb-3">
+              <div class="col-md-6">
+                <label for="staffRegName" class="form-label small fw-bold">Full Name</label>
+                <input type="text" id="staffRegName" class="form-control form-control-sm" />
+              </div>
+              <div class="col-md-6">
+                <label for="staffRegPhone" class="form-label small fw-bold">Phone</label>
+                <input type="text" id="staffRegPhone" class="form-control form-control-sm" />
+              </div>
+              <div class="col-md-4">
+                <label for="staffRegGender" class="form-label small fw-bold">Gender</label>
+                <select id="staffRegGender" class="form-select form-select-sm">
+                  <option value="Male">Male</option>
+                  <option value="Female">Female</option>
+                  <option value="Other">Other</option>
+                </select>
+              </div>
+              <div class="col-md-4">
+                <label for="staffRegOrg" class="form-label small fw-bold">Organization</label>
+                <input type="text" id="staffRegOrg" class="form-control form-control-sm" placeholder="EIU" />
+              </div>
+              <div class="col-md-4">
+                <label for="staffRegPosition" class="form-label small fw-bold">Position</label>
+                <input type="text" id="staffRegPosition" class="form-control form-control-sm" />
+              </div>
+            </div>
+            <div class="d-flex gap-2 justify-content-end">
+              <button type="button" class="btn btn-sm btn-outline-primary fw-semibold" onclick="saveStaffTraineeProfile(this)">Save Profile</button>
+              <button type="button" class="btn btn-sm btn-primary fw-semibold" onclick="submitRegisterOnBehalf(this)">Register on Behalf</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ASSISTED CHECK-IN MODAL -->
+    <div class="modal fade" id="assistedCheckinModal" tabindex="-1" aria-hidden="true">
+      <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content">
+          <div class="modal-header">
+            <h5 class="modal-title"><i class="fas fa-user-check me-2"></i>Assisted Check-in</h5>
+            <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+          </div>
+          <div class="modal-body p-4">
+            <div id="assistedCheckinMsg" class="alert d-none small py-2 px-3 mb-3"></div>
+            <div class="mb-3">
+              <label for="assistedCheckinEmail" class="form-label small fw-bold">Registered Trainee Email</label>
+              <input type="email" id="assistedCheckinEmail" class="form-control form-control-sm" placeholder="trainee@eiu.edu.vn" />
+            </div>
+            <div class="mb-3">
+              <label for="assistedCheckinSlot" class="form-label small fw-bold">Check-in Slot</label>
+              <select id="assistedCheckinSlot" class="form-select form-select-sm"></select>
+            </div>
+            <button type="button" class="btn btn-success btn-sm w-100 fw-bold" onclick="submitAssistedCheckin(this)">
+              Record Assisted Check-in
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- BUSINESS ROLE ASSIGNMENT MODAL -->
+    <div class="modal fade" id="businessRolesModal" tabindex="-1" aria-hidden="true">
+      <div class="modal-dialog modal-lg modal-dialog-centered">
+        <div class="modal-content">
+          <div class="modal-header">
+            <h5 class="modal-title"><i class="fas fa-user-tag me-2"></i>Role Assignment / Phân quyền người dùng</h5>
+            <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+          </div>
+          <div class="modal-body p-4">
+            <div id="businessRolesMsg" class="alert d-none small py-2 px-3 mb-3"></div>
+            <div class="row g-2 align-items-end mb-3">
+              <div class="col-md-5">
+                <label for="bizRoleEmail" class="form-label small fw-bold">User Email</label>
+                <input type="email" id="bizRoleEmail" class="form-control form-control-sm" placeholder="user@company.com" />
+              </div>
+              <div class="col-md-4">
+                <label class="form-label small fw-bold">Business Roles</label>
+                <div class="d-flex gap-3 pt-1">
+                  <label class="small"><input type="checkbox" id="bizChkClient" value="client" /> Client</label>
+                  <label class="small"><input type="checkbox" id="bizChkReportViewer" value="report_viewer" /> Report Viewer</label>
+                </div>
+              </div>
+              <div class="col-md-3">
+                <button type="button" class="btn btn-primary btn-sm w-100 fw-semibold" onclick="saveBusinessRoles(this)">Save Roles</button>
+              </div>
+            </div>
+            <div style="max-height: 280px; overflow-y: auto;">
+              <table class="table table-sm table-hover small mb-0">
+                <thead>
+                  <tr><th>Email</th><th>Roles</th><th>Action</th></tr>
+                </thead>
+                <tbody id="businessRolesList"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- CHECK-IN QR MODAL -->
+    <div class="modal fade" id="checkinQrModal" tabindex="-1" aria-hidden="true">
+      <div class="modal-dialog modal-dialog-centered" style="max-width: 420px;">
+        <div class="modal-content">
+          <div class="modal-header">
+            <h5 class="modal-title"><i class="fas fa-qrcode me-2"></i>Universal Check-in Link</h5>
+            <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+          </div>
+          <div class="modal-body text-center p-4">
+            <p class="small text-muted mb-3">
+              Học viên quét mã QR hoặc mở đường dẫn dưới đây để tự điểm danh vào lớp học đang hoạt động.<br />
+              <span class="en">Trainees can scan this QR code or open the link below to check in.</span>
+            </p>
+            <div id="checkinQrSvgBox" class="d-inline-block p-3 bg-white border rounded-3 shadow-sm mb-3"></div>
+            <div class="input-group input-group-sm mb-2">
+              <input type="text" id="checkinQrUrlInput" class="form-control" readonly />
+              <button type="button" id="btnCopyCheckinQr" class="btn btn-primary fw-semibold" onclick="copyCheckinQrLink()">
+                <i class="fas fa-copy me-1"></i>Copy Link
+              </button>
+            </div>
+            <div id="checkinQrCopyMsg" class="small text-success fw-semibold hidden">Đã sao chép đường dẫn!</div>
+          </div>
+        </div>
+      </div>
+    </div>
+
     <!-- CLASS DETAIL MODAL -->
     <div
       class="modal fade"
@@ -562,6 +742,36 @@
             </div>
           </div>
           <div class="modal-body">
+            <!-- Staff Classroom Operations Toolbar (RBAC-Gated) -->
+            <div id="staffOpsToolbar" class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3 p-2 px-3 bg-light border rounded-3 hidden">
+              <div class="d-flex flex-wrap gap-2 align-items-center">
+                <button
+                  type="button"
+                  id="btnStaffProfileReg"
+                  class="btn btn-sm btn-primary fw-semibold hidden"
+                  onclick="openStaffRegisterModal()"
+                >
+                  <i class="fas fa-user-plus me-1"></i>Profile &amp; Register on Behalf
+                </button>
+                <button
+                  type="button"
+                  id="btnStaffAssistedCheckin"
+                  class="btn btn-sm btn-success fw-semibold hidden"
+                  onclick="openAssistedCheckinModal()"
+                >
+                  <i class="fas fa-user-check me-1"></i>Assisted Check-in
+                </button>
+                <button
+                  type="button"
+                  id="btnStaffFeedbackReminder"
+                  class="btn btn-sm btn-warning text-dark fw-semibold hidden"
+                  onclick="sendSectionFeedbackReminder(this)"
+                >
+                  <i class="fas fa-bell me-1"></i>Send Feedback Reminder
+                </button>
+              </div>
+              <span id="modalLastRemindedBadge" class="small text-muted fw-semibold hidden"></span>
+            </div>
             <!-- Course Info Section -->
             <div class="row g-3 mb-4 p-3 bg-white border rounded-4 shadow-sm">
               <div class="col-md-7">

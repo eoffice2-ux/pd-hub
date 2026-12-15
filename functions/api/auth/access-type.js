@@ -1,5 +1,8 @@
 import { jsonResponse, normalizeEmail, isAdminEmail } from "../../_lib/security.js";
 import { getUserInfo, getUserRoles } from "../../_lib/user-roles.js";
+import { isPsql } from "../../_lib/repos/repo-utils.js";
+import { getTraineeProfilePsql } from "../../_lib/repos/trainee-profile-repo.js";
+import { findTraineeRow, getPinValue, readTraineeTable } from "../../_lib/trainee-gsheet.js";
 
 export async function onRequestGet(context) {
   const env = context.env || {};
@@ -41,11 +44,26 @@ export async function onRequestGet(context) {
     const userInfo = await getUserInfo(env, email);
     const isEnvAdmin = isAdminEmail(email, env);
     const roles = await getUserRoles(env, email);
-    const hasPin = userInfo && userInfo.pin ? true : false;
+    let hasPin = Boolean(userInfo && userInfo.pin);
+
+    if (portal === "hub" && !hasPin) {
+      try {
+        if (isPsql(env, "TRAINEE_PROFILE")) {
+          const trainee = await getTraineeProfilePsql(env, email);
+          hasPin = Boolean(trainee && trainee["trainee pin"]);
+        } else {
+          const { values, headers } = await readTraineeTable(env);
+          const found = findTraineeRow(values, headers, email);
+          hasPin = Boolean(found && getPinValue(found.row, headers));
+        }
+      } catch (_) {}
+    }
 
     let authorized = false;
 
-    if (portal === "client") {
+    if (portal === "hub") {
+      authorized = true;
+    } else if (portal === "client") {
       authorized = isEnvAdmin || roles.includes("super_user") || roles.includes("admin") || roles.includes("client");
     } else if (portal === "admin") {
       authorized = isEnvAdmin || roles.includes("super_user") || roles.includes("admin");
