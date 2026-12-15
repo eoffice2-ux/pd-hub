@@ -15,13 +15,7 @@
   }
 
   function getDisplayNameAndInitials(email) {
-    const rawName = String(
-      localStorage.getItem("userName") ||
-      localStorage.getItem("pdc_name") ||
-      ""
-    ).trim();
-    const fallbackName = String(email || "").split("@")[0] || "Account";
-    const displayName = rawName || fallbackName;
+    const displayName = String(email || "").split("@")[0] || "Account";
     const parts = displayName.replace(/[^a-zA-Z0-9\s._-]/g, " ").trim().split(/[\s._-]+/).filter(Boolean);
     let initials = "U";
     if (parts.length >= 2) {

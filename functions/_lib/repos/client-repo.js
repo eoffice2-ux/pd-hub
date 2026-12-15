@@ -1,4 +1,4 @@
-import { psqlFindOne, psqlInsertRow, psqlSelectRows, psqlUpdateRows } from "../psql-adapter.js";
+import { psqlFindOne, psqlInsertRow, psqlSelectRows, psqlUpdateRows, quoteTableForKey } from "../psql-adapter.js";
 import { cleanEmail, objectPick } from "./repo-utils.js";
 import { queryPostgres } from "../postgres.js";
 import { getUserInfo } from "../user-roles.js";

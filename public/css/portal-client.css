@@ -1,4 +1,7 @@
 /* PD Hub — Corporate / Client Portal · Page-specific overrides on top of oce-theme.css */
+#logoutBtn {
+  display: none !important;
+}
 body {
   background:
     radial-gradient(
@@ -236,35 +239,40 @@ small.italic {
     padding-left: 8px !important;
     padding-right: 8px !important;
   }
+  #logoutBtn {
+    display: none !important;
+  }
   #navItems.d-none {
     display: none !important;
   }
   #navItems:not(.d-none) {
     width: 100%;
-    display: grid !important;
-    grid-template-columns: repeat(auto-fit, minmax(65px, 1fr)) !important;
+    display: flex !important;
+    flex-wrap: nowrap !important;
+    overflow-x: auto !important;
+    -webkit-overflow-scrolling: touch;
     gap: 6px !important;
     border-radius: 18px !important;
     padding: 6px !important;
-    overflow: visible !important;
   }
   #navItems .nav-link {
-    width: 100%;
-    min-height: 48px;
-    padding: 0.45rem 0.25rem !important;
-    font-size: 0.72rem !important;
-    line-height: 1.08;
-    display: flex !important;
-    flex-direction: column;
+    flex: 0 0 auto !important;
+    width: auto !important;
+    min-height: 40px;
+    padding: 0.45rem 0.85rem !important;
+    font-size: 0.78rem !important;
+    line-height: 1.2;
+    display: inline-flex !important;
+    flex-direction: row;
     align-items: center;
     justify-content: center;
-    gap: 3px;
-    white-space: normal !important;
+    gap: 6px;
+    white-space: nowrap !important;
     text-align: center;
   }
   #navItems .nav-link i {
     margin-right: 0 !important;
-    font-size: 1rem;
+    font-size: 0.9rem;
   }
   #navItems .nav-link.text-danger {
     margin-left: 0 !important;
@@ -304,7 +312,7 @@ small.italic {
     border-radius: 18px !important;
   }
   #pinInput {
-    letter-spacing: 10px !important;
+    letter-spacing: 4px !important;
     font-size: 1.25rem !important;
   }
   #viewTrainees > .card,

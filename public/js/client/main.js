@@ -646,7 +646,9 @@ let currentEiuTypeFilter = "all";
 
 async function loadTraineesData() {
   const container = document.getElementById("traineesTableContainer");
-  if (container) {
+  if (cachedTraineesPayload) {
+    renderTraineesView();
+  } else if (container) {
     container.innerHTML = `
       <div class="text-center p-4">
         <div class="spinner-border text-primary" role="status"></div>
@@ -660,10 +662,10 @@ async function loadTraineesData() {
     cachedTraineesPayload = res.data || {};
     renderTraineesView();
   } catch (err) {
-    if (container) {
+    if (container && !cachedTraineesPayload) {
       container.innerHTML = `<div class="alert alert-danger">Không thể tải danh sách học viên: ${escapeHTML(err.message)}</div>`;
     }
-    showAlert(err.message, "Lỗi tải dữ liệu");
+    if (!cachedTraineesPayload) showAlert(err.message, "Lỗi tải dữ liệu");
   }
 }
 

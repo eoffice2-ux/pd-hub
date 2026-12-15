@@ -1827,46 +1827,52 @@ function cancelProfileEdit() {
   }
 }
 
+function renderHistoryList(data) {
+  const historyEl = document.getElementById("historyList");
+  if (!historyEl) return;
+  if (Array.isArray(data)) {
+    data.sort((a, b) => {
+      const aVal = Number(a.checkinEndTimestamp) || parseDateString(a.dateStart || a.sectionDate || a.registeredAt);
+      const bVal = Number(b.checkinEndTimestamp) || parseDateString(b.dateStart || b.sectionDate || b.registeredAt);
+      return bVal - aVal;
+    });
+  }
+  cachedHistory = Array.isArray(data) ? data : [];
+  let h = "";
+  cachedHistory.forEach((i) => {
+    const sectionId = i.sectionId || i.id || "";
+    const certBadge =
+      i.certIssued && i.certIssued.toString().trim() !== ""
+        ? `<span class="badge bg-warning text-dark float-end"><i class="fas fa-certificate"></i> Certified</span>`
+        : "";
+    h += `<div class="card p-3 mb-3 shadow-sm border-0 section-card" style="border-left: 5px solid #0056b3; cursor: pointer;" onclick="openHistoryDetail('${escapeHtml(sectionId)}')">
+      ${certBadge}
+      <div class="fw-bold text-dark mb-2 pe-5">${escapeHtml(i.sectionNameEn)}</div>
+      <div class="text-muted small mb-2" style="white-space: pre-line;">
+        <i class="far fa-calendar-alt me-2 text-primary"></i>${escapeHtml(i.sectionDate)}
+      </div>
+      <div class="text-muted small">
+        <i class="fas fa-user-check me-2 text-success"></i>Check-in: <span class="fw-bold">${escapeHtml(i.checkin)}</span>
+      </div>
+    </div>`;
+  });
+  historyEl.innerHTML = h || '<div class="text-center text-muted py-4">No records.</div>';
+  observeFadeUps(historyEl);
+}
+
 function loadHistory() {
   const historyEl = document.getElementById("historyList");
-  if (historyEl && !historyEl.children.length) {
+  if (Array.isArray(cachedHistory) && cachedHistory.length > 0) {
+    renderHistoryList(cachedHistory);
+  } else if (historyEl && !historyEl.children.length) {
     historyEl.innerHTML = '<div class="text-center text-muted py-5"><div class="spinner-border spinner-border-sm text-primary me-2" role="status"></div>Loading history...</div>';
   }
   api.run
     .withSuccessHandler((data) => {
-      if (Array.isArray(data)) {
-        data.sort((a, b) => {
-          const aVal = Number(a.checkinEndTimestamp) || parseDateString(a.dateStart || a.sectionDate || a.registeredAt);
-          const bVal = Number(b.checkinEndTimestamp) || parseDateString(b.dateStart || b.sectionDate || b.registeredAt);
-          return bVal - aVal;
-        });
-      }
-      cachedHistory = Array.isArray(data) ? data : [];
-      let h = "";
-      cachedHistory.forEach((i) => {
-        const sectionId = i.sectionId || i.id || "";
-        const certBadge =
-          i.certIssued && i.certIssued.toString().trim() !== ""
-            ? `<span class="badge bg-warning text-dark float-end"><i class="fas fa-certificate"></i> Certified</span>`
-            : "";
-        h += `<div class="card p-3 mb-3 shadow-sm border-0 section-card" style="border-left: 5px solid #0056b3; cursor: pointer;" onclick="openHistoryDetail('${escapeHtml(sectionId)}')">
-          ${certBadge}
-          <div class="fw-bold text-dark mb-2 pe-5">${escapeHtml(i.sectionNameEn)}</div>
-          <div class="text-muted small mb-2" style="white-space: pre-line;">
-            <i class="far fa-calendar-alt me-2 text-primary"></i>${escapeHtml(i.sectionDate)}
-          </div>
-          <div class="text-muted small">
-            <i class="fas fa-user-check me-2 text-success"></i>Check-in: <span class="fw-bold">${escapeHtml(i.checkin)}</span>
-          </div>
-        </div>`;
-      });
-      if (historyEl) {
-        historyEl.innerHTML = h || '<div class="text-center text-muted py-4">No records.</div>';
-        observeFadeUps(historyEl);
-      }
+      renderHistoryList(data);
     })
     .withFailureHandler((err) => {
-      if (historyEl) {
+      if (historyEl && (!Array.isArray(cachedHistory) || cachedHistory.length === 0)) {
         historyEl.innerHTML = `<div class="alert alert-danger d-flex justify-content-between align-items-center"><span>Failed to load history: ${escapeHtml(err?.message || "Please try again.")}</span><button type="button" class="btn btn-sm btn-outline-danger" onclick="loadHistory()">Retry</button></div>`;
       }
     })

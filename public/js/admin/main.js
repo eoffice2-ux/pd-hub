@@ -923,11 +923,11 @@ function renderMatrixRow(r, i) {
       <td class="muted small">${escapeHtml(r.assignedBy || "-")}</td>
       <td class="muted small">${escapeHtml(r.assignedAt ? r.assignedAt.slice(0, 16).replace('T', ' ') : "-")}</td>
       <td style="text-align:right; white-space:nowrap;">
-        <button class="secondary" style="padding:4px 9px; font-size:11px; margin-right:4px;" onclick="openEditUserModal('${escapeHtml(r.email)}', ${safeJsonRoles}, '${escapeHtml(r.companyId || "")}', ${safeJsonScope}, '${safeCompName}')">
-          <i class="fas fa-edit me-1"></i>Edit
+        <button class="secondary" style="display:inline-flex; align-items:center; gap:5px; padding:4px 9px; font-size:11px; margin-right:4px;" onclick="openEditUserModal('${escapeHtml(r.email)}', ${safeJsonRoles}, '${escapeHtml(r.companyId || "")}', ${safeJsonScope}, '${safeCompName}')">
+          <i class="fas fa-edit"></i><span>Edit</span>
         </button>
-        <button class="danger" style="padding:4px 9px; font-size:11px;" onclick="removeRole('${escapeHtml(r.email)}', this)">
-          <i class="fas fa-trash me-1"></i>Delete
+        <button class="danger" style="display:inline-flex; align-items:center; gap:5px; padding:4px 9px; font-size:11px;" onclick="removeRole('${escapeHtml(r.email)}', this)">
+          <i class="fas fa-trash"></i><span>Delete</span>
         </button>
       </td>
     </tr>

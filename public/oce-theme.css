@@ -214,6 +214,11 @@ html.auth-checking #loginCard {
   display: none !important;
 }
 
+.form-select {
+  appearance: none !important;
+  -webkit-appearance: none !important;
+}
+
 /* 6. Buttons & Interactions */
 .btn-primary {
   background: var(--c-gold) !important;

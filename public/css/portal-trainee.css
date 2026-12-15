@@ -1,4 +1,7 @@
 /* PD Hub — Trainee Portal · Page-specific overrides on top of oce-theme.css */
+#navLogout {
+  display: none !important;
+}
 body {
   background:
     radial-gradient(
@@ -326,26 +329,32 @@ small.italic {
     padding-left: 8px !important;
     padding-right: 8px !important;
   }
+  #navLogout {
+    display: none !important;
+  }
   #navItems.d-none {
     display: none !important;
   }
   #navItems:not(.d-none) {
-    display: grid !important;
-    grid-template-columns: repeat(auto-fit, minmax(65px, 1fr)) !important;
+    display: flex !important;
+    flex-wrap: nowrap !important;
+    overflow-x: auto !important;
+    -webkit-overflow-scrolling: touch;
     gap: 6px !important;
     width: 100%;
-    overflow: visible !important;
   }
   #navItems .nav-link {
-    min-height: 46px;
-    padding: 0.42rem 0.25rem !important;
-    font-size: 0.72rem !important;
-    line-height: 1.08;
-    display: flex;
+    flex: 0 0 auto !important;
+    width: auto !important;
+    min-height: 40px;
+    padding: 0.45rem 0.85rem !important;
+    font-size: 0.78rem !important;
+    line-height: 1.2;
+    display: inline-flex;
     align-items: center;
     justify-content: center;
     text-align: center;
-    white-space: normal !important;
+    white-space: nowrap !important;
   }
 
   #viewLogin .container {

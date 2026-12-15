@@ -424,7 +424,8 @@ pre {
   max-width: 520px;
   margin: 24px auto 0;
 }
-.hidden {
+.hidden,
+#logoutBtn {
   display: none !important;
 }
 .doc-list li {
