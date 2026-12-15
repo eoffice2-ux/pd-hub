@@ -58,22 +58,28 @@
           >
         </div>
         <div class="pd-app-tabs">
-          <a class="nav-link fw-bold" href="/"
-            ><i class="fas fa-home me-2"></i>Home</a
+          <button
+            type="button"
+            id="btnShowCheckinQr"
+            class="btn btn-outline-primary btn-sm fw-semibold hidden"
+            onclick="openCheckinQrModal()"
           >
+            <i class="fas fa-qrcode me-1"></i>Check-in Link
+          </button>
+          <button
+            type="button"
+            id="btnOpenBusinessRoles"
+            class="btn btn-outline-secondary btn-sm fw-semibold hidden"
+            onclick="openBusinessRolesModal()"
+          >
+            <i class="fas fa-user-tag me-1"></i>Role Assignment
+          </button>
           <a
             id="profileBtn"
             class="nav-link fw-bold hidden"
             style="cursor: pointer"
             onclick="toggleReportProfile()"
             ><i class="fas fa-user-cog me-2"></i>Profile</a
-          >
-          <a
-            id="logoutBtn"
-            class="nav-link text-danger fw-bold hidden"
-            style="cursor: pointer"
-            onclick="logoutReport()"
-            ><i class="fas fa-sign-out-alt me-2"></i>Logout</a
           >
         </div>
       </div>
@@ -369,34 +375,6 @@
 
       <!-- REPORT VIEW -->
       <section id="reportApp" class="hidden">
-        <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-3">
-          <div>
-            <h2 class="h4 fw-bold mb-0" style="color: var(--pd-indigo);">
-              <i class="fas fa-chalkboard-teacher me-2"></i>Section Dashboard
-            </h2>
-            <p class="small text-muted mb-0">
-              Quản lý lớp học, điểm danh và khảo sát / <span class="en">Manage classes, check-in, and feedback</span>
-            </p>
-          </div>
-          <div class="d-flex flex-wrap gap-2 align-items-center">
-            <button
-              type="button"
-              id="btnShowCheckinQr"
-              class="btn btn-outline-primary btn-sm fw-semibold"
-              onclick="openCheckinQrModal()"
-            >
-              <i class="fas fa-qrcode me-1"></i>Check-in Link
-            </button>
-            <button
-              type="button"
-              id="btnOpenBusinessRoles"
-              class="btn btn-outline-secondary btn-sm fw-semibold hidden"
-              onclick="openBusinessRolesModal()"
-            >
-              <i class="fas fa-user-tag me-1"></i>Role Assignment / Phân quyền người dùng
-            </button>
-          </div>
-        </div>
         <!-- Filters and Summary -->
         <div class="filters-bar">
           <div class="d-flex flex-wrap gap-3 align-items-center">

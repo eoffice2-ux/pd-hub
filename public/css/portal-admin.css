@@ -41,7 +41,8 @@ h3 {
 }
 .subtitle {
   margin-top: 8px;
-  opacity: 0.9;
+  color: var(--pd-muted);
+  opacity: 1;
   line-height: 1.5;
 }
 main {

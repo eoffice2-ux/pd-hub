@@ -46,11 +46,6 @@ function renderAuthorizedPortals(me) {
     window.initUserMenu(me);
   }
 
-  const adminGear = $("hubAdminGear");
-  if (adminGear) {
-    adminGear.classList.toggle("d-none", !me.canAccessAdmin);
-  }
-
   const grid = $("hubPortalGrid");
   if (!grid) return;
 
@@ -66,18 +61,16 @@ function renderAuthorizedPortals(me) {
           <div class="icon-circle icon-trainee mb-0">
             <i class="fas fa-user-graduate"></i>
           </div>
-          <div>
+          <div class="flex-grow-1 min-w-0">
             <h4 class="fw-bold mb-1">Trainee Portal</h4>
             <small class="text-muted en">Cổng dành cho học viên</small>
           </div>
+          <i class="fas fa-arrow-right text-muted ms-auto portal-chevron"></i>
         </div>
         <p class="small text-muted mt-3 mb-0">
           Xem khóa học, đăng ký, điểm danh và theo dõi lịch sử/chứng chỉ.<br />
           <span class="en">Browse courses, register, check in, and review learning history.</span>
         </p>
-        <div class="portal-action text-primary justify-content-end">
-          <i class="fas fa-arrow-right"></i>
-        </div>
       </div>
     </a>
   `);
@@ -90,18 +83,16 @@ function renderAuthorizedPortals(me) {
             <div class="icon-circle icon-client mb-0">
               <i class="fas fa-building"></i>
             </div>
-            <div>
+            <div class="flex-grow-1 min-w-0">
               <h4 class="fw-bold mb-1">Client Portal</h4>
               <small class="text-muted en">Cổng dành cho doanh nghiệp</small>
             </div>
+            <i class="fas fa-arrow-right text-muted ms-auto portal-chevron"></i>
           </div>
           <p class="small text-muted mt-3 mb-0">
             Quản lý nhu cầu đào tạo, thông tin liên hệ và hồ sơ doanh nghiệp.<br />
             <span class="en">Manage training inquiries, contact details, and corporate profile.</span>
           </p>
-          <div class="portal-action text-info justify-content-end">
-            <i class="fas fa-arrow-right"></i>
-          </div>
         </div>
       </a>
     `);
@@ -115,18 +106,16 @@ function renderAuthorizedPortals(me) {
             <div class="icon-circle icon-classroom mb-0">
               <i class="fas fa-chalkboard-teacher"></i>
             </div>
-            <div>
+            <div class="flex-grow-1 min-w-0">
               <h4 class="fw-bold mb-1">Classroom Management</h4>
               <small class="text-muted en">Quản lý lớp học</small>
             </div>
+            <i class="fas fa-arrow-right text-muted ms-auto portal-chevron"></i>
           </div>
           <p class="small text-muted mt-3 mb-0">
             Theo dõi lớp học, điểm danh, nhắc nhở khảo sát và xuất báo cáo.<br />
             <span class="en">Monitor classes, check-ins, survey reminders, and export reports.</span>
           </p>
-          <div class="portal-action text-success justify-content-end">
-            <i class="fas fa-arrow-right"></i>
-          </div>
         </div>
       </a>
     `);
@@ -139,7 +128,6 @@ function showUnauthenticated() {
   document.documentElement.classList.remove("auth-checking");
   $("hubPortalSection")?.classList.add("d-none");
   $("hubAuthSection")?.classList.remove("d-none");
-  $("hubAdminGear")?.classList.add("d-none");
   setStep("email");
 }
 

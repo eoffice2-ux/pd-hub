@@ -75,7 +75,6 @@ function clearReportSession() {
 
 function logoutReport() {
   clearReportSession();
-  document.getElementById("logoutBtn").classList.add("hidden");
   document.getElementById("profileBtn").classList.add("hidden");
   location.reload();
 }
@@ -174,6 +173,8 @@ function showPane(id) {
   document
     .getElementById("reportProfile")
     .classList.toggle("hidden", id !== "reportProfile");
+  const qrBtn = document.getElementById("btnShowCheckinQr");
+  if (qrBtn) qrBtn.classList.toggle("hidden", id === "loginCard");
 }
 
 // Login steps
@@ -334,7 +335,6 @@ async function verifyOtp(btn) {
 }
 
 function finalizeReportLogin() {
-  document.getElementById("logoutBtn").classList.remove("hidden");
   document.getElementById("profileBtn").classList.remove("hidden");
   showPane("reportApp");
   document.title = "Báo cáo Lớp học · PD Hub";
@@ -541,8 +541,7 @@ async function loginWithDebugToken() {
       role: "admin",
       expiresAt: new Date(Date.now() + 4 * 3600000).toISOString(),
     });
-    document.getElementById("logoutBtn").classList.remove("hidden");
-    showPane("reportApp");
+      showPane("reportApp");
     await loadReportData();
   } catch (err) {
     showLoginMsg(err.message, "bad");
@@ -577,8 +576,7 @@ async function loadReportData() {
   } catch (err) {
     showLoginMsg("Lỗi dữ liệu: " + err.message, "bad");
     clearReportSession();
-    document.getElementById("logoutBtn").classList.add("hidden");
-    showPane("loginCard");
+      showPane("loginCard");
   } finally {
     showLoader(false);
   }
@@ -588,7 +586,7 @@ function renderCards() {
   const container = document.getElementById("cardsGrid");
   const label = document.getElementById("totalClassesLabel");
 
-  let filtered = allSectionsData;
+  let filtered = [...allSectionsData];
   if (currentFilter === "open") {
     filtered = filtered.filter((s) => {
       const st = String(s.status).toLowerCase();
@@ -674,8 +672,12 @@ function renderCards() {
     if (sortMode === "checkin_desc") {
       return (b.checkinRate || 0) - (a.checkinRate || 0);
     }
-    const dateA = Number(a.checkinEndTimestamp) || parseDate(a.dateStart || a.sectionDate || "");
-    const dateB = Number(b.checkinEndTimestamp) || parseDate(b.dateStart || b.sectionDate || "");
+    const dateA = parseDate(a.dateStart || a.sectionDate || "") || Number(a.checkinEndTimestamp) || 0;
+    const dateB = parseDate(b.dateStart || b.sectionDate || "") || Number(b.checkinEndTimestamp) || 0;
+    // Always pin TBD / unparseable dates (<= 0) to the bottom
+    if (dateA <= 0 && dateB <= 0) return String(a.sectionId || "").localeCompare(String(b.sectionId || ""));
+    if (dateA <= 0) return 1;
+    if (dateB <= 0) return -1;
     if (sortMode === "oldest") {
       return dateA - dateB;
     }
@@ -1178,31 +1180,38 @@ function renderModalTrainees(sec) {
 }
 
 function parseDate(dateStr) {
-  if (!dateStr) return 0;
-  // Try direct parse (ISO, etc.)
-  let ms = Date.parse(dateStr);
-  if (Number.isFinite(ms) && ms > 0) return ms;
+  const raw = String(dateStr || "").trim();
+  if (!raw || /^(tbd|n\/a|none|null|-)$/i.test(raw)) return 0;
 
-  // Try DD/MM/YYYY [hh:mm[:ss]]
-  const match = String(dateStr).match(
-    /^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{4})/,
-  );
-  if (match) {
-    const d = parseInt(match[1], 10);
-    const m = parseInt(match[2], 10) - 1;
-    const y = parseInt(match[3], 10);
-    const timeMatch = String(dateStr).match(
-      /(\d{1,2}):(\d{2}):?(\d{2})?/,
-    );
+  // 1. ISO YYYY-MM-DD (or YYYY/MM/DD) first
+  const isoMatch = raw.match(/(\d{4})[\/\-](\d{1,2})[\/\-](\d{1,2})/);
+  if (isoMatch) {
+    const y = parseInt(isoMatch[1], 10);
+    const m = parseInt(isoMatch[2], 10) - 1;
+    const d = parseInt(isoMatch[3], 10);
+    const timeMatch = raw.match(/(\d{1,2}):(\d{2})(?::(\d{2}))?/);
     if (timeMatch) {
-      const hh = parseInt(timeMatch[1], 10);
-      const mm = parseInt(timeMatch[2], 10);
-      const ss = timeMatch[3] ? parseInt(timeMatch[3], 10) : 0;
-      return new Date(y, m, d, hh, mm, ss).getTime();
+      return new Date(y, m, d, parseInt(timeMatch[1], 10), parseInt(timeMatch[2], 10), parseInt(timeMatch[3] || "0", 10)).getTime();
     }
     return new Date(y, m, d).getTime();
   }
-  return 0;
+
+  // 2. DD/MM/YYYY or DD-MM-YYYY (must run BEFORE Date.parse so 04/05/2026 = May 4, not April 5)
+  const dmyMatch = raw.match(/(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{4})/);
+  if (dmyMatch) {
+    const d = parseInt(dmyMatch[1], 10);
+    const m = parseInt(dmyMatch[2], 10) - 1;
+    const y = parseInt(dmyMatch[3], 10);
+    const timeMatch = raw.match(/(\d{1,2}):(\d{2})(?::(\d{2}))?/);
+    if (timeMatch) {
+      return new Date(y, m, d, parseInt(timeMatch[1], 10), parseInt(timeMatch[2], 10), parseInt(timeMatch[3] || "0", 10)).getTime();
+    }
+    return new Date(y, m, d).getTime();
+  }
+
+  // 3. Fallback for named-month formats (e.g. "15 May 2026")
+  const ms = Date.parse(raw);
+  return Number.isFinite(ms) && ms > 0 ? ms : 0;
 }
 
 function formatTimestampDisplay(raw) {

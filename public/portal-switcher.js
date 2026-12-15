@@ -99,14 +99,14 @@
         display: none;
         position: absolute;
         right: 0;
-        top: calc(100% + 8px);
+        top: calc(100% + 10px);
         background: #ffffff;
         color: #0f172a;
-        border-radius: 12px;
-        border: 1px solid rgba(0, 0, 0, 0.08);
-        box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.18), 0 8px 10px -6px rgba(0, 0, 0, 0.1);
-        min-width: 225px;
-        padding: 6px;
+        border-radius: 14px;
+        border: 1px solid rgba(15, 23, 42, 0.08);
+        box-shadow: 0 14px 32px -6px rgba(15, 23, 42, 0.18), 0 8px 12px -6px rgba(15, 23, 42, 0.08);
+        min-width: 248px;
+        padding: 10px;
         margin: 0;
         list-style: none !important;
         z-index: 10060;
@@ -125,30 +125,30 @@
         to { opacity: 1; transform: translateY(0); }
       }
       .ps-header {
-        font-size: 10px;
+        font-size: 10.5px;
         font-weight: 700;
         text-transform: uppercase;
-        letter-spacing: 0.6px;
+        letter-spacing: 0.08em;
         color: #64748b;
-        padding: 6px 10px 4px;
+        padding: 8px 12px 6px;
         list-style: none;
       }
       .ps-divider {
         height: 1px;
         background: #e2e8f0;
-        margin: 5px 6px;
+        margin: 8px 6px;
       }
       .ps-item {
         display: flex;
         align-items: center;
-        gap: 9px;
+        gap: 10px;
         width: 100%;
-        padding: 8px 10px;
-        font-size: 13px;
+        padding: 9px 12px;
+        font-size: 13.5px;
         font-weight: 500;
         color: #1e293b;
         text-decoration: none;
-        border-radius: 8px;
+        border-radius: 9px;
         border: 0;
         background: transparent;
         text-align: left;
@@ -156,20 +156,38 @@
         transition: background 0.12s ease, color 0.12s ease;
         list-style: none;
       }
+      .ps-item i {
+        color: #475569;
+        width: 16px;
+        text-align: center;
+        flex-shrink: 0;
+      }
       .ps-item:hover {
         background: #f1f5f9;
         color: #003087;
       }
+      .ps-item:hover i {
+        color: #003087;
+      }
       .ps-item.active {
-        background: #e0f2fe;
-        color: #0369a1;
+        background: #eef2ff;
+        color: #003087;
         font-weight: 600;
+      }
+      .ps-item.active i {
+        color: #003087;
       }
       .ps-item.ps-logout {
         color: #b91c1c;
       }
+      .ps-item.ps-logout i {
+        color: #b91c1c;
+      }
       .ps-item.ps-logout:hover {
         background: #fef2f2;
+        color: #991b1b;
+      }
+      .ps-item.ps-logout:hover i {
         color: #991b1b;
       }
     `;
@@ -210,24 +228,6 @@
 
       injectStyles();
 
-      let existingGear = document.getElementById("hubAdminGear");
-      if (isAdmin) {
-        if (!existingGear) {
-          existingGear = document.createElement("a");
-          existingGear.id = "hubAdminGear";
-          existingGear.href = "/admin/";
-          existingGear.className = "pd-admin-gear-link";
-          existingGear.setAttribute("aria-label", "Admin Panel");
-          existingGear.setAttribute("title", "Admin Panel");
-          existingGear.innerHTML = '<i class="fas fa-cog"></i>';
-          headerInner.appendChild(existingGear);
-        } else {
-          existingGear.classList.remove("d-none");
-        }
-      } else if (existingGear) {
-        existingGear.classList.add("d-none");
-      }
-
       const existingDropdown = document.getElementById("portalSwitcherDropdown");
       if (existingDropdown) existingDropdown.remove();
 
@@ -241,24 +241,24 @@
       const { displayName, initials } = getDisplayNameAndInitials(email);
 
       let navHtml = `
-        <li><a class="ps-item ${isHome ? "active" : ""}" href="/"><i class="fas fa-home" style="color:#003087; width:16px; text-align:center;"></i><span>Home</span></a></li>
-        <li><a class="ps-item ${isTrainee ? "active" : ""}" href="/trainee/"><i class="fas fa-user-graduate" style="color:#2563eb; width:16px; text-align:center;"></i><span>Trainee Portal</span></a></li>
+        <li><a class="ps-item ${isHome ? "active" : ""}" href="/"><i class="fas fa-home"></i><span>Home</span></a></li>
+        <li><a class="ps-item ${isTrainee ? "active" : ""}" href="/trainee/"><i class="fas fa-user-graduate"></i><span>Trainee Portal</span></a></li>
       `;
 
       if (roles.includes("client") || isAdmin) {
-        navHtml += `<li><a class="ps-item ${isClient ? "active" : ""}" href="/client/"><i class="fas fa-building" style="color:#0284c7; width:16px; text-align:center;"></i><span>Client Portal</span></a></li>`;
+        navHtml += `<li><a class="ps-item ${isClient ? "active" : ""}" href="/client/"><i class="fas fa-building"></i><span>Client Portal</span></a></li>`;
       }
       if (permissions.classroom_view_export || roles.includes("report_viewer") || roles.includes("pdadmin") || isAdmin) {
-        navHtml += `<li><a class="ps-item ${isReport ? "active" : ""}" href="/report"><i class="fas fa-chalkboard-teacher" style="color:#16a34a; width:16px; text-align:center;"></i><span>Classroom Management</span></a></li>`;
+        navHtml += `<li><a class="ps-item ${isReport ? "active" : ""}" href="/report"><i class="fas fa-chalkboard-teacher"></i><span>Classroom Management</span></a></li>`;
       }
       if (isAdmin) {
-        navHtml += `<li><a class="ps-item ${isAdminPage ? "active" : ""}" href="/admin/"><i class="fas fa-user-shield" style="color:#dc2626; width:16px; text-align:center;"></i><span>Admin Panel</span></a></li>`;
+        navHtml += `<li><a class="ps-item ${isAdminPage ? "active" : ""}" href="/admin/"><i class="fas fa-user-shield"></i><span>Admin Panel</span></a></li>`;
       }
 
       const accountHtml = `
-        <li><a class="ps-item" href="/trainee/?view=profile"><i class="fas fa-id-card" style="color:#475569; width:16px; text-align:center;"></i><span>Profile</span></a></li>
-        <li><a class="ps-item" href="/trainee/?view=history"><i class="fas fa-history" style="color:#475569; width:16px; text-align:center;"></i><span>History</span></a></li>
-        <li><button type="button" id="psLogoutBtn" class="ps-item ps-logout"><i class="fas fa-sign-out-alt" style="width:16px; text-align:center;"></i><span>Logout</span></button></li>
+        <li><a class="ps-item" href="/trainee/?view=profile"><i class="fas fa-id-card"></i><span>Profile</span></a></li>
+        <li><a class="ps-item" href="/trainee/?view=history"><i class="fas fa-history"></i><span>History</span></a></li>
+        <li><button type="button" id="psLogoutBtn" class="ps-item ps-logout"><i class="fas fa-sign-out-alt"></i><span>Logout</span></button></li>
       `;
 
       const wrapper = document.createElement("div");
@@ -335,8 +335,6 @@
 
       const dropdown = document.getElementById("portalSwitcherDropdown");
       if (dropdown) dropdown.remove();
-      const gear = document.getElementById("hubAdminGear");
-      if (gear) gear.classList.add("d-none");
 
       // Clear legacy non-HttpOnly user cookie and call server-side HttpOnly logout
       document.cookie = "pd_user=; path=/; max-age=0; expires=Thu, 01 Jan 1970 00:00:00 GMT";
