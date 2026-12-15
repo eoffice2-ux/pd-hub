@@ -676,6 +676,7 @@ function updatePin() {
 }
 
 function initApp() {
+  document.documentElement.classList.remove("auth-checking");
   document.getElementById("viewLogin").classList.remove("active");
   document.getElementById("mainNav").style.display = "flex";
 
@@ -685,6 +686,10 @@ function initApp() {
     .withSuccessHandler((p) => {
       showLoader(false); // Hide loader when done
       cachedProfile = p;
+      if (p?.fullName) {
+        localStorage.setItem("pdc_name", p.fullName);
+        if (window.initUserMenu) window.initUserMenu();
+      }
       fillProfile();
 
       const pinSection = document.getElementById("pinChangeSection");
@@ -719,6 +724,12 @@ function initApp() {
         } else if (deepAction === "feedback" && deepSectionId) {
           showActiveSectionDetails(deepSectionId);
           setTimeout(() => viewActiveForms(deepSectionId), 250);
+        } else if (targetView === "profile") {
+          targetView = "";
+          switchView("viewProfile", document.getElementById("navProfile"));
+        } else if (targetView === "history") {
+          targetView = "";
+          switchView("viewHistory", document.getElementById("navHistory"));
         } else if (targetView === "active") {
           // 1. If they clicked the ?view=active link
           targetView = ""; // Clear it so it doesn't loop

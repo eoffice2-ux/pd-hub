@@ -107,6 +107,7 @@ async function checkAutoLogin() {
     try {
       window.history.replaceState({}, document.title, window.location.pathname);
     } catch (_) {}
+    document.documentElement.classList.remove("auth-checking");
     showPane("loginCard");
     return;
   }
@@ -115,13 +116,14 @@ async function checkAutoLogin() {
     try {
       window.history.replaceState({}, document.title, window.location.pathname);
     } catch (_) {}
+    document.documentElement.classList.remove("auth-checking");
     showPane("loginCard");
     return;
   }
   const token = getReportToken();
   if (token) {
+    document.documentElement.classList.remove("auth-checking");
     showPane("reportApp");
-    document.getElementById("logoutBtn").classList.remove("hidden");
     document.getElementById("profileBtn").classList.remove("hidden");
     await loadReportData();
     return;
@@ -137,8 +139,9 @@ async function checkAutoLogin() {
         localStorage.setItem("pdhub_report_role", roles.includes("super_user") ? "super_user" : roles.includes("admin") ? "admin" : roles.includes("pdadmin") ? "pdadmin" : "report_viewer");
         localStorage.setItem("userEmail", me.email);
         localStorage.setItem("userRoles", JSON.stringify(roles));
+        document.documentElement.classList.remove("auth-checking");
+        if (window.initUserMenu) window.initUserMenu(me);
         showPane("reportApp");
-        document.getElementById("logoutBtn").classList.remove("hidden");
         document.getElementById("profileBtn").classList.remove("hidden");
         await loadReportData();
         return;
@@ -147,12 +150,14 @@ async function checkAutoLogin() {
         `Access Denied: Tài khoản (${me.email}) chưa được cấp quyền truy cập Classroom Management.`,
         "bad"
       );
+      document.documentElement.classList.remove("auth-checking");
       showPane("loginCard");
       return;
     }
   } catch (_) {}
 
   if (urlParams.get("local_login") === "1") {
+    document.documentElement.classList.remove("auth-checking");
     showPane("loginCard");
     return;
   }
@@ -274,7 +279,6 @@ async function submitReportPin(btn) {
     }
 
     setReportSession(json.data || {});
-    document.getElementById("logoutBtn").classList.remove("hidden");
     document.getElementById("profileBtn").classList.remove("hidden");
     showPane("reportApp");
     await loadReportData();

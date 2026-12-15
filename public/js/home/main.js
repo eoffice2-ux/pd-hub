@@ -38,21 +38,12 @@ function getNextParam() {
 }
 
 function renderAuthorizedPortals(me) {
+  document.documentElement.classList.remove("auth-checking");
   $("hubAuthSection")?.classList.add("d-none");
   $("hubPortalSection")?.classList.remove("d-none");
 
-  const emailEl = $("hubSignedInEmail");
-  if (emailEl) emailEl.textContent = me.email || "";
-
-  const roleBadges = $("hubRoleBadges");
-  if (roleBadges) {
-    roleBadges.innerHTML = "";
-    (me.roles || []).forEach((role) => {
-      const span = document.createElement("span");
-      span.className = "badge bg-light text-secondary border";
-      span.textContent = role;
-      roleBadges.appendChild(span);
-    });
+  if (window.initUserMenu) {
+    window.initUserMenu(me);
   }
 
   const adminGear = $("hubAdminGear");
@@ -67,31 +58,29 @@ function renderAuthorizedPortals(me) {
   const roles = Array.isArray(me.roles) ? me.roles : [];
   const perms = me.permissions || {};
 
-  if (roles.includes("trainee") || roles.length === 0) {
-    cards.push(`
-      <a href="/trainee/" class="portal-card trainee">
-        <div class="portal-content">
-          <div class="d-flex align-items-center gap-3">
-            <div class="icon-circle icon-trainee mb-0">
-              <i class="fas fa-user-graduate"></i>
-            </div>
-            <div>
-              <h4 class="fw-bold mb-1">Trainee Portal</h4>
-              <small class="text-muted en">Cổng dành cho học viên</small>
-            </div>
+  // Trainee Portal is always available for every authenticated user
+  cards.push(`
+    <a href="/trainee/" class="portal-card trainee">
+      <div class="portal-content">
+        <div class="d-flex align-items-center gap-3">
+          <div class="icon-circle icon-trainee mb-0">
+            <i class="fas fa-user-graduate"></i>
           </div>
-          <p class="small text-muted mt-3 mb-0">
-            Xem khóa học, đăng ký, điểm danh và theo dõi lịch sử/chứng chỉ.<br />
-            <span class="en">Browse courses, register, check in, and review learning history.</span>
-          </p>
-          <div class="portal-action text-primary">
-            <span>Access</span>
-            <i class="fas fa-arrow-right"></i>
+          <div>
+            <h4 class="fw-bold mb-1">Trainee Portal</h4>
+            <small class="text-muted en">Cổng dành cho học viên</small>
           </div>
         </div>
-      </a>
-    `);
-  }
+        <p class="small text-muted mt-3 mb-0">
+          Xem khóa học, đăng ký, điểm danh và theo dõi lịch sử/chứng chỉ.<br />
+          <span class="en">Browse courses, register, check in, and review learning history.</span>
+        </p>
+        <div class="portal-action text-primary justify-content-end">
+          <i class="fas fa-arrow-right"></i>
+        </div>
+      </div>
+    </a>
+  `);
 
   if (roles.includes("client") || roles.includes("admin") || roles.includes("super_user")) {
     cards.push(`
@@ -110,8 +99,7 @@ function renderAuthorizedPortals(me) {
             Quản lý nhu cầu đào tạo, thông tin liên hệ và hồ sơ doanh nghiệp.<br />
             <span class="en">Manage training inquiries, contact details, and corporate profile.</span>
           </p>
-          <div class="portal-action text-info">
-            <span>Access</span>
+          <div class="portal-action text-info justify-content-end">
             <i class="fas fa-arrow-right"></i>
           </div>
         </div>
@@ -136,8 +124,7 @@ function renderAuthorizedPortals(me) {
             Theo dõi lớp học, điểm danh, nhắc nhở khảo sát và xuất báo cáo.<br />
             <span class="en">Monitor classes, check-ins, survey reminders, and export reports.</span>
           </p>
-          <div class="portal-action text-success">
-            <span>Access</span>
+          <div class="portal-action text-success justify-content-end">
             <i class="fas fa-arrow-right"></i>
           </div>
         </div>
@@ -149,6 +136,7 @@ function renderAuthorizedPortals(me) {
 }
 
 function showUnauthenticated() {
+  document.documentElement.classList.remove("auth-checking");
   $("hubPortalSection")?.classList.add("d-none");
   $("hubAuthSection")?.classList.remove("d-none");
   $("hubAdminGear")?.classList.add("d-none");
@@ -327,11 +315,6 @@ document.addEventListener("DOMContentLoaded", () => {
 
   $("hubGoogleBtn")?.addEventListener("click", () => startOAuth("google"));
   $("hubMsBtn")?.addEventListener("click", () => startOAuth("microsoft"));
-
-  $("hubLogoutBtn")?.addEventListener("click", () => {
-    if (window.clearMultiPortalSession) window.clearMultiPortalSession();
-    showUnauthenticated();
-  });
 
   hydrateHubSession();
 });

@@ -82,6 +82,7 @@ async function boot() {
     try {
       window.history.replaceState({}, document.title, window.location.pathname);
     } catch (_) {}
+    document.documentElement.classList.remove("auth-checking");
     return;
   }
 
@@ -90,6 +91,7 @@ async function boot() {
     try {
       window.history.replaceState({}, document.title, window.location.pathname);
     } catch (_) {}
+    document.documentElement.classList.remove("auth-checking");
     return;
   }
 
@@ -104,10 +106,12 @@ async function boot() {
         role,
       });
       clearAdminSession();
+      document.documentElement.classList.remove("auth-checking");
       showLogin("Redirecting to Classroom Management...", "ok");
       setTimeout(() => { window.location.href = "/report.html"; }, 800);
       return;
     }
+    document.documentElement.classList.remove("auth-checking");
     openAdmin();
     loadStatus(false);
     loadRoles();
@@ -124,11 +128,14 @@ async function boot() {
         localStorage.setItem("pdhub_admin_role", roles.includes("super_user") ? "super_user" : "admin");
         localStorage.setItem("userEmail", me.email);
         localStorage.setItem("userRoles", JSON.stringify(roles));
+        document.documentElement.classList.remove("auth-checking");
+        if (window.initUserMenu) window.initUserMenu(me);
         openAdmin();
         loadStatus(false);
         loadRoles();
         return;
       }
+      document.documentElement.classList.remove("auth-checking");
       showLogin(
         `Access Denied: Tài khoản (${me.email}) chưa được cấp quyền Quản trị viên (Admin).`,
         "bad"
@@ -138,6 +145,7 @@ async function boot() {
   } catch (_) {}
 
   if (urlParams.get("local_login") === "1") {
+    document.documentElement.classList.remove("auth-checking");
     return;
   }
   window.location.replace("/?next=" + encodeURIComponent(window.location.pathname + window.location.search));
@@ -405,8 +413,6 @@ function openAdmin() {
   document.getElementById("adminApp").classList.remove("hidden");
   const pBtn = document.getElementById("profileBtn");
   if (pBtn) pBtn.classList.remove("hidden");
-  const lBtn = document.getElementById("logoutBtn");
-  if (lBtn) lBtn.classList.remove("hidden");
 }
 
 let lastAdminTab = "status";

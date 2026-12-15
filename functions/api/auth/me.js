@@ -59,8 +59,11 @@ export async function onRequestGet(context) {
       ? verified.session.roles
       : ["trainee"];
   }
-  if (!Array.isArray(roles) || roles.length === 0) {
-    roles = ["trainee"];
+  if (!Array.isArray(roles)) {
+    roles = [];
+  }
+  if (!roles.includes("trainee")) {
+    roles = [...roles, "trainee"];
   }
 
   const policy = await getRbacPolicy(env);

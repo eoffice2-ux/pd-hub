@@ -1317,6 +1317,7 @@ async function bootClientApp() {
       window.history.replaceState({}, document.title, window.location.pathname);
     } catch (_) {}
     clearSession();
+    document.documentElement.classList.remove("auth-checking");
     showPane("viewLogin");
     return;
   }
@@ -1332,6 +1333,7 @@ async function bootClientApp() {
       window.history.replaceState({}, document.title, window.location.pathname);
     } catch (_) {}
     clearSession();
+    document.documentElement.classList.remove("auth-checking");
     showPane("viewLogin");
     return;
   }
@@ -1368,6 +1370,7 @@ async function bootClientApp() {
     if (diffHours < 8 && !isTokenExpired) {
       loggedInEmail = savedEmail;
       document.getElementById("emailInput").value = savedEmail;
+      document.documentElement.classList.remove("auth-checking");
       onLoginSuccess();
       return;
     } else {
@@ -1389,6 +1392,8 @@ async function bootClientApp() {
         localStorage.setItem("userEmail", me.email);
         localStorage.setItem("userRoles", JSON.stringify(roles));
         document.getElementById("emailInput").value = me.email;
+        document.documentElement.classList.remove("auth-checking");
+        if (window.initUserMenu) window.initUserMenu(me);
         onLoginSuccess();
         return;
       }
@@ -1396,6 +1401,7 @@ async function bootClientApp() {
         errBanner.innerHTML = '<i class="fas fa-exclamation-circle me-2"></i>Tài khoản chưa được cấp quyền truy cập Cổng Doanh nghiệp (Client Portal).';
         errBanner.classList.remove("d-none");
       }
+      document.documentElement.classList.remove("auth-checking");
       showPane("viewLogin");
       return;
     }

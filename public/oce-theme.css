@@ -164,10 +164,10 @@ header h6,
   transform: translateY(-1px);
 }
 
-/* 5. Unified OCE Footer (Sticky bottom, 96px logo) */
+/* 5. Unified OCE Footer (Sticky bottom, compact without logo) */
 .pd-oce-footer {
   background: var(--c-deep-navy);
-  padding: 4rem 0 2rem;
+  padding: 2rem 0 1.25rem;
   color: var(--c-text-light-muted);
   margin-top: auto !important;
   width: 100%;
@@ -182,36 +182,36 @@ header h6,
 .pd-oce-footer-grid {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: 2rem;
-  margin-bottom: 2rem;
-}
-
-.pd-oce-footer-logo {
-  height: 48px !important;
-  width: auto !important;
-  max-width: 100%;
-  object-fit: contain;
-  align-self: flex-start;
+  gap: 1.5rem;
+  margin-bottom: 1.25rem;
 }
 
 .pd-oce-footer-col {
   display: flex;
   flex-direction: column;
-  gap: 0.5rem;
+  gap: 0.35rem;
 }
 
 .pd-oce-footer-text {
   color: var(--c-text-light-muted);
   font-size: 0.875rem;
-  line-height: 1.6;
+  line-height: 1.5;
+  margin-bottom: 0;
 }
 
 .pd-oce-footer-bottom {
   border-top: 1px solid rgba(255, 255, 255, 0.1);
-  padding-top: 2rem;
+  padding-top: 1rem;
   display: flex;
   justify-content: space-between;
-  font-size: 0.875rem;
+  font-size: 0.825rem;
+}
+
+/* Pre-paint auth check: hide login panels until /api/auth/me confirms unauthenticated */
+html.auth-checking #hubAuthSection,
+html.auth-checking #viewLogin,
+html.auth-checking #loginCard {
+  display: none !important;
 }
 
 /* 6. Buttons & Interactions */

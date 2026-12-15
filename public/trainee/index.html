@@ -3,6 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <title>PD One-Stop Hub | Trainee Portal</title>
+    <script>document.documentElement.classList.add("auth-checking");</script>
     <meta
       name="viewport"
       content="width=device-width, initial-scale=1, viewport-fit=cover"
@@ -134,7 +135,8 @@
             ><i class="fas fa-user-cog me-2"></i>Profile</a
           >
           <a
-            class="nav-link text-danger fw-bold"
+            id="navLogout"
+            class="nav-link text-danger fw-bold d-none"
             style="cursor: pointer"
             onclick="logout()"
             ><i class="fas fa-sign-out-alt me-2"></i>Logout</a
@@ -890,12 +892,7 @@
       <div class="pd-oce-footer-container">
         <div class="pd-oce-footer-grid">
           <div class="pd-oce-footer-col">
-            <img
-              src="https://i.postimg.cc/Jn6DPbFK/Logo-white-02.png"
-              alt="EIU Logo"
-              class="pd-oce-footer-logo"
-            />
-            <p class="pd-oce-footer-text mt-3">
+            <p class="pd-oce-footer-text">
               Eastern International University<br />Office of Community
               Engagement
             </p>
