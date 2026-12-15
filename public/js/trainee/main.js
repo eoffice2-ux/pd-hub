@@ -108,14 +108,14 @@ async function pdcFetch(path, options = {}) {
     ...(options.headers || {}),
   };
   const token = getSessionToken();
-  if (token) headers.Authorization = `Bearer ${token}`;
+  if (token && !options._retriedCookie) headers.Authorization = `Bearer ${token}`;
 
   // Force no-store for UI dynamic fetches (e.g. catalog list, history)
   if (!options.cache) options.cache = "no-store";
 
   const method = String(options.method || "GET").toUpperCase();
 
-  const response = await fetch(path, { ...options, headers });
+  const response = await fetch(path, { credentials: "same-origin", ...options, headers });
   const payload = await response
     .clone()
     .json()
@@ -123,6 +123,16 @@ async function pdcFetch(path, options = {}) {
 
   if (!response.ok || payload.success === false) {
     if (response.status === 401) {
+      if (token && !options._retriedCookie) {
+        try {
+          const meRes = await fetch("/api/auth/me", { credentials: "same-origin" });
+          const me = await meRes.json().catch(() => ({}));
+          if (me?.authenticated && me.email) {
+            localStorage.removeItem(PDC_TOKEN_KEY);
+            return pdcFetch(path, { ...options, _retriedCookie: true });
+          }
+        } catch (_) {}
+      }
       clearSessionToken();
       localStorage.removeItem("pdc_email");
       if (!window.__sessionExpiredAlertShown) {
@@ -386,27 +396,11 @@ const api = {
 
 const INTERNAL_DOMAIN = "@eiu.edu.vn";
 const INTERNAL_ORG = "Eastern International University";
-let userEmail = localStorage.getItem("pdc_email");
-if (!userEmail) {
-  const fallbackEmail = localStorage.getItem("userEmail") || localStorage.getItem("traineeEmail");
-  if (fallbackEmail && getSessionToken()) {
-    userEmail = fallbackEmail;
-    localStorage.setItem("pdc_email", userEmail);
-  }
-}
-if (userEmail && !getSessionToken()) {
-  userEmail = null;
-  localStorage.removeItem("pdc_email");
-}
+let userEmail = localStorage.getItem("pdc_email") || localStorage.getItem("userEmail") || localStorage.getItem("traineeEmail") || "";
 let cachedProfile = null;
 let cachedHistory = []; // <--- ADD THIS LINE
 
 const bootTraineeApp = async () => {
-  if (userEmail) {
-    initApp();
-    initSearch("profOrg", "profOrgResults");
-    return;
-  }
   try {
     const res = await fetch("/api/auth/me", { credentials: "same-origin" });
     const me = await res.json();
@@ -420,6 +414,8 @@ const bootTraineeApp = async () => {
       return;
     }
   } catch (_) {}
+  localStorage.removeItem(PDC_TOKEN_KEY);
+  localStorage.removeItem("pdc_email");
   window.location.replace("/?next=" + encodeURIComponent(window.location.pathname + window.location.search));
 };
 if (document.readyState === "complete") {
@@ -679,16 +675,21 @@ function updatePin() {
     .setTraineePin(userEmail, pin);
 }
 
-function initApp() {
+function revealTraineeShell() {
   document.documentElement.classList.remove("auth-checking");
   document.getElementById("viewLogin").classList.remove("active");
   document.getElementById("mainNav").style.display = "flex";
+}
+
+function initApp() {
+  const urlActionParams = new URLSearchParams(window.location.search);
+  const deepAction = String(urlActionParams.get("action") || "").trim().toLowerCase();
+  const deepSectionId = String(urlActionParams.get("sectionId") || "").trim();
 
   showLoader(true); // Show loader while getting profile
 
   api.run
     .withSuccessHandler((p) => {
-      showLoader(false); // Hide loader when done
       cachedProfile = p;
       if (p?.fullName) {
         localStorage.setItem("pdc_name", p.fullName);
@@ -699,6 +700,8 @@ function initApp() {
       const pinSection = document.getElementById("pinChangeSection");
 
       if (p.isNew) {
+        showLoader(false);
+        revealTraineeShell();
         // --- FIRST LOGIN FLOW (INCOMPLETE PROFILE) ---
         document.getElementById("navItems").classList.add("d-none");
         document
@@ -718,14 +721,13 @@ function initApp() {
         if (pinSection) pinSection.classList.remove("d-none");
         toggleProfile(false);
 
-        // ROUTING LOGIC:
-        const urlActionParams = new URLSearchParams(window.location.search);
-        const deepAction = String(urlActionParams.get("action") || "").trim().toLowerCase();
-        const deepSectionId = String(urlActionParams.get("sectionId") || "").trim();
-
         if (deepAction === "checkin") {
-          handleUniversalCheckinAction();
-        } else if (deepAction === "feedback" && deepSectionId) {
+          handleUniversalCheckinAction({ deferReveal: true });
+          return;
+        }
+        showLoader(false);
+        revealTraineeShell();
+        if (deepAction === "feedback" && deepSectionId) {
           showActiveSectionDetails(deepSectionId);
           setTimeout(() => viewActiveForms(deepSectionId), 250);
         } else if (targetView === "profile") {
@@ -757,6 +759,7 @@ function initApp() {
     })
     .withFailureHandler((err) => {
       showLoader(false);
+      document.documentElement.classList.remove("auth-checking");
       showAlert(
         "Failed to load trainee profile: " + (err.message || String(err)),
         "Error",
@@ -1971,12 +1974,14 @@ function logout() {
 
 let cachedActiveSections = null;
 
-function handleUniversalCheckinAction() {
-  switchView("viewActive", document.getElementById("navActive"));
+function handleUniversalCheckinAction({ deferReveal = false } = {}) {
   const container = document.getElementById("activeList");
-  if (container) {
-    container.innerHTML =
-      `<div class="col-12 text-center text-muted py-4"><i class="fas fa-spinner fa-spin me-2"></i>${t("trainee.checkin.checking")}</div>`;
+  if (!deferReveal) {
+    switchView("viewActive", document.getElementById("navActive"));
+    if (container) {
+      container.innerHTML =
+        `<div class="col-12 text-center text-muted py-4"><i class="fas fa-spinner fa-spin me-2"></i>${t("trainee.checkin.checking")}</div>`;
+    }
   }
   api.run
     .withSuccessHandler((sections) => {
@@ -1984,7 +1989,16 @@ function handleUniversalCheckinAction() {
       if (cachedActiveSections.length === 1) {
         const only = cachedActiveSections[0];
         showActiveSectionDetails(only.sectionId, only.courseName);
+        if (deferReveal) {
+          showLoader(false);
+          revealTraineeShell();
+        }
         return;
+      }
+      if (deferReveal) {
+        showLoader(false);
+        revealTraineeShell();
+        switchView("viewActive", document.getElementById("navActive"));
       }
       if (cachedActiveSections.length > 1) {
         loadActiveSections();
@@ -2020,6 +2034,11 @@ function handleUniversalCheckinAction() {
       }
     })
     .withFailureHandler((err) => {
+      if (deferReveal) {
+        showLoader(false);
+        revealTraineeShell();
+        switchView("viewActive", document.getElementById("navActive"));
+      }
       if (container) {
         container.innerHTML = `<div class="col-12"><div class="alert alert-danger">${escapeHtml(err?.message || "Failed to load active classes.")}</div></div>`;
       }

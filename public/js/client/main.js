@@ -120,13 +120,23 @@ async function apiJson(path, options = {}) {
     ...(options.headers || {}),
   };
 
-  if (token) headers["authorization"] = "Bearer " + token;
+  if (token && !options._retriedCookie) headers["authorization"] = "Bearer " + token;
 
-  const response = await fetch(path, { ...options, headers });
+  const response = await fetch(path, { credentials: "same-origin", ...options, headers });
   const json = await response.json().catch(() => ({}));
 
   if (!response.ok || json.success === false) {
     if (response.status === 401) {
+      if (token && !options._retriedCookie) {
+        try {
+          const meRes = await fetch("/api/auth/me", { credentials: "same-origin" });
+          const me = await meRes.json().catch(() => ({}));
+          if (me?.authenticated && me.email) {
+            localStorage.removeItem("pdhub_session_token");
+            return apiJson(path, { ...options, _retriedCookie: true });
+          }
+        } catch (_) {}
+      }
       clearSession();
       if (!window.__sessionExpiredAlertShown) {
         window.__sessionExpiredAlertShown = true;
@@ -1392,46 +1402,6 @@ async function bootClientApp() {
     return;
   }
 
-  let savedEmail = localStorage.getItem("pdhub_session_email");
-  let savedTime = localStorage.getItem("pdhub_session_time");
-  let savedToken = localStorage.getItem("pdhub_session_token");
-  let savedExpiresAt = localStorage.getItem("pdhub_session_expires_at");
-
-  // Self-healing fallback for OAuth login
-  if (!savedToken) {
-    const fallbackToken = localStorage.getItem("sessionToken");
-    const userRolesJson = localStorage.getItem("userRoles") || "[]";
-    let roles = [];
-    try { roles = JSON.parse(userRolesJson); } catch (_) {}
-    if (fallbackToken && roles.includes("client")) {
-      savedToken = fallbackToken;
-      savedEmail = localStorage.getItem("clientEmail") || localStorage.getItem("userEmail") || "";
-      savedTime = Date.now().toString();
-      savedExpiresAt = new Date(Date.now() + 8 * 3600 * 1000).toISOString();
-      localStorage.setItem("pdhub_session_token", savedToken);
-      localStorage.setItem("pdhub_session_email", savedEmail);
-      localStorage.setItem("pdhub_session_time", savedTime);
-      localStorage.setItem("pdhub_session_expires_at", savedExpiresAt);
-    }
-  }
-
-  if (savedEmail && savedTime && savedToken) {
-    const now = new Date().getTime();
-    const diffHours = (now - parseInt(savedTime)) / (1000 * 60 * 60);
-    const isTokenExpired =
-      savedExpiresAt && new Date(savedExpiresAt).getTime() <= now;
-
-    if (diffHours < 8 && !isTokenExpired) {
-      loggedInEmail = savedEmail;
-      document.getElementById("emailInput").value = savedEmail;
-      document.documentElement.classList.remove("auth-checking");
-      onLoginSuccess();
-      return;
-    } else {
-      clearSession();
-    }
-  }
-
   try {
     const res = await fetch("/api/auth/me", { credentials: "same-origin" });
     const me = await res.json();
@@ -1460,6 +1430,29 @@ async function bootClientApp() {
       return;
     }
   } catch (_) {}
+
+  localStorage.removeItem("pdhub_session_token");
+  let savedEmail = localStorage.getItem("pdhub_session_email");
+  let savedTime = localStorage.getItem("pdhub_session_time");
+  let savedToken = localStorage.getItem("pdhub_session_token");
+  let savedExpiresAt = localStorage.getItem("pdhub_session_expires_at");
+
+  if (savedEmail && savedTime && savedToken) {
+    const now = new Date().getTime();
+    const diffHours = (now - parseInt(savedTime)) / (1000 * 60 * 60);
+    const isTokenExpired =
+      savedExpiresAt && new Date(savedExpiresAt).getTime() <= now;
+
+    if (diffHours < 8 && !isTokenExpired) {
+      loggedInEmail = savedEmail;
+      document.getElementById("emailInput").value = savedEmail;
+      document.documentElement.classList.remove("auth-checking");
+      onLoginSuccess();
+      return;
+    } else {
+      clearSession();
+    }
+  }
 
   window.location.replace("/?next=" + encodeURIComponent(window.location.pathname + window.location.search));
 }

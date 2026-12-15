@@ -123,15 +123,6 @@ async function checkAutoLogin() {
     showPane("loginCard");
     return;
   }
-  const token = getReportToken();
-  if (token) {
-    document.documentElement.classList.remove("auth-checking");
-    showPane("reportApp");
-    document.getElementById("profileBtn").classList.remove("hidden");
-    await loadReportData();
-    return;
-  }
-
   try {
     const res = await fetch("/api/auth/me", { credentials: "same-origin" });
     const me = await res.json();
@@ -159,6 +150,7 @@ async function checkAutoLogin() {
     }
   } catch (_) {}
 
+  localStorage.removeItem(REPORT_TOKEN_KEY);
   if (urlParams.get("local_login") === "1") {
     document.documentElement.classList.remove("auth-checking");
     showPane("loginCard");
@@ -557,15 +549,30 @@ async function loginWithDebugToken() {
 }
 
 // Load Report Data
-async function loadReportData() {
+async function loadReportData(retriedCookie = false) {
   showLoader(true, "Đang tải danh sách báo cáo lớp học...");
-  const token = getReportToken();
+  const token = retriedCookie ? "" : getReportToken();
 
   try {
     const res = await fetch("/api/report/report-data", {
       credentials: "same-origin",
       headers: token ? { Authorization: "Bearer " + token } : {},
     });
+    if (res.status === 401) {
+      if (token && !retriedCookie) {
+        try {
+          const meRes = await fetch("/api/auth/me", { credentials: "same-origin" });
+          const me = await meRes.json().catch(() => ({}));
+          if (me?.authenticated && me.email) {
+            localStorage.removeItem(REPORT_TOKEN_KEY);
+            return await loadReportData(true);
+          }
+        } catch (_) {}
+      }
+      clearReportSession();
+      window.location.replace("/?next=" + encodeURIComponent(window.location.pathname + window.location.search));
+      return;
+    }
     const json = await res.json().catch(() => ({}));
     if (!res.ok || !json.success)
       throw new Error(json.error || "Không thể tải dữ liệu báo cáo.");
@@ -580,9 +587,10 @@ async function loadReportData() {
     }
     renderCards();
   } catch (err) {
-    showLoginMsg("Lỗi dữ liệu: " + err.message, "bad");
-    clearReportSession();
-      showPane("loginCard");
+    const grid = document.getElementById("cardsGrid");
+    if (grid) {
+      grid.innerHTML = `<div class="col-12"><div class="alert alert-danger">${escapeHtml(err.message || "Không thể tải dữ liệu báo cáo.")}</div></div>`;
+    }
   } finally {
     showLoader(false);
   }

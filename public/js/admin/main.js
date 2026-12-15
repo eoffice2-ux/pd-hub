@@ -99,29 +99,6 @@ async function boot() {
     return;
   }
 
-  const adminToken = getAdminToken();
-  if (adminToken) {
-    const role = localStorage.getItem("pdhub_admin_role");
-    if (role === "report_viewer" || role === "pdadmin") {
-      setReportSession({
-        token: adminToken,
-        expiresAt: localStorage.getItem("pdhub_admin_exp"),
-        email: localStorage.getItem("pdhub_admin_email"),
-        role,
-      });
-      clearAdminSession();
-      document.documentElement.classList.remove("auth-checking");
-      showLogin("Redirecting to Classroom Management...", "ok");
-      setTimeout(() => { window.location.href = "/report.html"; }, 800);
-      return;
-    }
-    document.documentElement.classList.remove("auth-checking");
-    openAdmin();
-    loadStatus(false);
-    loadRoles();
-    return;
-  }
-
   try {
     const res = await fetch("/api/auth/me", { credentials: "same-origin" });
     const me = await res.json();
@@ -148,6 +125,7 @@ async function boot() {
     }
   } catch (_) {}
 
+  localStorage.removeItem(ADMIN_TOKEN_KEY);
   if (urlParams.get("local_login") === "1") {
     document.documentElement.classList.remove("auth-checking");
     return;
@@ -430,11 +408,25 @@ function toggleAdminProfile() {
         `<i class="fas fa-arrow-left me-2"></i><span data-i18n="admin.profile.back_to_admin">${escapeHtml(t("admin.profile.back_to_admin"))}</span>`;
   }
 }
-async function loadStatus(deep, useDebug) {
+async function canRecoverAdminCookie(hadBearer) {
+  if (!hadBearer) return false;
+  try {
+    const meRes = await fetch("/api/auth/me", { credentials: "same-origin" });
+    const me = await meRes.json().catch(() => ({}));
+    if (me?.authenticated && me.canAccessAdmin) {
+      localStorage.removeItem(ADMIN_TOKEN_KEY);
+      return true;
+    }
+  } catch (_) {}
+  return false;
+}
+
+async function loadStatus(deep, useDebug, retriedCookie = false) {
   window.lastStatusIsDeep = !!deep;
   try {
     showMessage("Loading admin status...", "");
     const headers = {};
+    let sentBearer = false;
     if (useDebug) {
       const token = document.getElementById("debugToken").value.trim();
       if (!token)
@@ -443,15 +435,21 @@ async function loadStatus(deep, useDebug) {
           "warn",
         );
       headers["x-debug-token"] = token;
-    } else {
+    } else if (!retriedCookie) {
       const token = getAdminToken();
-      if (token) headers.Authorization = "Bearer " + token;
+      if (token) {
+        headers.Authorization = "Bearer " + token;
+        sentBearer = true;
+      }
     }
     const res = await fetch(
       "/api/admin/status" + (deep ? "?deep=1" : ""),
       { headers, credentials: "same-origin" },
     );
     if (res.status === 401 && !useDebug) {
+      if (!retriedCookie && await canRecoverAdminCookie(sentBearer)) {
+        return loadStatus(deep, useDebug, true);
+      }
       showLogin("Admin session expired. Please login again.", "warn");
       return logoutAdmin();
     }
@@ -1578,14 +1576,21 @@ async function doRemoveRole(email, btn) {
     btn.innerText = old;
   }
 }
-async function apiBearerGet(url, token) {
+async function apiBearerRequest(url, method, token, body, retriedCookie = false) {
   const headers = {};
-  if (token) headers.Authorization = "Bearer " + token;
+  if (body !== undefined) headers["content-type"] = "application/json";
+  const effectiveToken = retriedCookie ? "" : token;
+  if (effectiveToken) headers.Authorization = "Bearer " + effectiveToken;
   const res = await fetch(url, {
+    method,
     headers,
     credentials: "same-origin",
+    ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
   });
   if (res.status === 401) {
+    if (!retriedCookie && await canRecoverAdminCookie(Boolean(effectiveToken))) {
+      return apiBearerRequest(url, method, "", body, true);
+    }
     showLogin("Admin session expired. Please login again.", "warn");
     return logoutAdmin();
   }
@@ -1593,42 +1598,15 @@ async function apiBearerGet(url, token) {
   if (!res.ok || !json.success)
     throw new Error(json.error || "Request failed");
   return json;
+}
+async function apiBearerGet(url, token) {
+  return apiBearerRequest(url, "GET", token);
 }
 async function apiBearerPost(url, token, body) {
-  const headers = { "content-type": "application/json" };
-  if (token) headers.Authorization = "Bearer " + token;
-  const res = await fetch(url, {
-    method: "POST",
-    headers,
-    credentials: "same-origin",
-    body: JSON.stringify(body),
-  });
-  if (res.status === 401) {
-    showLogin("Admin session expired. Please login again.", "warn");
-    return logoutAdmin();
-  }
-  const json = await res.json().catch(() => ({}));
-  if (!res.ok || !json.success)
-    throw new Error(json.error || "Request failed");
-  return json;
+  return apiBearerRequest(url, "POST", token, body);
 }
 async function apiBearerDelete(url, token, body) {
-  const headers = { "content-type": "application/json" };
-  if (token) headers.Authorization = "Bearer " + token;
-  const res = await fetch(url, {
-    method: "DELETE",
-    headers,
-    credentials: "same-origin",
-    body: JSON.stringify(body),
-  });
-  if (res.status === 401) {
-    showLogin("Admin session expired. Please login again.", "warn");
-    return logoutAdmin();
-  }
-  const json = await res.json().catch(() => ({}));
-  if (!res.ok || !json.success)
-    throw new Error(json.error || "Request failed");
-  return json;
+  return apiBearerRequest(url, "DELETE", token, body);
 }
 function render(data) {
   const summary = data.summary || {};
