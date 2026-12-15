@@ -49,8 +49,11 @@
         .pd-oce-header-inner .pd-oce-dept {
           display: none;
         }
-        #portalSwitcherDropdown {
+        #pdLangToggle {
           margin-left: auto;
+        }
+        #portalSwitcherDropdown {
+          margin-left: 6px;
         }
       }
       #portalSwitcherBtn {
@@ -194,10 +197,86 @@
     document.head.appendChild(style);
   }
 
+  function tr(key, fallback) {
+    if (window.PDI18n && typeof window.PDI18n.t === "function") {
+      const val = window.PDI18n.t(key);
+      if (val && val !== key) return val;
+    }
+    return fallback;
+  }
+
+  function getActiveLang() {
+    if (window.PDI18n && typeof window.PDI18n.getLang === "function") {
+      return window.PDI18n.getLang();
+    }
+    try {
+      const saved = localStorage.getItem("pd_lang");
+      if (saved === "vi" || saved === "en") return saved;
+    } catch (_) {}
+    return "vi";
+  }
+
+  function renderLangToggle() {
+    const headerInner = document.querySelector(".pd-oce-header-inner");
+    if (!headerInner) return;
+
+    const deptEl = headerInner.querySelector(".pd-oce-dept");
+    if (deptEl && !deptEl.getAttribute("data-i18n")) {
+      deptEl.setAttribute("data-i18n", "header.dept");
+      deptEl.textContent = tr("header.dept", deptEl.textContent);
+    }
+
+    let toggle = document.getElementById("pdLangToggle");
+    if (!toggle) {
+      toggle = document.createElement("div");
+      toggle.id = "pdLangToggle";
+      toggle.className = "pd-lang-toggle";
+      toggle.setAttribute("role", "group");
+      toggle.setAttribute("aria-label", "Language");
+      toggle.innerHTML = `
+        <button type="button" class="pd-lang-btn" data-lang="vi">VI</button>
+        <button type="button" class="pd-lang-btn" data-lang="en">EN</button>
+      `;
+      const switcher = document.getElementById("portalSwitcherDropdown");
+      if (switcher) {
+        headerInner.insertBefore(toggle, switcher);
+      } else {
+        headerInner.appendChild(toggle);
+      }
+      toggle.addEventListener("click", function (e) {
+        const btn = e.target.closest("[data-lang]");
+        if (!btn) return;
+        const lang = btn.getAttribute("data-lang");
+        if (window.PDI18n && typeof window.PDI18n.setLang === "function") {
+          window.PDI18n.setLang(lang);
+        } else {
+          try { localStorage.setItem("pd_lang", lang); } catch (_) {}
+          updateLangToggleUI(lang);
+        }
+      });
+    }
+    updateLangToggleUI(getActiveLang());
+  }
+
+  function updateLangToggleUI(lang) {
+    const toggle = document.getElementById("pdLangToggle");
+    if (!toggle) return;
+    toggle.querySelectorAll("[data-lang]").forEach((btn) => {
+      const active = btn.getAttribute("data-lang") === lang;
+      btn.classList.toggle("active", active);
+      btn.setAttribute("aria-pressed", String(active));
+    });
+  }
+
+  let lastAuthData = null;
+
   function renderUserMenu(authData) {
     try {
+      if (authData) lastAuthData = authData;
       const headerInner = document.querySelector(".pd-oce-header-inner");
       if (!headerInner) return;
+
+      renderLangToggle();
 
       const email = String(
         authData?.email ||
@@ -241,24 +320,24 @@
       const { displayName, initials } = getDisplayNameAndInitials(email);
 
       let navHtml = `
-        <li><a class="ps-item ${isHome ? "active" : ""}" href="/"><i class="fas fa-home"></i><span>Home</span></a></li>
-        <li><a class="ps-item ${isTrainee ? "active" : ""}" href="/trainee/"><i class="fas fa-user-graduate"></i><span>Trainee Portal</span></a></li>
+        <li><a class="ps-item ${isHome ? "active" : ""}" href="/"><i class="fas fa-home"></i><span>${escapeHtml(tr("switcher.home", "Trang chủ"))}</span></a></li>
+        <li><a class="ps-item ${isTrainee ? "active" : ""}" href="/trainee/"><i class="fas fa-user-graduate"></i><span>${escapeHtml(tr("switcher.trainee", "Cổng Học viên"))}</span></a></li>
       `;
 
       if (roles.includes("client") || isAdmin) {
-        navHtml += `<li><a class="ps-item ${isClient ? "active" : ""}" href="/client/"><i class="fas fa-building"></i><span>Client Portal</span></a></li>`;
+        navHtml += `<li><a class="ps-item ${isClient ? "active" : ""}" href="/client/"><i class="fas fa-building"></i><span>${escapeHtml(tr("switcher.client", "Cổng Doanh nghiệp"))}</span></a></li>`;
       }
       if (permissions.classroom_view_export || roles.includes("report_viewer") || roles.includes("pdadmin") || isAdmin) {
-        navHtml += `<li><a class="ps-item ${isReport ? "active" : ""}" href="/report"><i class="fas fa-chalkboard-teacher"></i><span>Classroom Management</span></a></li>`;
+        navHtml += `<li><a class="ps-item ${isReport ? "active" : ""}" href="/report"><i class="fas fa-chalkboard-teacher"></i><span>${escapeHtml(tr("switcher.report", "Quản lý Lớp học"))}</span></a></li>`;
       }
       if (isAdmin) {
-        navHtml += `<li><a class="ps-item ${isAdminPage ? "active" : ""}" href="/admin/"><i class="fas fa-user-shield"></i><span>Admin Panel</span></a></li>`;
+        navHtml += `<li><a class="ps-item ${isAdminPage ? "active" : ""}" href="/admin/"><i class="fas fa-user-shield"></i><span>${escapeHtml(tr("switcher.admin", "Quản trị Hệ thống"))}</span></a></li>`;
       }
 
       const accountHtml = `
-        <li><a class="ps-item" href="/trainee/?view=profile"><i class="fas fa-id-card"></i><span>Profile</span></a></li>
-        <li><a class="ps-item" href="/trainee/?view=history"><i class="fas fa-history"></i><span>History</span></a></li>
-        <li><button type="button" id="psLogoutBtn" class="ps-item ps-logout"><i class="fas fa-sign-out-alt"></i><span>Logout</span></button></li>
+        <li><a class="ps-item" href="/trainee/?view=profile"><i class="fas fa-id-card"></i><span>${escapeHtml(tr("switcher.profile", "Hồ sơ cá nhân"))}</span></a></li>
+        <li><a class="ps-item" href="/trainee/?view=history"><i class="fas fa-history"></i><span>${escapeHtml(tr("switcher.history", "Lịch sử học tập"))}</span></a></li>
+        <li><button type="button" id="psLogoutBtn" class="ps-item ps-logout"><i class="fas fa-sign-out-alt"></i><span>${escapeHtml(tr("switcher.logout", "Đăng xuất"))}</span></button></li>
       `;
 
       const wrapper = document.createElement("div");
@@ -270,10 +349,10 @@
           <i class="fas fa-chevron-down" style="font-size:9px; opacity:0.8;"></i>
         </button>
         <ul id="portalSwitcherMenu" role="menu">
-          <li class="ps-header">Navigation</li>
+          <li class="ps-header">${escapeHtml(tr("switcher.navigation", "Điều hướng"))}</li>
           ${navHtml}
           <li class="ps-divider" role="separator"></li>
-          <li class="ps-header">Account</li>
+          <li class="ps-header">${escapeHtml(tr("switcher.account", "Tài khoản"))}</li>
           ${accountHtml}
         </ul>
       `;
@@ -396,6 +475,7 @@
   };
 
   async function autoInitUserMenu() {
+    renderLangToggle();
     const localEmail =
       localStorage.getItem("userEmail") ||
       localStorage.getItem("pdc_email") ||
@@ -419,6 +499,19 @@
       }
     } catch (_) {}
   }
+
+  window.addEventListener("pd:langchange", function (e) {
+    updateLangToggleUI(e?.detail?.lang || getActiveLang());
+    const email =
+      lastAuthData?.email ||
+      localStorage.getItem("userEmail") ||
+      localStorage.getItem("pdc_email") ||
+      localStorage.getItem("pdhub_session_email") ||
+      localStorage.getItem("pdhub_report_email") ||
+      localStorage.getItem("pdhub_admin_email") ||
+      "";
+    if (email) renderUserMenu(lastAuthData);
+  });
 
   if (document.readyState === "loading") {
     document.addEventListener("DOMContentLoaded", autoInitUserMenu);

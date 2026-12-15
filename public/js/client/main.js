@@ -1,6 +1,10 @@
 import { escapeHtml, safeHttpUrl } from "/js/shared/dom.js";
 import { initScrollReveal } from "/js/shared/scroll-reveal.js";
 import { sendAccessLog } from "/js/shared/access-log.js";
+import { t, applyI18n } from "/js/shared/i18n.js";
+import "/js/shared/i18n-client.js";
+
+applyI18n();
 
 function showToast(msg, type = "success") {
   let title =
@@ -110,7 +114,7 @@ async function apiJson(path, options = {}) {
         window.__sessionExpiredAlertShown = true;
         showLoader(false);
         showAlert(
-          "Phiên làm việc đã hết hạn. Vui lòng đăng nhập lại. / Session expired. Please login again.",
+          t("client.err.session_expired"),
           "Session Expired",
         );
         setTimeout(() => {
@@ -480,13 +484,13 @@ async function loadProfileData() {
         "Chúng tôi chưa tìm thấy hồ sơ doanh nghiệp liên kết với email này.\n\n" +
           "Email của bạn có thể chưa được cấp quyền truy cập, hoặc hồ sơ doanh nghiệp chưa được tạo trên hệ thống. Vui lòng liên hệ PD Team để được hỗ trợ.\n\n" +
           "We could not find a company profile linked to this email. Please contact the PD Team for access support.",
-        "Chưa có hồ sơ doanh nghiệp / Profile not found",
+        t("client.err.profile_not_found"),
       );
     } else {
       showAlert(
         "Không thể tải dữ liệu Hồ sơ. Vui lòng thử lại hoặc liên hệ PD Team nếu lỗi vẫn tiếp tục.\n\n" +
           rawMsg,
-        "Lỗi dữ liệu / Data Error",
+        t("client.err.data_error"),
       );
     }
   }
@@ -557,9 +561,9 @@ function renderSummary(profile) {
     { label: "Company Name (EN)", val: profile["client name en"] },
     { label: "Địa chỉ (VN)", val: profile["client address vn"] },
     { label: "Address (EN)", val: profile["client address en"] },
-    { label: "Mã số thuế / Tax Code", val: profile["tax code"] },
+    { label: t("client.lbl.tax_code"), val: profile["tax code"] },
     {
-      label: "Số điện thoại / Phone",
+      label: t("client.lbl.phone"),
       val: profile["client phone number"],
     },
     {
@@ -744,7 +748,7 @@ function renderTraineesView() {
     const schoolKeys = Object.keys(bySchool).sort();
 
     if (schoolSelect) {
-      schoolSelect.innerHTML = '<option value="">-- Tất cả Đơn vị / Schools --</option>';
+      schoolSelect.innerHTML = `<option value="">${t("client.trainees.all_schools")}</option>`;
       schoolKeys.forEach(name => {
         const opt = document.createElement("option");
         opt.value = name;
@@ -849,7 +853,7 @@ function renderTraineesTable(list) {
     <table class="table table-hover align-middle mb-0" style="font-size: 13px;">
       <thead class="table-light">
         <tr>
-          <th>Học Viên / Email</th>
+          <th>${t("client.lbl.trainee_email")}</th>
           ${isEiu ? '<th>Loại (Type)</th><th>Khoa / Phòng ban</th>' : '<th>Chức vụ / Vị trí</th>'}
           <th class="text-center">Số Lớp</th>
           <th>Điểm Danh (Check-in)</th>
@@ -940,7 +944,7 @@ function viewTraineeProfileDetails(email) {
         <table class="table table-bordered table-sm bg-white" style="font-size:12px;">
           <thead class="table-light">
             <tr>
-              <th>Khóa Học / Lớp</th>
+              <th>${t("client.lbl.course_class")}</th>
               <th>Thời Gian</th>
               <th class="text-center">Điểm Danh</th>
               <th class="text-center">Khảo Sát</th>
@@ -997,11 +1001,11 @@ function viewTraineeProfileDetails(email) {
           <div class="text-dark">${escapeHTML(trainee.phone || "---")}</div>
         </div>
         <div class="col-sm-6">
-          <div class="text-muted small">Đơn vị / Khoa:</div>
+          <div class="text-muted small">${t("client.lbl.dept_school")}</div>
           <div class="text-dark fw-semibold">${escapeHTML(trainee.schoolName || trainee.organizationName || "---")}</div>
         </div>
         <div class="col-sm-6">
-          <div class="text-muted small">Chức Vụ / Bộ Môn:</div>
+          <div class="text-muted small">${t("client.lbl.pos_major")}</div>
           <div class="text-dark">${escapeHTML(trainee.departmentName || trainee.position || "---")}</div>
         </div>
         <div class="col-sm-6">
@@ -1087,7 +1091,7 @@ async function loadInquiryData() {
     if (container) {
       container.innerHTML = `<div class="alert alert-danger">Error loading inquiries: ${escapeHTML(err.message)}</div>`;
     }
-    showAlert(err.message, "Lỗi hệ thống / System Error");
+    showAlert(err.message, t("client.err.system_error"));
   }
 }
 
@@ -1266,11 +1270,11 @@ async function submitInquiryForm(event) {
       body: JSON.stringify(data),
     });
     showLoader(false);
-    showAlert("Cập nhật thành công! / Update successful!", "Success");
+    showAlert(t("client.msg.update_success"), "Success");
     showInquiryTab();
   } catch (err) {
     showLoader(false);
-    showAlert(err.message, "Lỗi / Error");
+    showAlert(err.message, t("client.err.error"));
   }
 }
 

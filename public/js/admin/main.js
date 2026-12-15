@@ -1,6 +1,10 @@
 import { escapeHtml, sanitizeMarkdownHtml, setupModalEscape } from "/js/shared/dom.js";
 import { initScrollReveal } from "/js/shared/scroll-reveal.js";
 import { sendAccessLog } from "/js/shared/access-log.js";
+import { t, applyI18n } from "/js/shared/i18n.js";
+import "/js/shared/i18n-admin.js";
+
+applyI18n();
 
 const ADMIN_TOKEN_KEY = "pdhub_admin_token";
 const ADMIN_EXP_KEY = "pdhub_admin_exp";

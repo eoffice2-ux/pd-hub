@@ -35,7 +35,7 @@
             class="pd-oce-logo"
           />
         </a>
-        <div class="pd-oce-dept">OCE · Phòng Kết Nối Cộng Đồng</div>
+        <div class="pd-oce-dept" data-i18n="header.dept">OCE · Phòng Kết Nối Cộng Đồng</div>
       </div>
     </nav>
 
@@ -43,9 +43,9 @@
       <div class="container pd-app-nav-inner">
         <div class="pd-page-title me-auto">
           <h2>
-            <i class="fas fa-chalkboard-teacher me-2"></i>Classroom Management
+            <i class="fas fa-chalkboard-teacher me-2"></i><span data-i18n="report.title">Quản lý Lớp học</span>
           </h2>
-          <span class="text-muted small"
+          <span class="text-muted small" data-i18n="report.subtitle"
             >Thống kê chỉ số đăng ký, điểm danh (check-in) và khảo sát.</span
           >
         </div>
@@ -56,7 +56,7 @@
             class="btn btn-outline-primary btn-sm fw-semibold hidden"
             onclick="openCheckinQrModal()"
           >
-            <i class="fas fa-qrcode me-1"></i>Check-in Link
+            <i class="fas fa-qrcode me-1"></i><span data-i18n="report.btn.checkin_link">Liên kết Điểm danh</span>
           </button>
           <button
             type="button"
@@ -64,14 +64,14 @@
             class="btn btn-outline-secondary btn-sm fw-semibold hidden"
             onclick="openBusinessRolesModal()"
           >
-            <i class="fas fa-user-tag me-1"></i>Role Assignment
+            <i class="fas fa-user-tag me-1"></i><span data-i18n="report.btn.roles">Phân quyền</span>
           </button>
           <a
             id="profileBtn"
             class="nav-link fw-bold hidden"
             style="cursor: pointer"
             onclick="toggleReportProfile()"
-            ><i class="fas fa-user-cog me-2"></i>Profile</a
+            ><i class="fas fa-user-cog me-2"></i><span data-i18n="common.profile">Hồ sơ</span></a
           >
         </div>
       </div>
@@ -84,25 +84,18 @@
           <div class="row align-items-center justify-content-center g-5">
             <div class="col-lg-6 col-md-12">
               <div class="pe-lg-4">
-                <h3 class="fw-bold text-primary mb-2">
+                <h3 class="fw-bold text-primary mb-2" data-i18n="report.hero.title">
                   Trung Tâm Báo Cáo & Thống Kê
                 </h3>
-                <h6 class="text-light-muted mb-4" style="font-style: italic">
+                <h6 class="text-light-muted mb-4" style="font-style: italic" data-i18n="report.hero.subtitle">
                   PD Hub Report & Monitoring Dashboard
                 </h6>
 
-                <p class="mb-5" style="line-height: 1.6">
+                <p class="mb-5" style="line-height: 1.6" data-i18n="report.hero.desc">
                   Hệ thống báo cáo tổng quan dành cho quản trị viên và điều phối
                   viên đào tạo. Theo dõi chỉ số đăng ký, tỷ lệ điểm danh thực tế
                   (check-in) và kết quả khảo sát đánh giá chất lượng các lớp học
                   theo thời gian thực.
-                  <br /><br />
-                  <span class="text-muted small" style="font-style: italic">
-                    Real-time analytics and monitoring dashboard for
-                    administrators and training coordinators. Track enrollment
-                    rates, check-in attendance, and course satisfaction surveys
-                    across all training programs.
-                  </span>
                 </p>
 
                 <div class="d-flex mb-4">
@@ -110,10 +103,10 @@
                     <i class="fas fa-chart-pie fa-2x"></i>
                   </div>
                   <div>
-                    <h6 class="fw-bold mb-1">
-                      1. Chỉ số đăng ký / Registrations
+                    <h6 class="fw-bold mb-1" data-i18n="report.feat.1.title">
+                      1. Chỉ số đăng ký
                     </h6>
-                    <p class="small text-muted mb-0">
+                    <p class="small text-muted mb-0" data-i18n="report.feat.1.desc">
                       Theo dõi số lượng học viên đăng ký theo từng chuyên đề và
                       ngày đào tạo.
                     </p>
@@ -125,10 +118,10 @@
                     <i class="fas fa-user-check fa-2x"></i>
                   </div>
                   <div>
-                    <h6 class="fw-bold mb-1">
-                      2. Điểm danh thực tế / Check-in Rate
+                    <h6 class="fw-bold mb-1" data-i18n="report.feat.2.title">
+                      2. Điểm danh thực tế
                     </h6>
-                    <p class="small text-muted mb-0">
+                    <p class="small text-muted mb-0" data-i18n="report.feat.2.desc">
                       Thống kê tỷ lệ học viên có mặt thực tế và đối soát danh
                       sách tham dự.
                     </p>
@@ -140,10 +133,10 @@
                     <i class="fas fa-poll-h fa-2x"></i>
                   </div>
                   <div>
-                    <h6 class="fw-bold mb-1">
-                      3. Khảo sát & Đánh giá / Feedback & CSAT
+                    <h6 class="fw-bold mb-1" data-i18n="report.feat.3.title">
+                      3. Khảo sát & Đánh giá
                     </h6>
-                    <p class="small text-muted mb-0">
+                    <p class="small text-muted mb-0" data-i18n="report.feat.3.desc">
                       Tổng hợp ý kiến phản hồi và mức độ hài lòng về giảng viên
                       và nội dung.
                     </p>
@@ -200,7 +193,7 @@
 
                   <div class="d-flex align-items-center my-3">
                     <hr class="flex-grow-1 my-0 text-muted" style="opacity:0.2;">
-                    <span class="px-2 small text-muted" style="font-size:12px;">hoặc / or</span>
+                    <span class="px-2 small text-muted" style="font-size:12px;" data-i18n="common.or">hoặc</span>
                     <hr class="flex-grow-1 my-0 text-muted" style="opacity:0.2;">
                   </div>
 
@@ -614,7 +607,7 @@
       <div class="modal-dialog modal-lg modal-dialog-centered">
         <div class="modal-content">
           <div class="modal-header">
-            <h5 class="modal-title"><i class="fas fa-user-tag me-2"></i>Role Assignment / Phân quyền người dùng</h5>
+            <h5 class="modal-title"><i class="fas fa-user-tag me-2"></i><span data-i18n="report.modal.roles_title">Phân quyền người dùng</span></h5>
             <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
           </div>
           <div class="modal-body p-4">
@@ -845,8 +838,8 @@
                   <table class="table mb-0">
                     <thead>
                       <tr id="tableRegHeader">
-                        <th>Học viên / Trainee</th>
-                        <th>Thời gian đăng ký / Registered At</th>
+                        <th data-i18n="report.tbl.trainee">Học viên</th>
+                        <th data-i18n="report.tbl.registered_at">Thời gian đăng ký</th>
                       </tr>
                     </thead>
                     <tbody id="tableRegBody">
@@ -889,7 +882,7 @@
                 <div class="rpt-toolbar d-flex align-items-center justify-content-between flex-wrap gap-2 mb-3 p-3 bg-white rounded-4 border rpt-no-print">
                   <div class="d-flex align-items-center gap-2 flex-wrap">
                     <label class="form-label mb-0 fw-semibold small text-secondary" for="reportRoundSelect">
-                      <i class="fas fa-filter me-1 text-primary"></i> Đợt khảo sát / Round:
+                      <i class="fas fa-filter me-1 text-primary"></i> <span data-i18n="report.fb.round">Đợt khảo sát:</span>
                     </label>
                     <select
                       id="reportRoundSelect"
@@ -910,13 +903,13 @@
                         onchange="onReportToggleEmail(this.checked)"
                       />
                       <label class="form-check-label small user-select-none" for="reportShowEmail">
-                        Hiện email học viên / Show email
+                        <span data-i18n="report.fb.show_email">Hiện email học viên</span>
                       </label>
                     </div>
                     <button class="btn btn-sm btn-outline-primary" onclick="printClassReport()">
-                      <i class="fas fa-print me-1"></i> In báo cáo / Print
+                      <i class="fas fa-print me-1"></i> <span data-i18n="report.fb.print">In báo cáo</span>
                     </button>
-                    <button class="btn btn-sm btn-outline-secondary" title="Tải lại khảo sát / Refresh" onclick="loadReportFeedbackSummary(true)">
+                    <button class="btn btn-sm btn-outline-secondary" data-i18n-title="report.fb.refresh" title="Tải lại khảo sát" onclick="loadReportFeedbackSummary(true)">
                       <i class="fas fa-sync-alt"></i>
                     </button>
                   </div>
@@ -984,21 +977,20 @@
       <div class="pd-oce-footer-container">
         <div class="pd-oce-footer-grid">
           <div class="pd-oce-footer-col">
-            <p class="pd-oce-footer-text">
-              Eastern International University<br />Office of Community
-              Engagement
+            <p class="pd-oce-footer-text" data-i18n-html="footer.org">
+              Đại học Quốc tế Miền Đông (EIU)<br />Phòng Kết Nối Cộng Đồng (OCE)
             </p>
           </div>
           <div class="pd-oce-footer-col text-md-end">
-            <p class="pd-oce-footer-text">
-              Contact us for any training inquiries or support.
+            <p class="pd-oce-footer-text" data-i18n="footer.contact">
+              Liên hệ nếu cần hỗ trợ hoặc tư vấn đào tạo.
             </p>
-            <p class="pd-oce-footer-text">Email: engagement@eiu.edu.vn</p>
+            <p class="pd-oce-footer-text" data-i18n="footer.email">Email: engagement@eiu.edu.vn</p>
           </div>
         </div>
         <div class="pd-oce-footer-bottom">
           <div>&copy; 2026 Eastern International University.</div>
-          <div>All rights reserved.</div>
+          <div data-i18n="footer.rights">Bảo lưu mọi quyền.</div>
         </div>
       </div>
     </footer>

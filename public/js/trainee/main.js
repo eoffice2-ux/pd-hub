@@ -1,6 +1,10 @@
 import { escapeHtml, safeHttpUrl, setupModalEscape } from "/js/shared/dom.js";
 import { initScrollReveal, observeFadeUps } from "/js/shared/scroll-reveal.js";
 import { sendAccessLog } from "/js/shared/access-log.js";
+import { t, applyI18n } from "/js/shared/i18n.js";
+import "/js/shared/i18n-trainee.js";
+
+applyI18n();
 
 function backToStep1() {
   document.getElementById("loginStepChoice").style.display = "none";
@@ -126,7 +130,7 @@ async function pdcFetch(path, options = {}) {
         showLoader(false);
         showLoading(false);
         showAlert(
-          "Phiên làm việc đã hết hạn. Vui lòng đăng nhập lại. / Session expired. Please login again.",
+          t("trainee.err.session_expired"),
           "Session Expired",
         );
         setTimeout(() => {
@@ -232,7 +236,7 @@ async function callCloudflareAction(action, args) {
         return res.data || [];
       } catch (err) {
         window.__lastOrgSearchWarning =
-          "Không thể tải danh sách tổ chức lúc này. Vui lòng thử lại sau. / Organization search is temporarily unavailable.";
+          t("trainee.err.org_unavailable");
         return { error: window.__lastOrgSearchWarning };
       }
     }
@@ -1042,7 +1046,7 @@ function initSearch(inputID, resultsID) {
               h += `<div class="result-item text-primary fw-semibold" id="useThisNameBtn"
                       onclick="submitCustomOrg('${inputID}','${resultsID}','${safeVal}')"
                       style="cursor:pointer; border-top:1px solid #eee; margin-top:4px; padding-top:8px;">
-                      <i class="fas fa-plus-circle me-1"></i> Dùng tên này / Use "<b>${escapeHtml(val)}</b>"
+                      <i class="fas fa-plus-circle me-1"></i> ${t("trainee.disambig.use_name")} "<b>${escapeHtml(val)}</b>"
                     </div>`;
             }
 
@@ -1063,7 +1067,7 @@ async function submitCustomOrg(inpID, resID, name) {
   const btn = document.getElementById("useThisNameBtn");
   if (btn) {
     btn.style.pointerEvents = "none";
-    btn.innerHTML = '<i class="fas fa-spinner fa-spin me-1"></i> Đang đăng ký / Registering...';
+    btn.innerHTML = `<i class="fas fa-spinner fa-spin me-1"></i> ${t("trainee.disambig.registering")}`;
   }
 
   try {
@@ -1075,7 +1079,7 @@ async function submitCustomOrg(inpID, resID, name) {
       selectOrg(inpID, resID, res.name || name, res.pd_id);
       return { success: true, pd_id: res.pd_id, name: res.name || name };
     } else {
-      const err = res?.error || "Không thể đăng ký tổ chức mới / Could not register new organization.";
+      const err = res?.error || t("trainee.disambig.err");
       if (btn) {
         btn.style.pointerEvents = "auto";
         btn.innerHTML = `<span class="text-danger small"><i class="fas fa-exclamation-circle me-1"></i>${escapeHtml(err)}</span>`;
@@ -1115,7 +1119,7 @@ async function openOrgDisambiguationModal(rawName) {
   const confirmBtn = document.getElementById("disambigConfirmBtn");
   if (confirmBtn) {
     confirmBtn.disabled = true;
-    confirmBtn.innerHTML = `<i class="fas fa-check-circle me-1"></i> Xác nhận & Hoàn tất / Confirm`;
+    confirmBtn.innerHTML = `<i class="fas fa-check-circle me-1"></i> ${t("trainee.disambig.confirm")}`;
   }
 
   const modalEl = document.getElementById("orgDisambiguationModal");
@@ -1972,7 +1976,7 @@ function handleUniversalCheckinAction() {
   const container = document.getElementById("activeList");
   if (container) {
     container.innerHTML =
-      '<div class="col-12 text-center text-muted py-4"><i class="fas fa-spinner fa-spin me-2"></i>Đang kiểm tra lớp học đang hoạt động / Checking active registered classes...</div>';
+      `<div class="col-12 text-center text-muted py-4"><i class="fas fa-spinner fa-spin me-2"></i>${t("trainee.checkin.checking")}</div>`;
   }
   api.run
     .withSuccessHandler((sections) => {
@@ -1988,7 +1992,7 @@ function handleUniversalCheckinAction() {
           const banner = document.createElement("div");
           banner.className = "col-12";
           banner.innerHTML = `<div class="alert alert-info mb-2">
-            <strong>Chọn lớp học để điểm danh / Select a class to check in:</strong>
+            <strong>${t("trainee.checkin.select_class")}</strong>
             Bạn đang có ${cachedActiveSections.length} lớp học đang hoạt động bên dưới.
           </div>`;
           container.prepend(banner);
@@ -1998,17 +2002,17 @@ function handleUniversalCheckinAction() {
       if (container) {
         container.innerHTML = `<div class="col-12">
           <div class="card p-4 text-center border-0 shadow-sm">
-            <h5 class="fw-bold mb-2">Chưa có lớp học đang hoạt động / No Active Classes</h5>
+            <h5 class="fw-bold mb-2">${t("trainee.checkin.no_active")}</h5>
             <p class="small text-muted mb-3">
               Bạn chưa có lớp học nào đang mở điểm danh.<br />
               <span class="en">You currently have no active registered classes for check-in.</span>
             </p>
             <div class="d-flex justify-content-center gap-2 flex-wrap">
               <button type="button" class="btn btn-primary btn-sm" onclick="switchView('viewCatalog', document.getElementById('navCatalog'))">
-                <i class="fas fa-book-open me-1"></i>Catalog / Khóa học
+                <i class="fas fa-book-open me-1"></i>${t("trainee.checkin.go_catalog")}
               </button>
               <button type="button" class="btn btn-outline-secondary btn-sm" onclick="switchView('viewHistory', document.getElementById('navHistory'))">
-                <i class="fas fa-history me-1"></i>History / Lịch sử
+                <i class="fas fa-history me-1"></i>${t("trainee.checkin.go_history")}
               </button>
             </div>
           </div>

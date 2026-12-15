@@ -169,6 +169,42 @@ header h6,
   font-size: 0.875rem;
 }
 
+/* Header Language Toggle (VI | EN) */
+.pd-lang-toggle {
+  display: inline-flex;
+  align-items: center;
+  background: rgba(255, 255, 255, 0.12);
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  border-radius: 9999px;
+  padding: 2px;
+  gap: 2px;
+  flex-shrink: 0;
+}
+
+.pd-lang-btn {
+  border: 0;
+  background: transparent;
+  color: rgba(255, 255, 255, 0.82);
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  padding: 4px 9px;
+  border-radius: 9999px;
+  cursor: pointer;
+  line-height: 1.2;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.pd-lang-btn:hover {
+  color: #ffffff;
+  background: rgba(255, 255, 255, 0.12);
+}
+
+.pd-lang-btn.active {
+  background: var(--c-gold);
+  color: var(--c-deep-navy);
+}
+
 /* 5. Unified OCE Footer (Sticky bottom, compact without logo) */
 .pd-oce-footer {
   background: var(--c-deep-navy);

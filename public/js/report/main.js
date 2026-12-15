@@ -2,6 +2,10 @@ import { escapeHtml } from "/js/shared/dom.js";
 import { initScrollReveal } from "/js/shared/scroll-reveal.js";
 import { sendAccessLog } from "/js/shared/access-log.js";
 import { generateQrSvg } from "/js/shared/qr.js";
+import { t, applyI18n } from "/js/shared/i18n.js";
+import "/js/shared/i18n-report.js";
+
+applyI18n();
 
 const REPORT_TOKEN_KEY = "pdhub_report_token";
 const REPORT_EXP_KEY = "pdhub_report_exp";

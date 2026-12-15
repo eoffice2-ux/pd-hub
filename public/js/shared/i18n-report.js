@@ -1,0 +1,52 @@
+import { registerTranslations } from "/js/shared/i18n.js";
+
+registerTranslations({
+  vi: {
+    "report.title": "Quản lý Lớp học",
+    "report.subtitle": "Thống kê chỉ số đăng ký, điểm danh (check-in) và khảo sát.",
+    "report.btn.checkin_link": "Liên kết Điểm danh",
+    "report.btn.roles": "Phân quyền",
+    "report.hero.title": "Trung Tâm Báo Cáo & Thống Kê",
+    "report.hero.subtitle": "PD Hub Report & Monitoring Dashboard",
+    "report.hero.desc": "Hệ thống báo cáo tổng quan dành cho quản trị viên và điều phối viên đào tạo. Theo dõi chỉ số đăng ký, tỷ lệ điểm danh thực tế (check-in) và kết quả khảo sát đánh giá chất lượng các lớp học theo thời gian thực.",
+    "report.feat.1.title": "1. Chỉ số đăng ký",
+    "report.feat.1.desc": "Theo dõi số lượng học viên đăng ký theo từng chuyên đề và ngày đào tạo.",
+    "report.feat.2.title": "2. Điểm danh thực tế",
+    "report.feat.2.desc": "Thống kê tỷ lệ học viên có mặt thực tế và đối soát danh sách tham dự.",
+    "report.feat.3.title": "3. Khảo sát & Đánh giá",
+    "report.feat.3.desc": "Tổng hợp ý kiến phản hồi và mức độ hài lòng về giảng viên và nội dung.",
+    "report.modal.roles_title": "Phân quyền người dùng",
+    "report.modal.actions_lbl": "Thao tác lớp:",
+    "report.modal.objectives": "Mục tiêu đào tạo",
+    "report.tbl.trainee": "Học viên",
+    "report.tbl.registered_at": "Thời gian đăng ký",
+    "report.fb.round": "Đợt khảo sát:",
+    "report.fb.show_email": "Hiện email học viên",
+    "report.fb.print": "In báo cáo",
+    "report.fb.refresh": "Tải lại khảo sát"
+  },
+  en: {
+    "report.title": "Classroom Management",
+    "report.subtitle": "Enrollment, check-in attendance, and survey analytics.",
+    "report.btn.checkin_link": "Check-in Link",
+    "report.btn.roles": "Role Assignment",
+    "report.hero.title": "Report & Analytics Center",
+    "report.hero.subtitle": "PD Hub Report & Monitoring Dashboard",
+    "report.hero.desc": "Real-time analytics and monitoring dashboard for administrators and training coordinators. Track enrollment rates, check-in attendance, and course satisfaction surveys across all training programs.",
+    "report.feat.1.title": "1. Registrations",
+    "report.feat.1.desc": "Track enrolled trainees by topic and training date.",
+    "report.feat.2.title": "2. Check-in Rate",
+    "report.feat.2.desc": "Analyze actual attendance rates and reconcile participant lists.",
+    "report.feat.3.title": "3. Feedback & CSAT",
+    "report.feat.3.desc": "Aggregate feedback and satisfaction scores for instructors and content.",
+    "report.modal.roles_title": "Role Assignment",
+    "report.modal.actions_lbl": "Actions:",
+    "report.modal.objectives": "Training Objectives",
+    "report.tbl.trainee": "Trainee",
+    "report.tbl.registered_at": "Registered At",
+    "report.fb.round": "Round:",
+    "report.fb.show_email": "Show email",
+    "report.fb.print": "Print",
+    "report.fb.refresh": "Refresh"
+  }
+});
