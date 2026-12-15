@@ -114,6 +114,12 @@ main {
   display: none !important;
 }
 
+/* Stacked child modals opened from inside #classDetailModal */
+#staffRegisterModal,
+#assistedCheckinModal {
+  z-index: 1065;
+}
+
 .modal-content {
   background: #ffffff !important;
   opacity: 1 !important;

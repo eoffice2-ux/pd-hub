@@ -433,37 +433,50 @@ $env:UAT_BASE_URL = "http://127.0.0.1:8788"; node test-script/uat-post-patch.mjs
 ---
 
 ### M9.1: Part A — UI/UX & Naming Fixes (`A1–A4`)
-- [ ] **A1 (Official University Name):** Update `"Đại học Quốc tế Miền Đông (EIU)"` → `"Trường Đại học Quốc tế Miền Đông (EIU)"` in `public/index.html`, `public/trainee/index.html`, `public/client/index.html`, `public/report.html`, `public/admin/index.html`, and `public/js/shared/i18n.js` (`"footer.org"`).
-- [ ] **A2 (Text Color & Modal Header Normalization):**
+- [x] **A1 (Official University Name):** Update `"Đại học Quốc tế Miền Đông (EIU)"` → `"Trường Đại học Quốc tế Miền Đông (EIU)"` in `public/index.html`, `public/trainee/index.html`, `public/client/index.html`, `public/report.html`, `public/admin/index.html`, and `public/js/shared/i18n.js` (`"footer.org"`).
+- [x] **A2 (Text Color & Modal Header Normalization):**
   - Replace hardcoded `#10b981`, `#f43f5e`, `#cbd5e1`, `#1e293b`, `#64748b`, `#334155` in `public/css/portal-report.css` and `#0056b3` in `public/css/portal-trainee.css` with `--st-*` and `--c-text-*` tokens.
   - Ensure `.modal-header` in `public/oce-theme.css` does not force white text on light/default Bootstrap modal headers (only dark `.modal-header.pd-modal-dark` or `.modal-header.bg-primary`/gradient headers use `--c-white`).
   - Replace inline `style="color: ..."` in `public/index.html`, `public/report.html`, and `public/admin/index.html` with token-backed classes.
-- [ ] **A3 (Unified Sub-Portal Title Size):** Set `.pd-page-title h2 { margin: 0; font-size: 1.5rem; font-weight: 700; line-height: 1.2; letter-spacing: -0.02em; color: var(--c-deep-navy) !important; }` in `public/oce-theme.css` and remove conflicting `letter-spacing` / `h2` overrides so `/trainee/`, `/client/`, `/report`, and `/admin/` render identically (`24px`).
-- [ ] **A4 (Dynamic Client Portal Naming by User Type):**
+- [x] **A3 (Unified Sub-Portal Title Size):** Set `.pd-page-title h2 { margin: 0; font-size: 1.5rem; font-weight: 700; line-height: 1.2; letter-spacing: -0.02em; color: var(--c-deep-navy) !important; }` in `public/oce-theme.css` and remove conflicting `letter-spacing` / `h2` overrides so `/trainee/`, `/client/`, `/report`, and `/admin/` render identically (`24px`).
+- [x] **A4 (Dynamic Client Portal Naming by User Type):**
   - Update `functions/api/auth/me.js` to include `clientContext: { isEiu, userType: isEiu ? "staff" : "industry" }` by wrapping `resolveClientAccessContextPsql(env, email)` in a fail-open `try/catch` (defaulting to `clientContext: null` on error or when `admin`/`super_user` has no specific org mapping so `/api/auth/me` and session hydration never break).
   - Add `vi`/`en` keys in `i18n.js`, `i18n-home.js`, and `i18n-client.js`:
     - Industry (`isEiu === false`): `Cổng Quản lý Doanh nghiệp` (`vi`) / `Client Portal` (`en`)
     - EIU Staff (`isEiu === true`): `Cổng Quản lý Phòng ban` (`vi`) / `Office Portal` (`en`)
     - Fallback (`admin`/`super_user` without org): `Cổng Doanh nghiệp & Phòng ban` (`vi`) / `Client & Office Portal` (`en`)
   - Apply dynamically in `public/js/home/main.js` (portal card), `public/portal-switcher.js` (dropdown item), and `public/js/client/main.js` (`.pd-page-title h2`).
+- [x] **A5 (Fix Header `z-index` Clipping Modals):**
+  - Lower `.pd-oce-header` in `public/oce-theme.css` from `z-index: 10050` to `z-index: 1030` (Bootstrap sticky-top standard — above all page cards, sub-navs, and dropdowns, while cleanly below `.modal-backdrop` `1050` and `.modal` `1055`) so `#classDetailModal` and all portal modals are never clipped at the top.
+- [x] **A6 (Complete `VI / EN` i18n Inside `/report` Class Detail Modal):**
+  - Translate all remaining hardcoded English and stacked bilingual strings inside `#classDetailModal` (`public/report.html`, `public/js/report/main.js`, `public/js/shared/i18n-report.js`) when `VI` is active:
+    - Staff ops toolbar: `Thao tác lớp học / Staff Actions:`, `Profile & Register on Behalf`, `Assisted Check-in`, `Send Feedback Reminder`
+    - Modal actions & headings: `Export CSV`, `Refresh Data`, `MỤC TIÊU ĐÀO TẠO / OBJECTIVES`
+    - Tabs: `Registered Trainees`, `Attendance Details`, `Feedback Details`, `Report`
+    - Table headers: `Học viên / Trainee`, `Thời gian đăng ký / Registered At`
+- [x] **A7 (Fix Stacked Staff Action Modals Appearing Under `#classDetailModal`):**
+  - **Root Cause:** In `public/report.html`, `#staffRegisterModal` (`line 528`) and `#assistedCheckinModal` (`line 580`) appear **before** `#classDetailModal` (`line 673`) in the DOM, and all three share Bootstrap's default `.modal { z-index: 1055 }`, causing `#classDetailModal` to paint on top of the newly opened staff action modals.
+  - **Fix (`public/report.html`, `public/css/portal-report.css`, `public/js/report/main.js`):**
+    1. Move `#staffRegisterModal` and `#assistedCheckinModal` after `#classDetailModal` in `public/report.html` and set `#staffRegisterModal, #assistedCheckinModal { z-index: 1065; }` in `portal-report.css`.
+    2. On `show.bs.modal` / `hidden.bs.modal` in `public/js/report/main.js`, elevate the newly created second `.modal-backdrop` to `z-index: 1060` (dimming `#classDetailModal` cleanly) and restore `document.body.classList.add("modal-open")` when the child modal closes while `#classDetailModal` is still open.
 
 ### M9.2: Part B — Targeted Logic & Calculation Fixes
-- [ ] **Client Portal SQL & Calculation Fixes (`functions/_lib/repos/client-repo.js`):**
+- [x] **Client Portal SQL & Calculation Fixes (`functions/_lib/repos/client-repo.js`):**
   - Fix `sa."certificate status"` → `COALESCE(NULLIF(sa."certificate file issued", ''), NULLIF(sa."cert file id", ''), '') AS certificate_link`.
   - Fix `sf."mapping id"` / `sf."mapping_id"` → `LOWER(TRIM(sf."id"::text)) = LOWER(TRIM(sub."mapping_id"::text))` in `FB_SUBMISSIONS` join, and exclude inactive forms (`COALESCE(LOWER(TRIM(f.is_active::text)), 'true') <> 'false'`) in `formCountMap`.
   - Inner-join `pdc_section checkin log` with `pdc_section checkin management` on `(LOWER(TRIM("section id"::text)), TRIM("checkin slot id"::text))` and filter **both** `total_slots` and `checked_slots` to the exact same **elapsed/open slots set** (`"checkin date"` verified as PostgreSQL `date` in `information_schema.columns`: `"checkin date" <= (NOW() AT TIME ZONE 'Asia/Ho_Chi_Minh')::date`, with `NULL` dates excluded or handled safely via `parsePsqlVietnamDate`), ensuring future sessions do not deflate attendance % and attendance % never exceeds 100%.
   - Normalize `trainee_id` ↔ `email` lookup across `SECTION_ATTENDEE`, `CHECKIN_LOG`, and `FB_SUBMISSIONS` so code-ID rows (`2` rows in DB) never miss email-keyed check-ins/feedbacks.
   - Surface sub-query failures via `console.error` + non-silent `warning` field instead of silently returning `0`s.
-- [ ] **Client Portal Dynamic Filtered KPIs (`public/js/client/main.js`):**
+- [x] **Client Portal Dynamic Filtered KPIs (`public/js/client/main.js`):**
   - Recalculate `kpiTotalTrainees`, `kpiTotalEnrollments`, `kpiAvgAttendance`, and `kpiAvgSurvey` dynamically inside `applyTraineeFilters()` for the currently filtered cohort (displaying `—` or `0%` cleanly when `totalSlots === 0` or `totalSurveys === 0`).
-- [ ] **Trainee History Fixes (`functions/_lib/repos/registration-repo.js`):**
+- [x] **Trainee History Fixes (`functions/_lib/repos/registration-repo.js`):**
   - In `getTraineeHistoryPsql`, count `COUNT(DISTINCT cl."checkin slot id")` inner-joined with `CHECKIN_PLAN` slots (instead of raw row `COUNT`) so duplicate/orphaned logs cannot exceed 100%.
   - Parse `registered at` with `parsePsqlVietnamDate` fallback before `new Date(regDateStr)` so `"DD/MM/YYYY HH:mm"` strings do not produce `Invalid Date`.
-- [ ] **Classroom Management Walk-in Edge Case (`functions/api/report/report-data.js` + `public/js/report/main.js`):**
+- [x] **Classroom Management Walk-in Edge Case (`functions/api/report/report-data.js` + `public/js/report/main.js`):**
   - When `registeredCount === 0` and walk-in check-in/feedback count > 0, return `null` for `checkinRate` / `feedbackRate` in `report-data.js` and render `—` in the UI (`public/js/report/main.js`) instead of `0%` or forcing `100%`.
 
 ### M9.3: Verification & Preview Deploy
-- [ ] Run `node test-script/audit-esm-syntax.mjs`, `node test-script/audit-dom-ids.mjs`, `node test-script/test-oauth-multirole.mjs`, `node test-script/test-pin-login-static.mjs`, and `node test-script/uat-post-patch.mjs`.
-- [ ] Run a read-only SQL ground-truth verification script against `OWNER_DB_URL` confirming `getClientTraineesPsql` returns `0` SQL errors and exact check-in/feedback counts for EIU and Industry clients.
-- [ ] Commit on `feat/unified-hub-and-classroom-ops`, deploy to Preview (`npx wrangler pages deploy public --branch dev`), and run Browser QA on `https://dev.pd-onestop.pages.dev` (Desktop `1440x900` & Mobile `390x844`).
+- [x] Run `node test-script/audit-esm-syntax.mjs`, `node test-script/audit-dom-ids.mjs`, `node test-script/test-oauth-multirole.mjs`, `node test-script/test-pin-login-static.mjs`, and `node test-script/uat-post-patch.mjs`.
+- [x] Run a read-only SQL ground-truth verification script against `OWNER_DB_URL` confirming `getClientTraineesPsql` returns `0` SQL errors and exact check-in/feedback counts for EIU and Industry clients.
+- [x] Commit on `feat/unified-hub-and-classroom-ops`, deploy to Preview (`npx wrangler pages deploy public --branch dev`), and run Browser QA on `https://dev.pd-onestop.pages.dev` (Desktop `1440x900` & Mobile `390x844`).
 

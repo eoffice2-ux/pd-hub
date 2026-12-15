@@ -905,8 +905,8 @@ function renderRegTab() {
 
   const headerHtml = `
   <th style="width: 70px; cursor: pointer; user-select: none;" onclick="sortRegTab('index')">STT ${getSortIcon("index", regSort)}</th>
-  <th style="cursor: pointer; user-select: none;" onclick="sortRegTab('name')">Học viên / Trainee ${getSortIcon("name", regSort)}</th>
-  <th style="cursor: pointer; user-select: none;" onclick="sortRegTab('registeredAt')">Thời gian đăng ký / Registered At ${getSortIcon("registeredAt", regSort)}</th>
+  <th style="cursor: pointer; user-select: none;" onclick="sortRegTab('name')">${t("report.tbl.trainee")} ${getSortIcon("name", regSort)}</th>
+  <th style="cursor: pointer; user-select: none;" onclick="sortRegTab('registeredAt')">${t("report.tbl.registered_at")} ${getSortIcon("registeredAt", regSort)}</th>
 `;
   document.getElementById("tableRegHeader").innerHTML = headerHtml;
 
@@ -2379,9 +2379,27 @@ function showStaffModalMsg(id, msg, type = "danger") {
   el.textContent = msg;
 }
 
+function bindStackedModalLayering(modalEl) {
+  if (!modalEl || modalEl.dataset.stackedBound) return;
+  modalEl.dataset.stackedBound = "1";
+  modalEl.addEventListener("shown.bs.modal", () => {
+    const backdrops = document.querySelectorAll(".modal-backdrop");
+    if (backdrops.length > 1) {
+      backdrops[backdrops.length - 1].style.zIndex = "1060";
+    }
+  });
+  modalEl.addEventListener("hidden.bs.modal", () => {
+    const detailEl = document.getElementById("classDetailModal");
+    if (detailEl?.classList.contains("show")) {
+      document.body.classList.add("modal-open");
+    }
+  });
+}
+
 function openStaffRegisterModal() {
   showStaffModalMsg("staffRegMsg", "");
   const modalEl = document.getElementById("staffRegisterModal");
+  bindStackedModalLayering(modalEl);
   if (modalEl && window.bootstrap?.Modal) {
     window.bootstrap.Modal.getOrCreateInstance(modalEl).show();
   }
@@ -2484,6 +2502,7 @@ function openAssistedCheckinModal() {
       : '<option value="">No check-in slots</option>';
   }
   const modalEl = document.getElementById("assistedCheckinModal");
+  bindStackedModalLayering(modalEl);
   if (modalEl && window.bootstrap?.Modal) {
     window.bootstrap.Modal.getOrCreateInstance(modalEl).show();
   }
