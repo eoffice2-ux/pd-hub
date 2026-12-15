@@ -106,12 +106,12 @@
         border: 1px solid rgba(15, 23, 42, 0.08);
         box-shadow: 0 14px 32px -6px rgba(15, 23, 42, 0.18), 0 8px 12px -6px rgba(15, 23, 42, 0.08);
         min-width: 248px;
-        padding: 10px;
+        padding: 10px !important;
         margin: 0;
         list-style: none !important;
         z-index: 10060;
       }
-      #portalSwitcherMenu, #portalSwitcherMenu li {
+      #portalSwitcherMenu li {
         list-style: none !important;
         margin: 0;
         padding: 0;
@@ -124,19 +124,19 @@
         from { opacity: 0; transform: translateY(-4px); }
         to { opacity: 1; transform: translateY(0); }
       }
-      .ps-header {
+      #portalSwitcherMenu li.ps-header {
         font-size: 10.5px;
         font-weight: 700;
         text-transform: uppercase;
         letter-spacing: 0.08em;
         color: #64748b;
-        padding: 8px 12px 6px;
+        padding: 8px 12px 6px !important;
         list-style: none;
       }
-      .ps-divider {
+      #portalSwitcherMenu li.ps-divider {
         height: 1px;
         background: #e2e8f0;
-        margin: 8px 6px;
+        margin: 8px 6px !important;
       }
       .ps-item {
         display: flex;

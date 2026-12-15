@@ -1181,9 +1181,26 @@ function renderModalTrainees(sec) {
 
 function parseDate(dateStr) {
   const raw = String(dateStr || "").trim();
-  if (!raw || /^(tbd|n\/a|none|null|-)$/i.test(raw)) return 0;
+  if (!raw || /^(tbd|n\/a|none|null|-|chưa xếp lịch)$/i.test(raw)) return 0;
 
-  // 1. ISO YYYY-MM-DD (or YYYY/MM/DD) first
+  // 1. DD/MMM/YYYY or DD-MMM-YYYY (e.g. "12/Dec/2026", "04-Nov-2026", "15 May 2026")
+  const MONTHS = {
+    jan: 0, feb: 1, mar: 2, apr: 3, may: 4, jun: 5,
+    jul: 6, aug: 7, sep: 8, oct: 9, nov: 10, dec: 11
+  };
+  const mmmMatch = raw.match(/(\d{1,2})[\/\-\s]+(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*[\/\-\s,]+(\d{4})/i);
+  if (mmmMatch) {
+    const d = parseInt(mmmMatch[1], 10);
+    const m = MONTHS[mmmMatch[2].toLowerCase().slice(0, 3)];
+    const y = parseInt(mmmMatch[3], 10);
+    const timeMatch = raw.match(/(\d{1,2}):(\d{2})(?::(\d{2}))?/);
+    if (timeMatch) {
+      return new Date(y, m, d, parseInt(timeMatch[1], 10), parseInt(timeMatch[2], 10), parseInt(timeMatch[3] || "0", 10)).getTime();
+    }
+    return new Date(y, m, d).getTime();
+  }
+
+  // 2. ISO YYYY-MM-DD (or YYYY/MM/DD)
   const isoMatch = raw.match(/(\d{4})[\/\-](\d{1,2})[\/\-](\d{1,2})/);
   if (isoMatch) {
     const y = parseInt(isoMatch[1], 10);

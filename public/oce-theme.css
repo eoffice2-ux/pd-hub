@@ -121,7 +121,7 @@ header h6,
   height: 64px;
   position: sticky;
   top: 0;
-  z-index: 1030;
+  z-index: 10050;
   background: var(--c-deep-navy);
   width: 100%;
 }
