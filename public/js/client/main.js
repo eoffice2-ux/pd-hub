@@ -52,6 +52,7 @@ const URL_TARGET_INQUIRY =
   "";
 
 let loggedInEmail = "";
+let currentInquiries = [];
 let otpTimerInterval;
 
 function getSessionToken() {

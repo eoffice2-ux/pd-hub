@@ -2,6 +2,13 @@
 #logoutBtn {
   display: none !important;
 }
+#changePinInput::placeholder,
+#pinInput::placeholder,
+#setupPinInput::placeholder {
+  letter-spacing: normal !important;
+  font-size: 0.9rem !important;
+  font-weight: 500 !important;
+}
 body {
   background:
     radial-gradient(
