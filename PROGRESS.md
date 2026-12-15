@@ -1,17 +1,16 @@
 # Project Progress
-- **Goal:** Root cleanup, M1–M4 audit, M5 modularization & fixes, M6 UAT & QA deploy.
-- **Last Updated:** 2026-12-15 08:40
+- **Goal:** Unified Hub Login, Dynamic RBAC, Classroom Staff Operations & Production Deploy (M7–M8).
+- **Last Updated:** 2026-12-15 10:28
 
 ## Completed
-- [x] M0–M5.4: Audit, Security (`f7e4d09`), Perf (`43135fa`), Logic (`ebe66d3`), Frontend ESM (`b738fca`)
-- [x] Live DB: Applied `010_add_performance_indexes.sql` (20 indexes + 3 `pg_trgm` GIN indexes; 0 invalid)
-- [x] Auth Logout: Added server-side `HttpOnly` `POST /api/auth/logout` (`20dd63b`)
-- [x] M6 Pre-Deploy QA: `uat-post-patch.mjs` (12/12), Code QA (PASS), Live Chrome UI QA across all 5 portals (PASS)
+- [x] M0–M6: Root cleanup, M1–M4 audits, M5 modularization/fixes, live DB indexes (`010_add_performance_indexes.sql`), `HttpOnly` logout (`20dd63b`)
+- [x] M7.1: Unified home login (`public/index.html`, `public/js/home/main.js`), `GET /api/auth/me`, `?next=` SSO redirects, flush footer (`public/oce-theme.css`)
+- [x] M7.2: Dynamic RBAC (`functions/api/admin/rbac.js`), `PDAdmin` role, `public/js/shared/qr.js`, Section Dashboard, 4 staff ops + business-roles endpoints
+- [x] M8: All 10 UAT suites + Independent QA/Browser QA passed; merged `feat/unified-hub-and-classroom-ops` into `main` (`d07eefc`)
+- [x] Production Deploy: Deployed to `https://pd-onestop.pages.dev` (`https://f7845bfe.pd-onestop.pages.dev`); verified `/api/health`, `/api/auth/me`, `/api/auth/access-type`, and all 5 portals (`200`)
 
 ## In Progress / Stopped At
-- [ ] M6 Step 4: Production deploy (`npx wrangler pages deploy public --branch production`)
-- **Context/Blockers:** Awaiting final user approval for production deployment.
+- None (M0–M8 complete)
 
 ## Next Steps
-1. Run `npx wrangler pages deploy public --branch production` upon approval
-2. Verify live `https://pd-onestop.pages.dev/api/health` and all 5 live portal URLs
+1. Optional: `git push origin main` if syncing local `main` to GitHub remote.

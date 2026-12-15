@@ -388,10 +388,10 @@ flowchart TD
 ---
 
 ### M8: Final Pre-Deploy UAT/Browser QA & Production Deploy
-- [ ] Run full automated test suite (all 10 `test-script/*.mjs` suites including expanded RBAC, anti-escalation, QR, and SSO tests in `test-script/uat-post-patch.mjs`) against local `wrangler pages dev`.
-- [ ] Invoke `Independent QA Verifier` (code audit + live Chrome Browser QA on desktop & `390x844` mobile across all 5 portals via `wrangler pages dev`) and verify zero console errors or regressions.
-- [ ] Merge verified feature branch `feat/unified-hub-and-classroom-ops` into `main` with clean checkpoint commits (`M7.1`, `M7.2`).
-- [ ] Deploy to Cloudflare Pages (`npx wrangler pages deploy public --branch production`) and verify `/api/health` + core portal flows on live `https://pd-onestop.pages.dev`.
+- [x] Run full automated test suite (all 10 `test-script/*.mjs` suites including expanded RBAC, anti-escalation, QR, and SSO tests in `test-script/uat-post-patch.mjs`) against local `wrangler pages dev`.
+- [x] Invoke `Independent QA Verifier` (code audit + live Chrome Browser QA on desktop & `390x844` mobile across all 5 portals via `wrangler pages dev`) and verify zero console errors or regressions.
+- [x] Merge verified feature branch `feat/unified-hub-and-classroom-ops` into `main` with clean checkpoint commits (`M7.1`, `M7.2`).
+- [x] Deploy to Cloudflare Pages (`npx wrangler pages deploy public --branch production`) and verify `/api/health` + core portal flows on live `https://pd-onestop.pages.dev`.
 
 ---
 
