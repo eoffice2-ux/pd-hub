@@ -85,7 +85,7 @@ export async function onRequestPost(context) {
     });
   } catch (err) {
     await appendAppLog(env, { event: "otp_send", scope: "auth", email, success: false, detail: `${err?.message || String(err)} (${scope})`, request: context.request });
-    throw err;
+    return jsonResponse({ success: false, error: err?.message || "Failed to send OTP." }, 500);
   }
 }
 

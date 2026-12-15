@@ -24,18 +24,10 @@ body {
   font-style: italic;
 }
 .hub-shell {
-  padding: 40px 0 48px;
-}
-.hub-intro-banner .intro-title {
-  font-size: clamp(1.35rem, 2.4vw, 1.85rem);
-}
-.hub-auth-wrap {
-  display: flex;
-  justify-content: center;
+  padding: 54px 0 48px;
 }
 .hub-auth-card {
   width: 100%;
-  max-width: 440px;
 }
 .hub-divider {
   display: flex;

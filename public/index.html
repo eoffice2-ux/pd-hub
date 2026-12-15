@@ -47,160 +47,234 @@
 
     <div class="pd-oce-hero">
       <main class="container hub-shell">
-        <div class="hub-intro-banner text-center mb-4">
-          <div class="hero-eyebrow mb-2">
-            <i class="fas fa-shield-alt"></i> EIU Professional Development
-          </div>
-          <h1 class="fw-bold intro-title mb-1">
-            Cổng Thông Tin Đào Tạo &amp; Phát Triển Chuyên Môn
-          </h1>
-          <p class="text-muted mb-0 en small">
-            Professional Development One-Stop Hub
-          </p>
-        </div>
-
-        <!-- Unauthenticated Unified Login Card -->
-        <section id="hubAuthSection" class="hub-auth-wrap" aria-label="Sign in">
-          <div id="hubAuthCard" class="hero-card hub-auth-card">
-            <div class="text-center mb-4">
-              <h2 class="h5 fw-bold mb-1" style="color: var(--pd-indigo)">
-                Đăng nhập / <span class="en">Sign In</span>
+        <div class="row align-items-center justify-content-center g-4 g-lg-5">
+          <!-- Left Column: Original Hero & Onboarding Guidance -->
+          <section class="col-lg-6 col-md-12">
+            <div class="hero-card">
+              <div class="hero-eyebrow mb-3">
+                <i class="fas fa-shield-alt"></i> EIU Professional Development
+              </div>
+              <h2 class="fw-bold intro-title mb-2">
+                Cổng Thông Tin Đào Tạo &amp; Phát Triển Chuyên Môn
               </h2>
-              <p class="small text-muted mb-0">
-                Đăng nhập một lần để truy cập các phân hệ được cấp quyền.<br />
-                <span class="en">Sign in once to access your authorized portals.</span>
+              <h6 class="text-light-muted mb-4 en">
+                Professional Development One-Stop Hub
+              </h6>
+
+              <p class="mb-4 intro-copy">
+                Hệ thống được thiết lập để hỗ trợ học viên và doanh nghiệp truy
+                cập nhanh các dịch vụ đào tạo, quản lý nhu cầu, theo dõi quá
+                trình học tập và cập nhật hồ sơ liên quan.
+                <br /><br />
+                <span class="text-muted small en">
+                  This hub is designed to help trainees and corporate partners
+                  quickly access training services, manage inquiries, track
+                  learning activities, and update relevant profile information.
+                </span>
               </p>
-            </div>
 
-            <div id="hubAuthAlert" class="alert d-none small py-2 px-3 mb-3" role="alert"></div>
-
-            <!-- Step 1: Email + OAuth -->
-            <div id="hubLoginStepEmail">
-              <div class="mb-3">
-                <label for="hubEmailInput" class="form-label small fw-semibold">
-                  Email của bạn / <span class="en">Your Email</span>
-                </label>
-                <input
-                  id="hubEmailInput"
-                  type="email"
-                  class="form-control"
-                  placeholder="name@eiu.edu.vn"
-                  autocomplete="email"
-                />
-              </div>
-              <button
-                id="hubContinueBtn"
-                type="button"
-                class="btn btn-primary w-100 fw-bold mb-3"
-              >
-                Tiếp tục / Continue <i class="fas fa-arrow-right ms-1"></i>
-              </button>
-
-              <div class="hub-divider my-3">
-                <span>hoặc / or</span>
+              <div class="feature-row">
+                <div class="feature-icon">
+                  <i class="fas fa-user-graduate"></i>
+                </div>
+                <div>
+                  <h6 class="fw-bold mb-1">
+                    Học viên / <span class="en">Trainee</span>
+                  </h6>
+                  <p class="small text-muted mb-0">
+                    Đăng ký khóa học, điểm danh và theo dõi lịch sử học tập.<br /><span
+                      class="en"
+                      >Register for courses, check in, and track learning
+                      records.</span
+                    >
+                  </p>
+                </div>
               </div>
 
-              <div class="d-grid gap-2">
-                <button id="hubGoogleBtn" type="button" class="btn btn-outline-secondary hub-oauth-btn">
-                  <i class="fab fa-google me-2 text-danger"></i>Sign in with Google
-                </button>
-                <button id="hubMsBtn" type="button" class="btn btn-outline-secondary hub-oauth-btn">
-                  <i class="fab fa-microsoft me-2 text-primary"></i>Sign in with Microsoft
-                </button>
+              <div class="feature-row">
+                <div class="feature-icon"><i class="fas fa-building"></i></div>
+                <div>
+                  <h6 class="fw-bold mb-1">
+                    Doanh nghiệp / <span class="en">Client</span>
+                  </h6>
+                  <p class="small text-muted mb-0">
+                    Quản lý nhu cầu đào tạo và cập nhật hồ sơ doanh nghiệp.<br /><span
+                      class="en"
+                      >Manage training inquiries and update corporate profile
+                      information.</span
+                    >
+                  </p>
+                </div>
               </div>
-            </div>
 
-            <!-- Step 2A: PIN -->
-            <div id="hubLoginStepPin" class="d-none">
-              <p class="small text-muted mb-2">
-                Nhập mã PIN 4 số cho <strong id="hubPinEmailLabel"></strong>
-              </p>
-              <div class="mb-3">
-                <label for="hubPinInput" class="form-label small fw-semibold">
-                  Mã PIN 4 số / <span class="en">4-digit PIN</span>
-                </label>
-                <input
-                  id="hubPinInput"
-                  type="password"
-                  inputmode="numeric"
-                  maxlength="4"
-                  class="form-control text-center fw-bold fs-5"
-                  placeholder="••••"
-                  autocomplete="one-time-code"
-                />
-              </div>
-              <button
-                id="hubVerifyPinBtn"
-                type="button"
-                class="btn btn-primary w-100 fw-bold mb-2"
-              >
-                Xác nhận PIN / Verify PIN
-              </button>
-              <div class="d-flex justify-content-between align-items-center mt-2">
-                <button id="hubBackFromPinBtn" type="button" class="btn btn-link btn-sm p-0 text-decoration-none">
-                  <i class="fas fa-arrow-left me-1"></i>Đổi email
-                </button>
-                <button id="hubUseOtpBtn" type="button" class="btn btn-link btn-sm p-0 text-decoration-none">
-                  Dùng mã Email OTP
-                </button>
+              <div class="feature-row">
+                <div class="feature-icon"><i class="fas fa-lock"></i></div>
+                <div>
+                  <h6 class="fw-bold mb-1">
+                    Truy cập bảo mật / <span class="en">Secure Access</span>
+                  </h6>
+                  <p class="small text-muted mb-0">
+                    Sử dụng email và xác thực để bảo vệ dữ liệu người dùng.<br /><span
+                      class="en"
+                      >Use email verification to protect user and partner
+                      data.</span
+                    >
+                  </p>
+                </div>
               </div>
             </div>
+          </section>
 
-            <!-- Step 2B: OTP -->
-            <div id="hubLoginStepOtp" class="d-none">
-              <p class="small text-muted mb-2">
-                Mã OTP đã được gửi tới <strong id="hubOtpEmailLabel"></strong>
-              </p>
-              <div class="mb-3">
-                <label for="hubOtpInput" class="form-label small fw-semibold">
-                  Mã xác thực OTP / <span class="en">Email OTP Code</span>
-                </label>
-                <input
-                  id="hubOtpInput"
-                  type="text"
-                  inputmode="numeric"
-                  maxlength="6"
-                  class="form-control text-center fw-bold fs-5"
-                  placeholder="123456"
-                  autocomplete="one-time-code"
-                />
-              </div>
-              <button
-                id="hubVerifyOtpBtn"
-                type="button"
-                class="btn btn-primary w-100 fw-bold mb-2"
-              >
-                Xác nhận OTP / Verify OTP
-              </button>
-              <div class="d-flex justify-content-between align-items-center mt-2">
-                <button id="hubBackFromOtpBtn" type="button" class="btn btn-link btn-sm p-0 text-decoration-none">
-                  <i class="fas fa-arrow-left me-1"></i>Đổi email
-                </button>
-                <button id="hubResendOtpBtn" type="button" class="btn btn-link btn-sm p-0 text-decoration-none">
-                  Gửi lại OTP
-                </button>
+          <!-- Right Column: Unified Login Card OR Vertical Authorized Portal Stack -->
+          <section class="col-lg-5 col-md-12">
+            <!-- Unauthenticated Unified Login Card -->
+            <div id="hubAuthSection" aria-label="Sign in">
+              <div id="hubAuthCard" class="hero-card hub-auth-card">
+                <div class="text-center mb-3">
+                  <h3 class="h5 fw-bold mb-1" style="color: var(--pd-indigo)">
+                    Đăng nhập / <span class="en">Sign In</span>
+                  </h3>
+                  <p class="small text-muted mb-0">
+                    Nhập email để hệ thống kiểm tra và đăng nhập bằng PIN hoặc mã OTP.<br />
+                    <span class="en">Enter your email to sign in with PIN, Email OTP, or Google/Microsoft.</span>
+                  </p>
+                </div>
+
+                <div id="hubAuthAlert" class="alert d-none small py-2 px-3 mb-3" role="alert"></div>
+
+                <!-- Step 1: Email + OAuth -->
+                <div id="hubLoginStepEmail">
+                  <div class="mb-3">
+                    <label for="hubEmailInput" class="form-label small fw-semibold">
+                      Email của bạn / <span class="en">Your Email</span>
+                    </label>
+                    <input
+                      id="hubEmailInput"
+                      type="email"
+                      class="form-control"
+                      placeholder="name@eiu.edu.vn"
+                      autocomplete="email"
+                    />
+                  </div>
+                  <button
+                    id="hubContinueBtn"
+                    type="button"
+                    class="btn btn-primary w-100 fw-bold mb-2"
+                  >
+                    Tiếp tục / Continue <i class="fas fa-arrow-right ms-1"></i>
+                  </button>
+                  <p class="text-muted text-center mb-3" style="font-size: 0.78rem">
+                    Lần đầu đăng nhập? Nhập email để nhận mã OTP 6 số qua email.<br />
+                    <span class="en">First time? Enter your email to receive a 6-digit Email OTP.</span>
+                  </p>
+
+                  <div class="hub-divider my-3">
+                    <span>hoặc / or</span>
+                  </div>
+
+                  <div class="d-grid gap-2">
+                    <button id="hubGoogleBtn" type="button" class="btn btn-outline-secondary hub-oauth-btn">
+                      <i class="fab fa-google me-2 text-danger"></i>Sign in with Google
+                    </button>
+                    <button id="hubMsBtn" type="button" class="btn btn-outline-secondary hub-oauth-btn">
+                      <i class="fab fa-microsoft me-2 text-primary"></i>Sign in with Microsoft
+                    </button>
+                  </div>
+                </div>
+
+                <!-- Step 2A: PIN -->
+                <div id="hubLoginStepPin" class="d-none">
+                  <p class="small text-muted mb-2">
+                    Nhập mã PIN 4 số cho <strong id="hubPinEmailLabel"></strong>
+                  </p>
+                  <div class="mb-3">
+                    <label for="hubPinInput" class="form-label small fw-semibold">
+                      Mã PIN 4 số / <span class="en">4-digit PIN</span>
+                    </label>
+                    <input
+                      id="hubPinInput"
+                      type="password"
+                      inputmode="numeric"
+                      maxlength="4"
+                      class="form-control text-center fw-bold fs-5"
+                      placeholder="••••"
+                      autocomplete="one-time-code"
+                    />
+                  </div>
+                  <button
+                    id="hubVerifyPinBtn"
+                    type="button"
+                    class="btn btn-primary w-100 fw-bold mb-2"
+                  >
+                    Xác nhận PIN / Verify PIN
+                  </button>
+                  <div class="d-flex justify-content-between align-items-center mt-2">
+                    <button id="hubBackFromPinBtn" type="button" class="btn btn-link btn-sm p-0 text-decoration-none">
+                      <i class="fas fa-arrow-left me-1"></i>Đổi email
+                    </button>
+                    <button id="hubUseOtpBtn" type="button" class="btn btn-link btn-sm p-0 text-decoration-none">
+                      Dùng mã Email OTP
+                    </button>
+                  </div>
+                </div>
+
+                <!-- Step 2B: OTP -->
+                <div id="hubLoginStepOtp" class="d-none">
+                  <p class="small text-muted mb-2">
+                    Mã OTP đã được gửi tới <strong id="hubOtpEmailLabel"></strong>
+                  </p>
+                  <div class="mb-3">
+                    <label for="hubOtpInput" class="form-label small fw-semibold">
+                      Mã xác thực OTP / <span class="en">Email OTP Code</span>
+                    </label>
+                    <input
+                      id="hubOtpInput"
+                      type="text"
+                      inputmode="numeric"
+                      maxlength="6"
+                      class="form-control text-center fw-bold fs-5"
+                      placeholder="123456"
+                      autocomplete="one-time-code"
+                    />
+                  </div>
+                  <button
+                    id="hubVerifyOtpBtn"
+                    type="button"
+                    class="btn btn-primary w-100 fw-bold mb-2"
+                  >
+                    Xác nhận OTP / Verify OTP
+                  </button>
+                  <div class="d-flex justify-content-between align-items-center mt-2">
+                    <button id="hubBackFromOtpBtn" type="button" class="btn btn-link btn-sm p-0 text-decoration-none">
+                      <i class="fas fa-arrow-left me-1"></i>Đổi email
+                    </button>
+                    <button id="hubResendOtpBtn" type="button" class="btn btn-link btn-sm p-0 text-decoration-none">
+                      Gửi lại OTP
+                    </button>
+                  </div>
+                </div>
               </div>
             </div>
-          </div>
-        </section>
 
-        <!-- Authenticated Authorized Module Cards -->
-        <section id="hubPortalSection" class="d-none" aria-label="Authorized Portals">
-          <div id="hubUserBar" class="hub-user-bar mb-4">
-            <div class="d-flex align-items-center gap-2 flex-wrap">
-              <span class="badge bg-primary-subtle text-primary-emphasis px-3 py-2 rounded-pill">
-                <i class="fas fa-user-check me-1"></i>
-                <span id="hubSignedInEmail"></span>
-              </span>
-              <div id="hubRoleBadges" class="d-flex gap-1 flex-wrap"></div>
+            <!-- Authenticated Authorized Portal Stack -->
+            <div id="hubPortalSection" class="d-none" aria-label="Authorized Portals">
+              <div id="hubUserBar" class="hub-user-bar mb-3">
+                <div class="d-flex align-items-center gap-2 flex-wrap">
+                  <span class="badge bg-primary-subtle text-primary-emphasis px-3 py-2 rounded-pill">
+                    <i class="fas fa-user-check me-1"></i>
+                    <span id="hubSignedInEmail"></span>
+                  </span>
+                  <div id="hubRoleBadges" class="d-flex gap-1 flex-wrap"></div>
+                </div>
+                <button id="hubLogoutBtn" type="button" class="btn btn-sm btn-outline-secondary">
+                  <i class="fas fa-sign-out-alt me-1"></i>Đăng xuất / Sign Out
+                </button>
+              </div>
+
+              <div id="hubPortalGrid" class="portal-stack"></div>
             </div>
-            <button id="hubLogoutBtn" type="button" class="btn btn-sm btn-outline-secondary">
-              <i class="fas fa-sign-out-alt me-1"></i>Đăng xuất / Sign Out
-            </button>
-          </div>
-
-          <div id="hubPortalGrid" class="hub-portal-grid"></div>
-        </section>
+          </section>
+        </div>
 
         <div class="system-note p-3 mt-4 mt-lg-5 text-center small text-muted">
           PD Hub kết nối các phân hệ đào tạo trong một điểm truy cập thống nhất.<br />
