@@ -1,4 +1,4 @@
-import { assertEmailAllowed, issueSessionToken, jsonResponse, normalizeEmail, readJson, requireTraineeSession, timingSafeEqual } from "../../../_lib/security.js";
+import { assertEmailAllowed, buildSessionCookieHeader, issueSessionToken, jsonResponse, normalizeEmail, readJson, requireTraineeSession, timingSafeEqual } from "../../../_lib/security.js";
 import { checkAuthRateLimit, rateLimitExceededResponse, recordAuthAttempt } from "../../../_lib/rate-limit.js";
 import { findTraineeRow, getPinValue, readTraineeTable } from "../../../_lib/trainee-gsheet.js";
 import { isPsql } from "../../../_lib/repos/repo-utils.js";
@@ -51,7 +51,7 @@ export async function onRequestPost(context) {
     }
     const session = await issueSessionToken(email, env, "trainee", roles);
     await appendAppLog(env, { event: "trainee_login", scope: "auth", email, success: true, detail: "Trainee PIN login succeeded (mock)", request: context.request });
-    return jsonResponse({ success: true, source: "mock", data: { ok: true, roles, token: session.token, expiresAt: session.expiresAt, expiresInSeconds: session.expiresInSeconds } });
+    return jsonResponse({ success: true, source: "mock", data: { ok: true, roles, token: session.token, expiresAt: session.expiresAt, expiresInSeconds: session.expiresInSeconds } }, 200, { "set-cookie": buildSessionCookieHeader(session.token, context.request, session.expiresInSeconds) });
   }
 
   if (isPsql(env, "TRAINEE_PROFILE")) {
@@ -70,7 +70,7 @@ export async function onRequestPost(context) {
         dbMode,
         row: null,
         data: { ok: true, roles, token: session.token, expiresAt: session.expiresAt, expiresInSeconds: session.expiresInSeconds }
-      });
+      }, 200, { "set-cookie": buildSessionCookieHeader(session.token, context.request, session.expiresInSeconds) });
     } catch (err) {
       await appendAppLog(env, { event: "trainee_login", scope: "auth", email, success: false, detail: err?.message || String(err), request: context.request });
       return jsonResponse({ success: false, source: "psql", error: err?.message || String(err) }, 500);
@@ -97,7 +97,7 @@ export async function onRequestPost(context) {
       dbMode,
       row: found?.sheetRowNumber || null,
       data: { ok: true, roles, token: session.token, expiresAt: session.expiresAt, expiresInSeconds: session.expiresInSeconds }
-    });
+    }, 200, { "set-cookie": buildSessionCookieHeader(session.token, context.request, session.expiresInSeconds) });
   } catch (err) {
     await appendAppLog(env, { event: "trainee_login", scope: "auth", email, success: false, detail: err?.message || String(err), request: context.request });
     return jsonResponse({ success: false, source: "gsheet", error: err?.message || String(err) }, 500);

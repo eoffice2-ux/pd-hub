@@ -1,10 +1,10 @@
-import { issueSessionToken, jsonResponse, normalizeEmail, readJson } from "../../_lib/security.js";
+import { buildSessionCookieHeader, issueSessionToken, jsonResponse, normalizeEmail, readJson } from "../../_lib/security.js";
 import { checkAuthRateLimit, rateLimitExceededResponse, recordAuthAttempt } from "../../_lib/rate-limit.js";
 import { isRealOtpEnabled, verifyStoredOtp } from "../../_lib/otp.js";
 import { appendAppLog } from "../../_lib/app-logs.js";
 import { getUserInfo, getUserRoles } from "../../_lib/user-roles.js";
 
-const ALLOWED_PUBLIC_OTP_SCOPES = ["client", "trainee"];
+const ALLOWED_PUBLIC_OTP_SCOPES = ["client", "trainee", "hub"];
 
 export async function onRequestPost(context) {
   const env = context.env || {};
@@ -101,7 +101,7 @@ export async function onRequestPost(context) {
       expiresInSeconds: session.expiresInSeconds,
       hasPin
     }
-  });
+  }, 200, { "set-cookie": buildSessionCookieHeader(session.token, context.request, session.expiresInSeconds) });
 }
 
 export async function onRequestGet() {

@@ -72,9 +72,11 @@ export async function insertRegistrationPsql(env, email, sectionId, data = {}, o
   return psqlInsertRow(env, "SECTION_ATTENDEE", payload, options);
 }
 
-export async function registerTraineeForSectionPsql(env, email, sectionId, dryRun = true) {
+export async function registerTraineeForSectionPsql(env, email, sectionId, dryRun = true, options = {}) {
   const clean = cleanEmail(email);
   const safeSectionId = String(sectionId || "").trim();
+  const overrideCapacity = Boolean(options?.overrideCapacity);
+  const overrideWindow = Boolean(options?.overrideWindow);
   
   const section = await getSectionPsql(env, safeSectionId);
   if (!section) {
@@ -88,7 +90,7 @@ export async function registerTraineeForSectionPsql(env, email, sectionId, dryRu
 
   // Capacity check
   const maxParticipants = parseInt(section["no of participant"]) || 0;
-  if (maxParticipants > 0) {
+  if (maxParticipants > 0 && !overrideCapacity) {
     const activeRegistrations = await listActiveRegistrationsForSectionPsql(env, safeSectionId, { bypassCache: true });
     if (activeRegistrations.length >= maxParticipants) {
       return { 
@@ -135,7 +137,7 @@ export async function registerTraineeForSectionPsql(env, email, sectionId, dryRu
   const isOpenByStatus = SECTION_ALLOW_REGISTRATION.includes(rawStatus);
   const isOpenByDate = now >= startReg && now <= endReg;
   
-  if (!isOpenByStatus || !isOpenByDate) {
+  if (!overrideWindow && (!isOpenByStatus || !isOpenByDate)) {
     return {
       status: "Registration Closed",
       message: "This section is not currently open for registration.",
@@ -169,7 +171,7 @@ export async function registerTraineeForSectionPsql(env, email, sectionId, dryRu
         return { earlyReturn: { status: "Already Registered", message: "Already Registered", sectionId: safeSectionId, registered: true, duplicate: true, googleUpdatedCells: 0 } };
       }
 
-      if (lockedMax > 0) {
+      if (lockedMax > 0 && !overrideCapacity) {
         const cntRes = await client.query(
           `SELECT COUNT(*)::int AS cnt FROM ${attTable} WHERE "section id" = $1 AND COALESCE(LOWER(TRIM("registration status")), '') <> 'withdrawn'`,
           [safeSectionId]

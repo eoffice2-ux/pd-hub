@@ -397,9 +397,26 @@ if (userEmail && !getSessionToken()) {
 let cachedProfile = null;
 let cachedHistory = []; // <--- ADD THIS LINE
 
-const bootTraineeApp = () => {
-  if (userEmail) initApp();
-  initSearch("profOrg", "profOrgResults");
+const bootTraineeApp = async () => {
+  if (userEmail) {
+    initApp();
+    initSearch("profOrg", "profOrgResults");
+    return;
+  }
+  try {
+    const res = await fetch("/api/auth/me", { credentials: "same-origin" });
+    const me = await res.json();
+    if (me?.authenticated && me.email) {
+      userEmail = me.email;
+      localStorage.setItem("pdc_email", userEmail);
+      localStorage.setItem("userEmail", userEmail);
+      if (Array.isArray(me.roles)) localStorage.setItem("userRoles", JSON.stringify(me.roles));
+      initApp();
+      initSearch("profOrg", "profOrgResults");
+      return;
+    }
+  } catch (_) {}
+  window.location.replace("/?next=" + encodeURIComponent(window.location.pathname + window.location.search));
 };
 if (document.readyState === "complete") {
   bootTraineeApp();
@@ -693,7 +710,16 @@ function initApp() {
         toggleProfile(false);
 
         // ROUTING LOGIC:
-        if (targetView === "active") {
+        const urlActionParams = new URLSearchParams(window.location.search);
+        const deepAction = String(urlActionParams.get("action") || "").trim().toLowerCase();
+        const deepSectionId = String(urlActionParams.get("sectionId") || "").trim();
+
+        if (deepAction === "checkin") {
+          handleUniversalCheckinAction();
+        } else if (deepAction === "feedback" && deepSectionId) {
+          showActiveSectionDetails(deepSectionId);
+          setTimeout(() => viewActiveForms(deepSectionId), 250);
+        } else if (targetView === "active") {
           // 1. If they clicked the ?view=active link
           targetView = ""; // Clear it so it doesn't loop
           switchView("viewActive", document.getElementById("navActive"));
@@ -1923,6 +1949,62 @@ function logout() {
 // --- ACTIVE SECTION & CHECK-IN LOGIC ---
 
 let cachedActiveSections = null;
+
+function handleUniversalCheckinAction() {
+  switchView("viewActive", document.getElementById("navActive"));
+  const container = document.getElementById("activeList");
+  if (container) {
+    container.innerHTML =
+      '<div class="col-12 text-center text-muted py-4"><i class="fas fa-spinner fa-spin me-2"></i>Đang kiểm tra lớp học đang hoạt động / Checking active registered classes...</div>';
+  }
+  api.run
+    .withSuccessHandler((sections) => {
+      cachedActiveSections = Array.isArray(sections) ? sections : [];
+      if (cachedActiveSections.length === 1) {
+        const only = cachedActiveSections[0];
+        showActiveSectionDetails(only.sectionId, only.courseName);
+        return;
+      }
+      if (cachedActiveSections.length > 1) {
+        loadActiveSections();
+        if (container) {
+          const banner = document.createElement("div");
+          banner.className = "col-12";
+          banner.innerHTML = `<div class="alert alert-info mb-2">
+            <strong>Chọn lớp học để điểm danh / Select a class to check in:</strong>
+            Bạn đang có ${cachedActiveSections.length} lớp học đang hoạt động bên dưới.
+          </div>`;
+          container.prepend(banner);
+        }
+        return;
+      }
+      if (container) {
+        container.innerHTML = `<div class="col-12">
+          <div class="card p-4 text-center border-0 shadow-sm">
+            <h5 class="fw-bold mb-2">Chưa có lớp học đang hoạt động / No Active Classes</h5>
+            <p class="small text-muted mb-3">
+              Bạn chưa có lớp học nào đang mở điểm danh.<br />
+              <span class="en">You currently have no active registered classes for check-in.</span>
+            </p>
+            <div class="d-flex justify-content-center gap-2 flex-wrap">
+              <button type="button" class="btn btn-primary btn-sm" onclick="switchView('viewCatalog', document.getElementById('navCatalog'))">
+                <i class="fas fa-book-open me-1"></i>Catalog / Khóa học
+              </button>
+              <button type="button" class="btn btn-outline-secondary btn-sm" onclick="switchView('viewHistory', document.getElementById('navHistory'))">
+                <i class="fas fa-history me-1"></i>History / Lịch sử
+              </button>
+            </div>
+          </div>
+        </div>`;
+      }
+    })
+    .withFailureHandler((err) => {
+      if (container) {
+        container.innerHTML = `<div class="col-12"><div class="alert alert-danger">${escapeHtml(err?.message || "Failed to load active classes.")}</div></div>`;
+      }
+    })
+    .getActiveSections(userEmail);
+}
 
 function loadActiveSections() {
   const container = document.getElementById("activeList");

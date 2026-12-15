@@ -31,7 +31,6 @@ function getAdminToken() {
       return token;
     }
 
-    clearAdminSession();
     return "";
   }
   return token;
@@ -67,7 +66,7 @@ function setReportSession(data) {
     data.role || "report_viewer",
   );
 }
-function boot() {
+async function boot() {
   const urlParams = new URLSearchParams(window.location.search);
   if (urlParams.get("debug") === "1") {
     const dbg = document.getElementById("debugTokenContainer");
@@ -97,22 +96,51 @@ function boot() {
   const adminToken = getAdminToken();
   if (adminToken) {
     const role = localStorage.getItem("pdhub_admin_role");
-    if (role === "report_viewer") {
+    if (role === "report_viewer" || role === "pdadmin") {
       setReportSession({
         token: adminToken,
         expiresAt: localStorage.getItem("pdhub_admin_exp"),
         email: localStorage.getItem("pdhub_admin_email"),
-        role: "report_viewer",
+        role,
       });
       clearAdminSession();
-      showLogin("You have Report Viewer access. Redirecting to Report Dashboard...", "ok");
+      showLogin("Redirecting to Classroom Management...", "ok");
       setTimeout(() => { window.location.href = "/report.html"; }, 800);
       return;
     }
     openAdmin();
     loadStatus(false);
     loadRoles();
+    return;
   }
+
+  try {
+    const res = await fetch("/api/auth/me", { credentials: "same-origin" });
+    const me = await res.json();
+    if (me?.authenticated && me.email) {
+      if (me.canAccessAdmin) {
+        const roles = Array.isArray(me.roles) ? me.roles : [];
+        localStorage.setItem("pdhub_admin_email", me.email);
+        localStorage.setItem("pdhub_admin_role", roles.includes("super_user") ? "super_user" : "admin");
+        localStorage.setItem("userEmail", me.email);
+        localStorage.setItem("userRoles", JSON.stringify(roles));
+        openAdmin();
+        loadStatus(false);
+        loadRoles();
+        return;
+      }
+      showLogin(
+        `Access Denied: Tài khoản (${me.email}) chưa được cấp quyền Quản trị viên (Admin).`,
+        "bad"
+      );
+      return;
+    }
+  } catch (_) {}
+
+  if (urlParams.get("local_login") === "1") {
+    return;
+  }
+  window.location.replace("/?next=" + encodeURIComponent(window.location.pathname + window.location.search));
 }
 async function sendAdminOtp(btn) {
   const email = document
@@ -485,6 +513,7 @@ function showTab(name) {
     "logs",
     "versions",
     "pendingOrgs",
+    "rbac",
     "profile",
   ]) {
     const panel = document.getElementById("panel" + cap(n));
@@ -503,6 +532,9 @@ function showTab(name) {
   }
   if (name === "pendingOrgs") {
     loadPendingOrgs();
+  }
+  if (name === "rbac") {
+    loadRbacPolicy();
   }
   if (name === "docs") {
     if (!docCache[currentDoc]) {
@@ -950,6 +982,7 @@ function renderRoleBadges(roles) {
     const clean = String(r || "").toLowerCase().trim();
     if (clean === "super_user") return '<span class="pill" style="background:#fee2e2;color:#991b1b;border:1px solid rgba(185,28,28,0.3);font-weight:700;">⚡ super_user</span>';
     if (clean === "admin") return '<span class="pill" style="background:#f0f4ff;color:var(--c-navy);border:1px solid rgba(0,48,135,0.2);">🛡️ admin</span>';
+    if (clean === "pdadmin") return '<span class="pill" style="background:#fef3c7;color:#92400e;">📋 PDAdmin</span>';
     if (clean === "report_viewer") return '<span class="pill" style="background:#d1fae5;color:#065f46;">📊 report_viewer</span>';
     if (clean === "client") return '<span class="pill" style="background:#e0f2fe;color:#0369a1;">🏢 client</span>';
     if (clean === "trainee") return '<span class="pill" style="background:#f1f5f9;color:#475569;">🎓 trainee</span>';
@@ -1053,6 +1086,7 @@ function openEditUserModal(email, roles, companyId, clientScope, companyName) {
   const isClient = set.has("client");
   document.getElementById("modalChkRoleClient").checked = isClient;
   document.getElementById("modalChkRoleReport").checked = set.has("report_viewer");
+  if (document.getElementById("modalChkRolePdadmin")) document.getElementById("modalChkRolePdadmin").checked = set.has("pdadmin");
   document.getElementById("modalChkRoleAdmin").checked = set.has("admin");
   document.getElementById("modalChkRoleSuper").checked = set.has("super_user");
 
@@ -1193,6 +1227,7 @@ async function saveModalUserRoles(btn) {
   if (document.getElementById("modalChkRoleTrainee")?.checked) selectedRoles.push("trainee");
   if (document.getElementById("modalChkRoleClient")?.checked) selectedRoles.push("client");
   if (document.getElementById("modalChkRoleReport")?.checked) selectedRoles.push("report_viewer");
+  if (document.getElementById("modalChkRolePdadmin")?.checked) selectedRoles.push("pdadmin");
   if (document.getElementById("modalChkRoleAdmin")?.checked) selectedRoles.push("admin");
   if (document.getElementById("modalChkRoleSuper")?.checked) selectedRoles.push("super_user");
 
@@ -1292,6 +1327,7 @@ async function assignRoles(btn) {
   if (document.getElementById("chkRoleTrainee")?.checked) selectedRoles.push("trainee");
   if (document.getElementById("chkRoleClient")?.checked) selectedRoles.push("client");
   if (document.getElementById("chkRoleReport")?.checked) selectedRoles.push("report_viewer");
+  if (document.getElementById("chkRolePdadmin")?.checked) selectedRoles.push("pdadmin");
   if (document.getElementById("chkRoleAdmin")?.checked) selectedRoles.push("admin");
   if (document.getElementById("chkRoleSuper")?.checked) selectedRoles.push("super_user");
 
@@ -2387,6 +2423,101 @@ async function submitEditPendingOrg() {
 }
 // ---- End Pending Orgs Tab ----
 
+// ---- RBAC Permissions Tab ----
+const RBAC_CAPABILITY_LABELS = [
+  { key: "classroom_view_export", label: "Classroom View & Report Export/Print" },
+  { key: "classroom_profile_register", label: "Create/Edit Trainee Profile & Register on Behalf" },
+  { key: "classroom_checkin_reminder", label: "Assisted Check-in & Feedback Reminder Emails" },
+  { key: "assign_business_roles", label: "Assign Business Roles (client, report_viewer only)" },
+];
+
+async function loadRbacPolicy() {
+  const tbody = document.getElementById("rbacMatrixBody");
+  const msg = document.getElementById("rbacStatusMsg");
+  if (!tbody) return;
+  if (msg) msg.classList.add("hidden");
+
+  try {
+    const token = getAdminToken();
+    const res = await fetch("/api/admin/rbac", {
+      credentials: "same-origin",
+      headers: token ? { Authorization: `Bearer ${token}` } : {},
+    });
+    const json = await res.json();
+    if (!res.ok || !json.success) throw new Error(json?.error || "Failed to load RBAC policy.");
+
+    const policy = json.data?.policy || {};
+    tbody.innerHTML = RBAC_CAPABILITY_LABELS.map((cap) => {
+      const cells = ["pdadmin", "report_viewer", "client"].map((role) => {
+        const checked = policy[role]?.[cap.key] === true ? "checked" : "";
+        return `<td style="padding: 10px 12px; text-align: center;">
+          <input type="checkbox" class="rbac-toggle" data-role="${role}" data-key="${cap.key}" ${checked} aria-label="${role} ${cap.key}" />
+        </td>`;
+      }).join("");
+
+      return `<tr style="border-bottom: 1px solid #e2e8f0;">
+        <td style="padding: 10px 12px;">
+          <div style="font-weight: 600; color: #0f172a;">${escapeHtml(cap.label)}</div>
+          <div class="small muted"><code>${escapeHtml(cap.key)}</code></div>
+        </td>
+        <td style="padding: 10px 12px; text-align: center;">
+          <span class="pill" style="background:#dcfce7;color:#166534;">🔒 Always Enabled</span>
+        </td>
+        ${cells}
+      </tr>`;
+    }).join("");
+  } catch (err) {
+    if (msg) {
+      msg.className = "empty bad";
+      msg.innerText = err?.message || String(err);
+      msg.classList.remove("hidden");
+    }
+  }
+}
+
+async function saveRbacPolicyAdmin(btn) {
+  const msg = document.getElementById("rbacStatusMsg");
+  const toggles = document.querySelectorAll(".rbac-toggle");
+  const policy = { pdadmin: {}, report_viewer: {}, client: {} };
+  toggles.forEach((el) => {
+    const role = el.dataset.role;
+    const key = el.dataset.key;
+    if (role && key && policy[role]) {
+      policy[role][key] = Boolean(el.checked);
+    }
+  });
+
+  if (btn) btn.disabled = true;
+  try {
+    const token = getAdminToken();
+    const res = await fetch("/api/admin/rbac", {
+      method: "POST",
+      credentials: "same-origin",
+      headers: {
+        "content-type": "application/json",
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      },
+      body: JSON.stringify({ policy }),
+    });
+    const json = await res.json();
+    if (!res.ok || !json.success) throw new Error(json?.error || "Failed to save RBAC policy.");
+    if (msg) {
+      msg.className = "empty ok";
+      msg.innerText = "RBAC policy saved successfully.";
+      msg.classList.remove("hidden");
+    }
+  } catch (err) {
+    if (msg) {
+      msg.className = "empty bad";
+      msg.innerText = err?.message || String(err);
+      msg.classList.remove("hidden");
+    }
+  } finally {
+    if (btn) btn.disabled = false;
+  }
+}
+// ---- End RBAC Permissions Tab ----
+
 function startAdminApp() {
   boot();
 }
@@ -2444,6 +2575,8 @@ Object.assign(window, {
   setPendingOrgsSort,
   debounceTraineeUsedOrgSearch,
   loadPendingOrgs,
+  loadRbacPolicy,
+  saveRbacPolicyAdmin,
   openBatchReassignModal,
   closeBatchReassignModal,
   toggleSelectAllReassignTrainees,

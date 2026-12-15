@@ -222,6 +222,9 @@
           <button class="tab" id="tabPendingOrgs" onclick="showTab('pendingOrgs')">
             <i class="fas fa-building me-2"></i>Pending Orgs
           </button>
+          <button class="tab" id="tabRbac" onclick="showTab('rbac')">
+            <i class="fas fa-sliders-h me-2"></i>RBAC
+          </button>
         </div>
 
         <section id="panelStatus" class="panel active">
@@ -303,6 +306,9 @@
                     </label>
                     <label style="display:flex; align-items:center; gap:5px; font-size:13px; cursor:pointer;">
                       <input type="checkbox" id="chkRoleReport" value="report_viewer"> 📊 Report Viewer
+                    </label>
+                    <label style="display:flex; align-items:center; gap:5px; font-size:13px; cursor:pointer;">
+                      <input type="checkbox" id="chkRolePdadmin" value="pdadmin"> 📋 PDAdmin
                     </label>
                     <label style="display:flex; align-items:center; gap:5px; font-size:13px; cursor:pointer;">
                       <input type="checkbox" id="chkRoleAdmin" value="admin"> 🛡️ Admin
@@ -411,6 +417,9 @@
                     </label>
                     <label style="display:flex; align-items:center; gap:5px; font-size:13px; cursor:pointer;">
                       <input type="checkbox" id="modalChkRoleReport" value="report_viewer"> 📊 Report Viewer
+                    </label>
+                    <label style="display:flex; align-items:center; gap:5px; font-size:13px; cursor:pointer;">
+                      <input type="checkbox" id="modalChkRolePdadmin" value="pdadmin"> 📋 PDAdmin
                     </label>
                     <label style="display:flex; align-items:center; gap:5px; font-size:13px; cursor:pointer;">
                       <input type="checkbox" id="modalChkRoleAdmin" value="admin"> 🛡️ Admin
@@ -847,6 +856,41 @@
               <button onclick="updateAdminPin(this)">Save PIN</button>
             </div>
             <div id="changePinMsg" class="empty hidden" style="margin-top: 10px; width: 100%;"></div>
+          </div>
+        </section>
+
+        <section id="panelRbac" class="panel">
+          <div class="card">
+            <div class="status-actions">
+              <div>
+                <h2><i class="fas fa-sliders-h me-2"></i>Dynamic RBAC Permissions</h2>
+                <p class="small muted">
+                  Configure operational capabilities for business roles (<code>pdadmin</code>, <code>report_viewer</code>, <code>client</code>).
+                  <code>super_user</code> and <code>admin</code> are locked <b>enabled</b> to prevent accidental lockout.
+                </p>
+              </div>
+              <div class="toolbar action-toolbar">
+                <button onclick="loadRbacPolicy()">&#8635; Refresh</button>
+                <button id="rbacSaveBtn" class="primary" onclick="saveRbacPolicyAdmin(this)">
+                  <i class="fas fa-save me-1"></i> Save RBAC Policy
+                </button>
+              </div>
+            </div>
+            <div id="rbacStatusMsg" class="empty hidden" style="margin-top: 12px;"></div>
+            <div style="overflow-x: auto; margin-top: 16px;">
+              <table style="width: 100%; border-collapse: collapse; font-size: 13px;">
+                <thead>
+                  <tr style="background: #f8fafc; border-bottom: 2px solid #e2e8f0; text-align: left;">
+                    <th style="padding: 10px 12px;">Capability</th>
+                    <th style="padding: 10px 12px; text-align: center;">⚡ Super User / 🛡️ Admin</th>
+                    <th style="padding: 10px 12px; text-align: center;">📋 PDAdmin</th>
+                    <th style="padding: 10px 12px; text-align: center;">📊 Report Viewer</th>
+                    <th style="padding: 10px 12px; text-align: center;">🏢 Client</th>
+                  </tr>
+                </thead>
+                <tbody id="rbacMatrixBody"></tbody>
+              </table>
+            </div>
           </div>
         </section>
       </section>

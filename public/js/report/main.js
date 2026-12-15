@@ -1,6 +1,7 @@
 import { escapeHtml } from "/js/shared/dom.js";
 import { initScrollReveal } from "/js/shared/scroll-reveal.js";
 import { sendAccessLog } from "/js/shared/access-log.js";
+import { generateQrSvg } from "/js/shared/qr.js";
 
 const REPORT_TOKEN_KEY = "pdhub_report_token";
 const REPORT_EXP_KEY = "pdhub_report_exp";
@@ -11,6 +12,12 @@ let allSectionsData = [];
 let currentFilter = "all";
 let currentModalSection = null;
 let detailModal = null;
+let livePermissions = {
+  classroom_view_export: true,
+  classroom_profile_register: false,
+  classroom_checkin_reminder: false,
+  assign_business_roles: false
+};
 
 function getReportToken() {
   let token = localStorage.getItem(REPORT_TOKEN_KEY) || sessionStorage.getItem(REPORT_TOKEN_KEY) || "";
@@ -24,7 +31,7 @@ function getReportToken() {
     let roles = [];
     try { roles = JSON.parse(userRolesJson); } catch (_) {}
 
-    if (fallbackToken && (roles.includes("report_viewer") || roles.includes("admin") || roles.includes("super_user"))) {
+    if (fallbackToken && (roles.includes("report_viewer") || roles.includes("pdadmin") || roles.includes("admin") || roles.includes("super_user"))) {
       token = fallbackToken;
       const email = localStorage.getItem("userEmail") || localStorage.getItem("adminEmail") || "";
       const expIso = new Date(Date.now() + 8 * 3600 * 1000).toISOString();
@@ -32,12 +39,11 @@ function getReportToken() {
         token,
         expiresAt: expIso,
         email,
-        role: roles.includes("super_user") ? "super_user" : roles.includes("admin") ? "admin" : "report_viewer"
+        role: roles.includes("super_user") ? "super_user" : roles.includes("admin") ? "admin" : roles.includes("pdadmin") ? "pdadmin" : "report_viewer"
       });
       return token;
     }
 
-    clearReportSession();
     return "";
   }
   return token;
@@ -118,9 +124,39 @@ async function checkAutoLogin() {
     document.getElementById("logoutBtn").classList.remove("hidden");
     document.getElementById("profileBtn").classList.remove("hidden");
     await loadReportData();
-  } else {
-    showPane("loginCard");
+    return;
   }
+
+  try {
+    const res = await fetch("/api/auth/me", { credentials: "same-origin" });
+    const me = await res.json();
+    if (me?.authenticated && me.email) {
+      if (me.permissions?.classroom_view_export) {
+        const roles = Array.isArray(me.roles) ? me.roles : [];
+        localStorage.setItem("pdhub_report_email", me.email);
+        localStorage.setItem("pdhub_report_role", roles.includes("super_user") ? "super_user" : roles.includes("admin") ? "admin" : roles.includes("pdadmin") ? "pdadmin" : "report_viewer");
+        localStorage.setItem("userEmail", me.email);
+        localStorage.setItem("userRoles", JSON.stringify(roles));
+        showPane("reportApp");
+        document.getElementById("logoutBtn").classList.remove("hidden");
+        document.getElementById("profileBtn").classList.remove("hidden");
+        await loadReportData();
+        return;
+      }
+      showLoginMsg(
+        `Access Denied: Tài khoản (${me.email}) chưa được cấp quyền truy cập Classroom Management.`,
+        "bad"
+      );
+      showPane("loginCard");
+      return;
+    }
+  } catch (_) {}
+
+  if (urlParams.get("local_login") === "1") {
+    showPane("loginCard");
+    return;
+  }
+  window.location.replace("/?next=" + encodeURIComponent(window.location.pathname + window.location.search));
 }
 
 function showPane(id) {
@@ -515,20 +551,24 @@ async function loginWithDebugToken() {
 async function loadReportData() {
   showLoader(true, "Đang tải danh sách báo cáo lớp học...");
   const token = getReportToken();
-  if (!token) {
-    showPane("loginCard");
-    return;
-  }
 
   try {
     const res = await fetch("/api/report/report-data", {
-      headers: { Authorization: "Bearer " + token },
+      credentials: "same-origin",
+      headers: token ? { Authorization: "Bearer " + token } : {},
     });
     const json = await res.json().catch(() => ({}));
     if (!res.ok || !json.success)
       throw new Error(json.error || "Không thể tải dữ liệu báo cáo.");
 
     allSectionsData = json.data || [];
+    if (json.permissions) {
+      livePermissions = json.permissions;
+    }
+    const bizBtn = document.getElementById("btnOpenBusinessRoles");
+    if (bizBtn) {
+      bizBtn.classList.toggle("hidden", !livePermissions.assign_business_roles);
+    }
     renderCards();
   } catch (err) {
     showLoginMsg("Lỗi dữ liệu: " + err.message, "bad");
@@ -736,6 +776,8 @@ function openClassDetail(sectionId) {
     sec.registeredCount;
   document.getElementById("modalClassFbCount").innerText =
     sec.feedbackCount;
+
+  applyStaffToolbarPermissions(sec);
 
   // Reset report tab state on modal open
   const reportEmailSwitch = document.getElementById("reportShowEmail");
@@ -1245,6 +1287,13 @@ async function refreshClassDetail(btnEl) {
       throw new Error(json.error || "Failed to reload report data.");
 
     allSectionsData = json.data || [];
+    if (json.permissions) {
+      livePermissions = json.permissions;
+    }
+    const bizBtn = document.getElementById("btnOpenBusinessRoles");
+    if (bizBtn) {
+      bizBtn.classList.toggle("hidden", !livePermissions.assign_business_roles);
+    }
     renderCards();
 
     const updatedSec = allSectionsData.find(
@@ -2209,6 +2258,344 @@ if (document.readyState === "loading") {
   bootReportPortal();
 }
 
+// ---- M7.2 Classroom Operations, QR & Conditional Role Assignment ----
+function openCheckinQrModal() {
+  const url = `${window.location.origin}/trainee/?action=checkin`;
+  const svgBox = document.getElementById("checkinQrSvgBox");
+  const urlInput = document.getElementById("checkinQrUrlInput");
+  const copyMsg = document.getElementById("checkinQrCopyMsg");
+  if (svgBox) svgBox.innerHTML = generateQrSvg(url, { size: 220 });
+  if (urlInput) urlInput.value = url;
+  if (copyMsg) copyMsg.classList.add("hidden");
+  const modalEl = document.getElementById("checkinQrModal");
+  if (modalEl && window.bootstrap?.Modal) {
+    window.bootstrap.Modal.getOrCreateInstance(modalEl).show();
+  }
+}
+
+async function copyCheckinQrLink() {
+  const urlInput = document.getElementById("checkinQrUrlInput");
+  const copyMsg = document.getElementById("checkinQrCopyMsg");
+  if (!urlInput) return;
+  try {
+    await navigator.clipboard.writeText(urlInput.value);
+    if (copyMsg) copyMsg.classList.remove("hidden");
+  } catch (_) {
+    urlInput.select();
+    document.execCommand("copy");
+    if (copyMsg) copyMsg.classList.remove("hidden");
+  }
+}
+
+function clearReportFilters() {
+  const courseInput = document.getElementById("filterCourseName");
+  const dateFrom = document.getElementById("filterDateFrom");
+  const dateTo = document.getElementById("filterDateTo");
+  const sortSel = document.getElementById("sortSections");
+  if (courseInput) courseInput.value = "";
+  if (dateFrom) dateFrom.value = "";
+  if (dateTo) dateTo.value = "";
+  if (sortSel) sortSel.value = "newest";
+  filterSections("all");
+}
+
+function applyStaffToolbarPermissions(sec) {
+  const toolbar = document.getElementById("staffOpsToolbar");
+  const btnProfileReg = document.getElementById("btnStaffProfileReg");
+  const btnCheckin = document.getElementById("btnStaffAssistedCheckin");
+  const btnReminder = document.getElementById("btnStaffFeedbackReminder");
+  const badge = document.getElementById("modalLastRemindedBadge");
+
+  const canProfile = Boolean(livePermissions.classroom_profile_register);
+  const canCheckin = Boolean(livePermissions.classroom_checkin_reminder);
+
+  if (btnProfileReg) btnProfileReg.classList.toggle("hidden", !canProfile);
+  if (btnCheckin) btnCheckin.classList.toggle("hidden", !canCheckin);
+  if (btnReminder) btnReminder.classList.toggle("hidden", !canCheckin);
+  if (toolbar) toolbar.classList.toggle("hidden", !canProfile && !canCheckin);
+
+  if (badge) {
+    if (sec?.lastRemindedAt) {
+      const dt = new Date(sec.lastRemindedAt);
+      const formatted = Number.isNaN(dt.getTime()) ? String(sec.lastRemindedAt) : dt.toLocaleString("vi-VN");
+      badge.textContent = `Đã nhắc lúc ${formatted}`;
+      badge.classList.remove("hidden");
+    } else {
+      badge.textContent = "";
+      badge.classList.add("hidden");
+    }
+  }
+}
+
+function showStaffModalMsg(id, msg, type = "danger") {
+  const el = document.getElementById(id);
+  if (!el) return;
+  if (!msg) {
+    el.className = "alert d-none small py-2 px-3 mb-3";
+    el.textContent = "";
+    return;
+  }
+  el.className = `alert alert-${type} small py-2 px-3 mb-3`;
+  el.textContent = msg;
+}
+
+function openStaffRegisterModal() {
+  showStaffModalMsg("staffRegMsg", "");
+  const modalEl = document.getElementById("staffRegisterModal");
+  if (modalEl && window.bootstrap?.Modal) {
+    window.bootstrap.Modal.getOrCreateInstance(modalEl).show();
+  }
+}
+
+async function lookupStaffTraineeProfile() {
+  const email = String(document.getElementById("staffRegEmail")?.value || "").trim().toLowerCase();
+  if (!email) return showStaffModalMsg("staffRegMsg", "Enter trainee email first.");
+  showStaffModalMsg("staffRegMsg", "");
+  try {
+    const token = getReportToken();
+    const res = await fetch(`/api/report/trainee-profile?email=${encodeURIComponent(email)}`, {
+      credentials: "same-origin",
+      headers: token ? { Authorization: `Bearer ${token}` } : {},
+    });
+    const json = await res.json();
+    if (!res.ok || !json.success) throw new Error(json?.error || "Lookup failed.");
+    const p = json.data?.profile;
+    if (!p) {
+      showStaffModalMsg("staffRegMsg", "Profile not found. Fill details below and click Save Profile.", "warning");
+      return;
+    }
+    if (document.getElementById("staffRegName")) document.getElementById("staffRegName").value = p["trainee full name"] || p.full_name || "";
+    if (document.getElementById("staffRegPhone")) document.getElementById("staffRegPhone").value = p["trainee phone"] || p["phone number"] || p.phone || "";
+    if (document.getElementById("staffRegGender")) document.getElementById("staffRegGender").value = p["gender"] || "Male";
+    if (document.getElementById("staffRegOrg")) document.getElementById("staffRegOrg").value = p["trainee organization id"] || p["trainee organization new"] || p["organization id"] || p["organization name"] || "";
+    if (document.getElementById("staffRegPosition")) document.getElementById("staffRegPosition").value = p["trainee position"] || p["position"] || "";
+    showStaffModalMsg("staffRegMsg", "Existing trainee profile loaded.", "success");
+  } catch (err) {
+    showStaffModalMsg("staffRegMsg", err?.message || String(err));
+  }
+}
+
+async function saveStaffTraineeProfile(btn) {
+  const email = String(document.getElementById("staffRegEmail")?.value || "").trim().toLowerCase();
+  if (!email) return showStaffModalMsg("staffRegMsg", "Trainee email is required.");
+  if (btn) btn.disabled = true;
+  try {
+    const token = getReportToken();
+    const res = await fetch("/api/report/trainee-profile", {
+      method: "POST",
+      credentials: "same-origin",
+      headers: {
+        "content-type": "application/json",
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      },
+      body: JSON.stringify({
+        email,
+        fullName: document.getElementById("staffRegName")?.value || "",
+        phone: document.getElementById("staffRegPhone")?.value || "",
+        gender: document.getElementById("staffRegGender")?.value || "Male",
+        organizationId: document.getElementById("staffRegOrg")?.value || "",
+        position: document.getElementById("staffRegPosition")?.value || "",
+      }),
+    });
+    const json = await res.json();
+    if (!res.ok || !json.success) throw new Error(json?.error || "Failed to save profile.");
+    showStaffModalMsg("staffRegMsg", "Trainee profile saved.", "success");
+  } catch (err) {
+    showStaffModalMsg("staffRegMsg", err?.message || String(err));
+  } finally {
+    if (btn) btn.disabled = false;
+  }
+}
+
+async function submitRegisterOnBehalf(btn) {
+  const email = String(document.getElementById("staffRegEmail")?.value || "").trim().toLowerCase();
+  const sectionId = currentModalSection?.sectionId || "";
+  if (!email || !sectionId) return showStaffModalMsg("staffRegMsg", "Trainee email and active section are required.");
+  if (btn) btn.disabled = true;
+  try {
+    const token = getReportToken();
+    const res = await fetch("/api/report/register-on-behalf", {
+      method: "POST",
+      credentials: "same-origin",
+      headers: {
+        "content-type": "application/json",
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      },
+      body: JSON.stringify({ email, sectionId, overrideCapacity: true, overrideWindow: true }),
+    });
+    const json = await res.json();
+    if (!res.ok || !json.success) throw new Error(json?.error || "Registration failed.");
+    showStaffModalMsg("staffRegMsg", `Registered ${email} (${json.data?.status || "Success"}).`, "success");
+    await loadReportData();
+  } catch (err) {
+    showStaffModalMsg("staffRegMsg", err?.message || String(err));
+  } finally {
+    if (btn) btn.disabled = false;
+  }
+}
+
+function openAssistedCheckinModal() {
+  showStaffModalMsg("assistedCheckinMsg", "");
+  const sel = document.getElementById("assistedCheckinSlot");
+  const slots = currentModalSection?.checkinSlots || currentModalSection?.slots || [];
+  if (sel) {
+    sel.innerHTML = slots.length
+      ? slots.map((s) => `<option value="${escapeHtml(s.slotId || s.id)}">${escapeHtml(s.dateStr || s.date || s.slotId || s.id)} (${escapeHtml(s.validFrom ? `${s.validFrom} - ${s.validTo || ""}` : (s.type || "Slot"))})</option>`).join("")
+      : '<option value="">No check-in slots</option>';
+  }
+  const modalEl = document.getElementById("assistedCheckinModal");
+  if (modalEl && window.bootstrap?.Modal) {
+    window.bootstrap.Modal.getOrCreateInstance(modalEl).show();
+  }
+}
+
+async function submitAssistedCheckin(btn) {
+  const email = String(document.getElementById("assistedCheckinEmail")?.value || "").trim().toLowerCase();
+  const slotId = String(document.getElementById("assistedCheckinSlot")?.value || "").trim();
+  const sectionId = currentModalSection?.sectionId || "";
+  if (!email || !slotId || !sectionId) return showStaffModalMsg("assistedCheckinMsg", "Email and check-in slot are required.");
+  if (btn) btn.disabled = true;
+  try {
+    const token = getReportToken();
+    const res = await fetch("/api/report/assisted-checkin", {
+      method: "POST",
+      credentials: "same-origin",
+      headers: {
+        "content-type": "application/json",
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      },
+      body: JSON.stringify({ email, sectionId, slotId }),
+    });
+    const json = await res.json();
+    if (!res.ok || !json.success) throw new Error(json?.error || "Assisted check-in failed.");
+    showStaffModalMsg("assistedCheckinMsg", `Assisted check-in recorded for ${email}.`, "success");
+    await loadReportData();
+  } catch (err) {
+    showStaffModalMsg("assistedCheckinMsg", err?.message || String(err));
+  } finally {
+    if (btn) btn.disabled = false;
+  }
+}
+
+async function sendSectionFeedbackReminder(btn) {
+  if (!currentModalSection) return;
+  const regs = currentModalSection.trainees || currentModalSection.registrations || [];
+  const emails = regs.map((r) => r.email).filter(Boolean);
+  if (emails.length === 0) {
+    alert("Không có học viên đã đăng ký để gửi nhắc nhở.");
+    return;
+  }
+  if (btn) btn.disabled = true;
+  try {
+    const token = getReportToken();
+    const res = await fetch("/api/report/feedback-reminder", {
+      method: "POST",
+      credentials: "same-origin",
+      headers: {
+        "content-type": "application/json",
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      },
+      body: JSON.stringify({
+        sectionId: currentModalSection.sectionId,
+        sectionName: currentModalSection.courseName,
+        emails,
+      }),
+    });
+    const json = await res.json();
+    if (!res.ok || !json.success) throw new Error(json?.error || "Failed to send reminders.");
+    currentModalSection.lastRemindedAt = json.data?.remindedAt || new Date().toISOString();
+    applyStaffToolbarPermissions(currentModalSection);
+  } catch (err) {
+    alert(err?.message || String(err));
+  } finally {
+    if (btn) btn.disabled = false;
+  }
+}
+
+async function openBusinessRolesModal() {
+  showStaffModalMsg("businessRolesMsg", "");
+  const modalEl = document.getElementById("businessRolesModal");
+  if (modalEl && window.bootstrap?.Modal) {
+    window.bootstrap.Modal.getOrCreateInstance(modalEl).show();
+  }
+  await loadBusinessRoles();
+}
+
+async function loadBusinessRoles() {
+  const tbody = document.getElementById("businessRolesList");
+  if (!tbody) return;
+  try {
+    const token = getReportToken();
+    const res = await fetch("/api/report/business-roles", {
+      credentials: "same-origin",
+      headers: token ? { Authorization: `Bearer ${token}` } : {},
+    });
+    const json = await res.json();
+    if (!res.ok || !json.success) throw new Error(json?.error || "Failed to load roles.");
+    const users = json.data?.users || [];
+    tbody.innerHTML = users.map((u) => {
+      const actionBtn = u.editable
+        ? `<button type="button" class="btn btn-outline-danger btn-xs py-0 px-2 js-revoke-biz-role" data-email="${escapeHtml(u.email)}">Revoke</button>`
+        : '<span class="text-muted">Protected</span>';
+      return `<tr>
+        <td>${escapeHtml(u.email)}</td>
+        <td>${(u.roles || []).map((r) => `<span class="badge bg-light text-dark border me-1">${escapeHtml(r)}</span>`).join("")}</td>
+        <td>${actionBtn}</td>
+      </tr>`;
+    }).join("");
+    tbody.querySelectorAll(".js-revoke-biz-role").forEach((btn) => {
+      btn.addEventListener("click", () => deleteBusinessRoleEntry(btn.dataset.email));
+    });
+  } catch (err) {
+    showStaffModalMsg("businessRolesMsg", err?.message || String(err));
+  }
+}
+
+async function saveBusinessRoles(btn) {
+  const email = String(document.getElementById("bizRoleEmail")?.value || "").trim().toLowerCase();
+  const roles = [];
+  if (document.getElementById("bizChkClient")?.checked) roles.push("client");
+  if (document.getElementById("bizChkReportViewer")?.checked) roles.push("report_viewer");
+  if (!email || roles.length === 0) return showStaffModalMsg("businessRolesMsg", "Email and at least one business role are required.");
+  if (btn) btn.disabled = true;
+  try {
+    const token = getReportToken();
+    const res = await fetch("/api/report/business-roles", {
+      method: "POST",
+      credentials: "same-origin",
+      headers: {
+        "content-type": "application/json",
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      },
+      body: JSON.stringify({ email, roles }),
+    });
+    const json = await res.json();
+    if (!res.ok || !json.success) throw new Error(json?.error || "Failed to save business roles.");
+    showStaffModalMsg("businessRolesMsg", `Saved roles for ${email}.`, "success");
+    await loadBusinessRoles();
+  } catch (err) {
+    showStaffModalMsg("businessRolesMsg", err?.message || String(err));
+  } finally {
+    if (btn) btn.disabled = false;
+  }
+}
+
+async function deleteBusinessRoleEntry(email) {
+  try {
+    const token = getReportToken();
+    const res = await fetch(`/api/report/business-roles?email=${encodeURIComponent(email)}`, {
+      method: "DELETE",
+      credentials: "same-origin",
+      headers: token ? { Authorization: `Bearer ${token}` } : {},
+    });
+    const json = await res.json();
+    if (!res.ok || !json.success) throw new Error(json?.error || "Failed to revoke role.");
+    await loadBusinessRoles();
+  } catch (err) {
+    showStaffModalMsg("businessRolesMsg", err?.message || String(err));
+  }
+}
+
 sendAccessLog({
   page: "report",
   scope: "admin",
@@ -2244,5 +2631,18 @@ Object.assign(window, {
   onReportRoundChange,
   toggleShowAllQuotes,
   loadReportFeedbackSummary,
-  printClassReport
+  printClassReport,
+  openCheckinQrModal,
+  copyCheckinQrLink,
+  clearReportFilters,
+  openStaffRegisterModal,
+  lookupStaffTraineeProfile,
+  saveStaffTraineeProfile,
+  submitRegisterOnBehalf,
+  openAssistedCheckinModal,
+  submitAssistedCheckin,
+  sendSectionFeedbackReminder,
+  openBusinessRolesModal,
+  saveBusinessRoles,
+  deleteBusinessRoleEntry
 });

@@ -257,3 +257,63 @@ export async function submitTraineeCheckinPsql(env, email, sectionId, slotId, in
     googleUpdatedCells: dbResult ? 1 : 0
   };
 }
+
+export async function submitAssistedCheckinPsql(env, email, sectionId, slotId, dryRun = false) {
+  const clean = cleanEmail(email);
+  const safeSectionId = String(sectionId || "").trim();
+  const safeSlotId = String(slotId || "").trim();
+
+  const registration = await getRegistrationPsql(env, clean, safeSectionId, { bypassCache: true });
+  if (!registration) {
+    return {
+      status: "Forbidden",
+      message: "Trainee is not registered for this section.",
+      sectionId: safeSectionId,
+      slotId: safeSlotId,
+      checkedIn: false
+    };
+  }
+
+  const slot = await getCheckinSlotPsql(env, safeSlotId);
+  if (!slot || String(slot["section id"] || slot["section_id"] || "").trim() !== safeSectionId) {
+    return {
+      status: "Slot Not Found",
+      message: "Check-in slot not found for this section.",
+      sectionId: safeSectionId,
+      slotId: safeSlotId,
+      checkedIn: false
+    };
+  }
+
+  const existingLog = await getCheckinLogPsql(env, clean, safeSlotId, { bypassCache: true });
+  if (existingLog) {
+    return {
+      status: "Already Checked In",
+      message: "Trainee has already checked in for this slot.",
+      sectionId: safeSectionId,
+      slotId: safeSlotId,
+      checkedIn: true,
+      duplicate: true
+    };
+  }
+
+  let dbResult = null;
+  const sectionAttendeeId = `${clean}_${safeSlotId}`;
+  if (!dryRun) {
+    dbResult = await insertCheckinLogPsql(env, clean, safeSectionId, safeSlotId, {
+      "section attendee id": sectionAttendeeId,
+      "checkin time stamp": nowVietnamLocal()
+    });
+  }
+
+  return {
+    status: "Success",
+    message: dryRun ? "Dry run OK." : "Assisted check-in recorded.",
+    sectionId: safeSectionId,
+    slotId: safeSlotId,
+    traineeEmail: clean,
+    checkedIn: !dryRun,
+    dryRun,
+    googleUpdatedCells: dbResult ? 1 : 0
+  };
+}

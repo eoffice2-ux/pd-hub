@@ -4,7 +4,7 @@ import { generateOtp, getOtpTtlSeconds, isRealOtpEnabled, sendOtpEmail, storeOtp
 import { appendAppLog } from "../../_lib/app-logs.js";
 import { getUserRoles } from "../../_lib/user-roles.js";
 
-const ALLOWED_PUBLIC_OTP_SCOPES = ["client", "trainee"];
+const ALLOWED_PUBLIC_OTP_SCOPES = ["client", "trainee", "hub"];
 
 export async function onRequestPost(context) {
   const env = context.env || {};

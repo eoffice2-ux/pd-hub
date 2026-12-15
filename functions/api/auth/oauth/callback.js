@@ -1,6 +1,6 @@
 import { getOAuthSettings } from "../../../_lib/repos/system-settings-repo.js";
 import { getUserRoles } from "../../../_lib/user-roles.js";
-import { issueSessionToken, normalizeEmail, timingSafeEqual, verifyHmacPayload } from "../../../_lib/security.js";
+import { buildSessionCookieHeader, issueSessionToken, normalizeEmail, sanitizeNextPath, timingSafeEqual, verifyHmacPayload } from "../../../_lib/security.js";
 import { appendAppLog } from "../../../_lib/app-logs.js";
 import { resolveAllowedOAuthOrigin, resolveOAuthRedirectUri } from "./login.js";
 
@@ -49,12 +49,13 @@ export async function onRequestGet(context) {
   const stateVerification = await verifyHmacPayload(stateStr, env);
   const state = stateVerification.ok ? stateVerification.payload : { portal: "trainee", provider: "google" };
 
-  const ALLOWED_PORTALS = ["trainee", "client", "report", "admin"];
+  const ALLOWED_PORTALS = ["hub", "trainee", "client", "report", "admin"];
   const rawPortal = String(state.portal || "trainee").toLowerCase().trim();
   const portal = ALLOWED_PORTALS.includes(rawPortal) ? rawPortal : "trainee";
   const provider = String(state.provider || "google").toLowerCase().trim();
   const origin = resolveAllowedOAuthOrigin(request, env, state.origin);
-  const portalPath = portal === "admin" ? "/admin" : (portal === "report" ? "/report.html" : (portal === "client" ? "/client" : "/trainee"));
+  const nextPath = sanitizeNextPath(state.next || "");
+  const portalPath = portal === "hub" ? "/" : (portal === "admin" ? "/admin" : (portal === "report" ? "/report.html" : (portal === "client" ? "/client" : "/trainee")));
 
   const secureFlag = url.protocol === "https:" ? "; Secure" : "";
   const clearNonceCookie = `pd_oauth_nonce=; Path=/api/auth/oauth; HttpOnly; SameSite=Lax; Max-Age=0${secureFlag}`;
@@ -167,7 +168,7 @@ export async function onRequestGet(context) {
     let targetPortal = portal;
     let accessDenied = false;
 
-    if (targetPortal === "report" && !roles.includes("report_viewer") && !roles.includes("admin") && !roles.includes("super_user")) {
+    if (targetPortal === "report" && !roles.includes("report_viewer") && !roles.includes("pdadmin") && !roles.includes("admin") && !roles.includes("super_user")) {
       accessDenied = true;
     } else if (targetPortal === "admin" && !roles.includes("admin") && !roles.includes("super_user")) {
       accessDenied = true;
@@ -201,8 +202,11 @@ export async function onRequestGet(context) {
       } else if (portal === "client") {
         destPath = `/client?access_denied=1&email=${encodeURIComponent(verifiedEmail)}`;
       }
+    } else if (nextPath) {
+      destPath = nextPath;
     } else {
-      if (targetPortal === "client") destPath = "/client";
+      if (targetPortal === "hub") destPath = "/";
+      else if (targetPortal === "client") destPath = "/client";
       else if (targetPortal === "report") destPath = "/report.html";
       else if (targetPortal === "admin") destPath = "/admin";
     }
@@ -253,12 +257,12 @@ export async function onRequestGet(context) {
         localStorage.removeItem("adminEmail");
       }
 
-      // 2. Report Portal Keys (if authorized)
-      if (roles.includes("report_viewer") || roles.includes("admin") || roles.includes("super_user")) {
+      // 2. Report / Classroom Management Portal Keys (if authorized)
+      if (roles.includes("report_viewer") || roles.includes("pdadmin") || roles.includes("admin") || roles.includes("super_user")) {
         localStorage.setItem("pdhub_report_token", token);
         localStorage.setItem("pdhub_report_exp", expiresAt);
         localStorage.setItem("pdhub_report_email", email);
-        localStorage.setItem("pdhub_report_role", roles.includes("super_user") ? "super_user" : roles.includes("admin") ? "admin" : "report_viewer");
+        localStorage.setItem("pdhub_report_role", roles.includes("super_user") ? "super_user" : roles.includes("admin") ? "admin" : roles.includes("pdadmin") ? "pdadmin" : "report_viewer");
       } else {
         localStorage.removeItem("pdhub_report_token");
         localStorage.removeItem("pdhub_report_exp");
@@ -304,7 +308,7 @@ export async function onRequestGet(context) {
       "content-type": "text/html; charset=utf-8",
       "cache-control": "no-store"
     });
-    headers.append("set-cookie", `pd_session=${cookieVal}; Path=/; Max-Age=28800; HttpOnly; SameSite=Lax${secureFlag}`);
+    headers.append("set-cookie", buildSessionCookieHeader(sessionRes.token, request, sessionRes.expiresInSeconds));
     headers.append("set-cookie", clearNonceCookie);
 
     return new Response(html, { headers });

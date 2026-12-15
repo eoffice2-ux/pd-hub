@@ -1,3 +1,6 @@
+import { getRbacPolicy, resolveUserPermissions } from "./auth/rbac-service.js";
+import { getUserRoles } from "./user-roles.js";
+
 const DEFAULT_SESSION_TTL_SECONDS = 8 * 60 * 60;
 const ADMIN_SCOPE = "admin";
 
@@ -98,7 +101,24 @@ export async function readJson(request) {
   }
 }
 
-const ALLOWED_TOKEN_SCOPES = ["client", "trainee", "admin", "super_user", "report_viewer"];
+const ALLOWED_TOKEN_SCOPES = ["client", "trainee", "admin", "super_user", "report_viewer", "report", "pdadmin", "hub"];
+
+export function sanitizeNextPath(raw) {
+  const val = String(raw || "").trim();
+  if (!val) return "";
+  if (/^\/(?!\/)[^\x00-\x1f\\]*$/.test(val)) return val;
+  return "";
+}
+
+export function buildSessionCookieHeader(token, request, ttlSeconds = DEFAULT_SESSION_TTL_SECONDS) {
+  let isHttps = true;
+  try {
+    if (request?.url) isHttps = new URL(request.url).protocol === "https:";
+  } catch (_) {}
+  const secureFlag = isHttps ? "; Secure" : "";
+  const maxAge = Math.max(0, Number(ttlSeconds || DEFAULT_SESSION_TTL_SECONDS));
+  return `pd_session=${encodeURIComponent(String(token || ""))}; Path=/; Max-Age=${maxAge}; HttpOnly; SameSite=Lax${secureFlag}`;
+}
 
 export async function issueSessionToken(email, env = {}, scope = "client", extraRoles = []) {
   const cleanEmail = normalizeEmail(email);
@@ -209,7 +229,50 @@ export async function requireAdminSession(request, env = {}) {
 }
 
 export async function requireReportSession(request, env = {}) {
-  return requireSessionScope(request, env, ["report_viewer", ADMIN_SCOPE, "super_user"]);
+  return requireSessionScope(request, env, ["report_viewer", "pdadmin", ADMIN_SCOPE, "super_user"]);
+}
+
+export async function requirePermission(request, env = {}, permKey) {
+  const auth = await requireSessionScope(request, env, [
+    "trainee",
+    "client",
+    "report_viewer",
+    "pdadmin",
+    ADMIN_SCOPE,
+    "super_user",
+    "hub"
+  ]);
+  if (!auth.ok) return auth;
+
+  const email = normalizeEmail(auth.session?.email || "");
+  const isEnvAdmin = isAdminEmail(email, env);
+  let roles = [];
+  try {
+    roles = await getUserRoles(env, email);
+  } catch (_) {
+    roles = Array.isArray(auth.session?.roles) ? auth.session.roles : [];
+  }
+  const policy = await getRbacPolicy(env);
+  const permissions = resolveUserPermissions(roles, policy, isEnvAdmin);
+
+  if (!permissions[permKey]) {
+    return {
+      ok: false,
+      response: jsonResponse({
+        success: false,
+        error: `Forbidden. Missing required permission: ${permKey}`
+      }, 403)
+    };
+  }
+
+  return {
+    ok: true,
+    session: auth.session,
+    email,
+    roles,
+    permissions,
+    isEnvAdmin
+  };
 }
 
 export function getAdminEmails(env = {}) {

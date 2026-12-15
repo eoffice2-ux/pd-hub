@@ -11,10 +11,24 @@
       if (!rolesJson) return;
       let roles = [];
       try { roles = JSON.parse(rolesJson); } catch (_) { return; }
+      const headerInner = document.querySelector(".pd-oce-header-inner");
+      if (!headerInner) return;
+
+      const isAdmin = roles.includes("admin") || roles.includes("super_user");
+      if (isAdmin && !document.getElementById("hubAdminGear")) {
+        const gear = document.createElement("a");
+        gear.id = "hubAdminGear";
+        gear.href = "/admin/";
+        gear.className = "pd-admin-gear-link";
+        gear.setAttribute("aria-label", "Admin Panel");
+        gear.setAttribute("title", "Admin Panel");
+        gear.innerHTML = '<i class="fas fa-cog"></i>';
+        headerInner.appendChild(gear);
+      }
+
       if (!Array.isArray(roles) || roles.length <= 1) return;
 
-      const headerInner = document.querySelector(".pd-oce-header-inner");
-      if (!headerInner || document.getElementById("portalSwitcherDropdown")) return;
+      if (document.getElementById("portalSwitcherDropdown")) return;
 
       // Inject standalone CSS once
       if (!document.getElementById("portalSwitcherStyles")) {
@@ -135,7 +149,7 @@
       let activePortalLabel = "Portals";
       if (currentPath.includes("trainee")) activePortalLabel = "🎓 Trainee";
       else if (currentPath.includes("client")) activePortalLabel = "🏢 Client";
-      else if (currentPath.includes("report")) activePortalLabel = "📊 Report";
+      else if (currentPath.includes("report")) activePortalLabel = "📊 Classroom";
       else if (currentPath.includes("admin")) activePortalLabel = "🛡️ Admin";
 
       const wrapper = document.createElement("div");
@@ -148,8 +162,8 @@
       if (roles.includes("client")) {
         itemsHtml += `<li><a class="ps-item ${currentPath.includes('client') ? 'active' : ''}" href="/client"><i class="fas fa-building" style="color:#0284c7; width:16px; text-align:center;"></i><span>Client Portal</span></a></li>`;
       }
-      if (roles.includes("report_viewer") || roles.includes("admin") || roles.includes("super_user")) {
-        itemsHtml += `<li><a class="ps-item ${currentPath.includes('report') ? 'active' : ''}" href="/report.html"><i class="fas fa-chart-line" style="color:#16a34a; width:16px; text-align:center;"></i><span>Report Dashboard</span></a></li>`;
+      if (roles.includes("report_viewer") || roles.includes("pdadmin") || roles.includes("admin") || roles.includes("super_user")) {
+        itemsHtml += `<li><a class="ps-item ${currentPath.includes('report') ? 'active' : ''}" href="/report.html"><i class="fas fa-chalkboard-teacher" style="color:#16a34a; width:16px; text-align:center;"></i><span>Classroom Management</span></a></li>`;
       }
       if (roles.includes("admin") || roles.includes("super_user")) {
         itemsHtml += `<li><a class="ps-item ${currentPath.includes('admin') ? 'active' : ''}" href="/admin"><i class="fas fa-user-shield" style="color:#dc2626; width:16px; text-align:center;"></i><span>Admin Portal</span></a></li>`;
@@ -248,11 +262,11 @@
         localStorage.setItem("pdhub_admin_email", email);
         localStorage.setItem("pdhub_admin_role", roles.includes("super_user") ? "super_user" : "admin");
       }
-      if (roles.includes("report_viewer") || roles.includes("admin") || roles.includes("super_user")) {
+      if (roles.includes("report_viewer") || roles.includes("pdadmin") || roles.includes("admin") || roles.includes("super_user")) {
         localStorage.setItem("pdhub_report_token", token);
         localStorage.setItem("pdhub_report_exp", expiresAt);
         localStorage.setItem("pdhub_report_email", email);
-        localStorage.setItem("pdhub_report_role", roles.includes("super_user") ? "super_user" : roles.includes("admin") ? "admin" : "report_viewer");
+        localStorage.setItem("pdhub_report_role", roles.includes("super_user") ? "super_user" : roles.includes("admin") ? "admin" : roles.includes("pdadmin") ? "pdadmin" : "report_viewer");
       }
       if (roles.includes("trainee")) {
         localStorage.setItem("pdc_trainee_token", token);
