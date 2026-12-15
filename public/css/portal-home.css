@@ -1,24 +1,6 @@
-/* PD Hub — Home · Page-specific overrides on top of oce-theme.css */
+/* PD Hub — Home · Page-specific layout & portal cards */
 * {
   box-sizing: border-box;
-}
-body {
-  min-height: 100vh;
-  margin: 0;
-  background:
-    radial-gradient(
-      circle at top left,
-      rgba(79, 70, 229, 0.05),
-      transparent 35%
-    ),
-    radial-gradient(
-      circle at bottom right,
-      rgba(22, 163, 199, 0.04),
-      transparent 36%
-    ),
-    var(--pd-bg);
-  color: var(--pd-text);
-  font-family: var(--pd-body-font);
 }
 .en {
   font-style: italic;

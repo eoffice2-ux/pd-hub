@@ -175,6 +175,8 @@ function showPane(id) {
     .classList.toggle("hidden", id !== "reportProfile");
   const qrBtn = document.getElementById("btnShowCheckinQr");
   if (qrBtn) qrBtn.classList.toggle("hidden", id === "loginCard");
+  const topNav = document.getElementById("reportTopNav");
+  if (topNav) topNav.classList.toggle("hidden", id === "loginCard");
 }
 
 // Login steps
