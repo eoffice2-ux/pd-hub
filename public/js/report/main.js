@@ -887,7 +887,10 @@ function sortFeedbackTab(column) {
 }
 
 function renderRegTab() {
-  const trainees = [...currentTrainees];
+  const trainees = [...currentTrainees].filter(
+    (tr) => String(tr.registrationStatus || "").trim().toLowerCase() !== "withdrawn"
+  );
+  const canRemove = Boolean(livePermissions.classroom_profile_register);
 
   trainees.sort((a, b) => {
     let valA, valB;
@@ -915,27 +918,40 @@ function renderRegTab() {
   <th style="width: 70px; cursor: pointer; user-select: none;" onclick="sortRegTab('index')">STT ${getSortIcon("index", regSort)}</th>
   <th style="cursor: pointer; user-select: none;" onclick="sortRegTab('name')">${t("report.tbl.trainee")} ${getSortIcon("name", regSort)}</th>
   <th style="cursor: pointer; user-select: none;" onclick="sortRegTab('registeredAt')">${t("report.tbl.registered_at")} ${getSortIcon("registeredAt", regSort)}</th>
+  ${canRemove ? `<th style="width: 96px;" class="text-end">${t("report.reg.actions")}</th>` : ""}
 `;
   document.getElementById("tableRegHeader").innerHTML = headerHtml;
 
   const body = document.getElementById("tableRegBody");
   if (trainees.length === 0) {
-    body.innerHTML = `<tr><td colspan="3" class="text-center text-muted">Chưa có học viên nào đăng ký.</td></tr>`;
+    body.innerHTML = `<tr><td colspan="${canRemove ? 4 : 3}" class="text-center text-muted">Chưa có học viên nào đăng ký.</td></tr>`;
   } else {
     body.innerHTML = trainees
       .map(
-        (t, idx) => `
+        (tr, idx) => `
     <tr>
       <td>${idx + 1}</td>
       <td>
-        <div><b>${escapeHTML(getTraineeDisplayName(t))}</b></div>
-        <small class="text-secondary" style="font-size: 11px;">${escapeHTML(t.email)}</small>
+        <div><b>${escapeHTML(getTraineeDisplayName(tr))}</b></div>
+        <small class="text-secondary" style="font-size: 11px;">${escapeHTML(tr.email)}</small>
       </td>
-      <td class="text-secondary">${escapeHTML(formatTimestampDisplay(t.registeredAt))}</td>
+      <td class="text-secondary">${escapeHTML(formatTimestampDisplay(tr.registeredAt))}</td>
+      ${canRemove ? `<td class="text-end"><button type="button" class="btn btn-outline-danger btn-sm btn-remove-reg" data-remove-email="${escapeHTML(tr.email)}" data-remove-name="${escapeHTML(getTraineeDisplayName(tr))}" title="${escapeHTML(t("report.reg.remove_btn"))}"><i class="fas fa-trash-alt"></i></button></td>` : ""}
     </tr>
   `,
       )
       .join("");
+  }
+
+  if (body && !body.dataset.removeDelegated) {
+    body.dataset.removeDelegated = "1";
+    body.addEventListener("click", (e) => {
+      const btn = e.target?.closest?.(".btn-remove-reg");
+      if (!btn) return;
+      const email = btn.getAttribute("data-remove-email") || "";
+      const name = btn.getAttribute("data-remove-name") || email;
+      openRemoveRegModal(email, name);
+    });
   }
 }
 
@@ -2802,14 +2818,92 @@ async function submitMassRegister(btn) {
   }
 }
 
-function populateAssistedCheckinTrainees() {
-  const emailSel = document.getElementById("assistedCheckinEmail");
-  const slotSel = document.getElementById("assistedCheckinSlot");
+let pendingRemoveRegEmail = "";
+
+function openRemoveRegModal(email, name) {
+  pendingRemoveRegEmail = String(email || "").trim().toLowerCase();
+  showStaffModalMsg("removeRegMsg", "");
+  const promptEl = document.getElementById("removeRegPrompt");
+  if (promptEl) {
+    const secName = currentModalSection?.courseName || currentModalSection?.sectionId || "";
+    promptEl.innerHTML = `Bạn có chắc muốn xóa học viên <b>${escapeHTML(name || pendingRemoveRegEmail)}</b> (<span class="text-muted">${escapeHTML(pendingRemoveRegEmail)}</span>) khỏi lớp <b>${escapeHTML(secName)}</b>?`;
+  }
+  const btn = document.getElementById("btnConfirmRemoveReg");
+  if (btn) btn.disabled = !pendingRemoveRegEmail;
+  const modalEl = document.getElementById("removeRegConfirmModal");
+  bindStackedModalLayering(modalEl);
+  if (modalEl && window.bootstrap?.Modal) {
+    window.bootstrap.Modal.getOrCreateInstance(modalEl).show();
+  }
+}
+
+async function confirmRemoveReg(btn) {
+  const email = pendingRemoveRegEmail;
+  const sectionId = currentModalSection?.sectionId || "";
+  if (!email || !sectionId) return showStaffModalMsg("removeRegMsg", "Missing trainee email or sectionId.");
+  if (btn) btn.disabled = true;
+  try {
+    const token = getReportToken();
+    const res = await fetch("/api/report/remove-registration", {
+      method: "POST",
+      credentials: "same-origin",
+      headers: {
+        "content-type": "application/json",
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      },
+      body: JSON.stringify({ email, sectionId }),
+    });
+    const json = await res.json();
+    if (!res.ok || !json.success) throw new Error(json?.error || "Failed to remove trainee.");
+    const modalEl = document.getElementById("removeRegConfirmModal");
+    if (modalEl && window.bootstrap?.Modal) {
+      window.bootstrap.Modal.getInstance(modalEl)?.hide();
+    }
+    await loadReportData();
+    const refreshed = allSectionsData.find((s) => s.sectionId === sectionId);
+    if (refreshed) {
+      currentModalSection = refreshed;
+      openClassDetail(refreshed.sectionId);
+    }
+  } catch (err) {
+    showStaffModalMsg("removeRegMsg", err?.message || String(err));
+  } finally {
+    if (btn) btn.disabled = false;
+  }
+}
+
+function updateAssistedCheckinSelectedCount() {
+  const boxes = Array.from(document.querySelectorAll(".assisted-checkin-cb"));
+  const checked = boxes.filter((b) => b.checked);
+  const badge = document.getElementById("assistedCheckinSelectedCount");
+  if (badge) badge.textContent = `${checked.length} / ${boxes.length}`;
+  const selectAll = document.getElementById("assistedCheckinSelectAll");
+  if (selectAll) {
+    selectAll.checked = boxes.length > 0 && checked.length === boxes.length;
+    selectAll.indeterminate = checked.length > 0 && checked.length < boxes.length;
+  }
   const submitBtn = document.getElementById("btnAssistedCheckinSubmit");
-  if (!emailSel) return;
+  if (submitBtn) submitBtn.disabled = checked.length === 0;
+}
+
+function toggleAllAssistedCheckinRows(checked) {
+  document.querySelectorAll(".assisted-checkin-cb").forEach((cb) => {
+    cb.checked = Boolean(checked);
+  });
+  updateAssistedCheckinSelectedCount();
+}
+
+function populateAssistedCheckinTrainees() {
+  const listEl = document.getElementById("assistedCheckinList");
+  const slotSel = document.getElementById("assistedCheckinSlot");
+  const selectAll = document.getElementById("assistedCheckinSelectAll");
+  const submitBtn = document.getElementById("btnAssistedCheckinSubmit");
+  if (!listEl) return;
 
   const slotId = String(slotSel?.value || "").trim();
-  const trainees = currentModalSection?.trainees || [];
+  const trainees = (currentModalSection?.trainees || []).filter(
+    (tr) => String(tr.registrationStatus || "").trim().toLowerCase() !== "withdrawn"
+  );
   const unchecked = trainees.filter((tr) => {
     if (!slotId) return true;
     const st = (tr.checkinStatus || []).find((c) => String(c.slotId || "") === slotId);
@@ -2817,17 +2911,35 @@ function populateAssistedCheckinTrainees() {
   });
 
   if (unchecked.length === 0) {
-    emailSel.innerHTML = `<option value="" disabled selected>${escapeHtml(t("report.checkin.all_done"))}</option>`;
-    emailSel.disabled = true;
+    listEl.innerHTML = `<div class="text-center text-muted small py-3">${escapeHTML(t("report.checkin.all_done"))}</div>`;
+    if (selectAll) {
+      selectAll.checked = false;
+      selectAll.indeterminate = false;
+      selectAll.disabled = true;
+    }
     if (submitBtn) submitBtn.disabled = true;
+    const badge = document.getElementById("assistedCheckinSelectedCount");
+    if (badge) badge.textContent = "0 / 0";
     return;
   }
 
-  emailSel.disabled = false;
-  if (submitBtn) submitBtn.disabled = false;
-  emailSel.innerHTML = unchecked
-    .map((tr) => `<option value="${escapeHtml(tr.email)}">${escapeHtml(tr.name || tr.email)} (${escapeHtml(tr.email)})</option>`)
+  if (selectAll) {
+    selectAll.disabled = false;
+    selectAll.checked = false;
+    selectAll.indeterminate = false;
+  }
+  listEl.innerHTML = unchecked
+    .map(
+      (tr, idx) => `
+      <label class="d-flex align-items-center justify-content-between gap-2 p-2 border-bottom mb-0" style="cursor: pointer;" for="acCb_${idx}">
+        <span class="d-flex align-items-center gap-2 min-w-0">
+          <input class="form-check-input assisted-checkin-cb mt-0" type="checkbox" id="acCb_${idx}" value="${escapeHTML(tr.email)}" onchange="updateAssistedCheckinSelectedCount()" />
+          <span class="small"><b>${escapeHTML(tr.name || tr.email)}</b> <span class="text-muted">(${escapeHTML(tr.email)})</span></span>
+        </span>
+      </label>`
+    )
     .join("");
+  updateAssistedCheckinSelectedCount();
 }
 
 function openAssistedCheckinModal() {
@@ -2848,10 +2960,14 @@ function openAssistedCheckinModal() {
 }
 
 async function submitAssistedCheckin(btn) {
-  const email = String(document.getElementById("assistedCheckinEmail")?.value || "").trim().toLowerCase();
+  const emails = Array.from(document.querySelectorAll(".assisted-checkin-cb:checked"))
+    .map((cb) => String(cb.value || "").trim().toLowerCase())
+    .filter(Boolean);
   const slotId = String(document.getElementById("assistedCheckinSlot")?.value || "").trim();
   const sectionId = currentModalSection?.sectionId || "";
-  if (!email || !slotId || !sectionId) return showStaffModalMsg("assistedCheckinMsg", "Email and check-in slot are required.");
+  if (emails.length === 0 || !slotId || !sectionId) {
+    return showStaffModalMsg("assistedCheckinMsg", "Please select at least one trainee and a check-in slot.");
+  }
   if (btn) btn.disabled = true;
   try {
     const token = getReportToken();
@@ -2862,11 +2978,18 @@ async function submitAssistedCheckin(btn) {
         "content-type": "application/json",
         ...(token ? { Authorization: `Bearer ${token}` } : {}),
       },
-      body: JSON.stringify({ email, sectionId, slotId }),
+      body: JSON.stringify({ emails, sectionId, slotId }),
     });
     const json = await res.json();
     if (!res.ok || !json.success) throw new Error(json?.error || "Assisted check-in failed.");
-    showStaffModalMsg("assistedCheckinMsg", `Assisted check-in recorded for ${email}.`, "success");
+    const d = json.data || {};
+    const okCount = (d.succeededCount || 0) + (d.alreadyCheckedCount || 0);
+    const failCount = d.failedCount || 0;
+    showStaffModalMsg(
+      "assistedCheckinMsg",
+      `Đã ghi nhận điểm danh cho ${okCount}/${d.totalRequested || emails.length} học viên${failCount > 0 ? ` (${failCount} lỗi)` : ""}.`,
+      failCount > 0 ? "warning" : "success"
+    );
     await loadReportData();
     const refreshed = allSectionsData.find((s) => s.sectionId === sectionId);
     if (refreshed) {
@@ -2877,10 +3000,7 @@ async function submitAssistedCheckin(btn) {
   } catch (err) {
     showStaffModalMsg("assistedCheckinMsg", err?.message || String(err));
   } finally {
-    if (btn) {
-      const emailSel = document.getElementById("assistedCheckinEmail");
-      btn.disabled = Boolean(emailSel?.disabled);
-    }
+    updateAssistedCheckinSelectedCount();
   }
 }
 
@@ -3182,8 +3302,12 @@ Object.assign(window, {
   onMassRegOrgChange,
   submitMassRegister,
   populateAssistedCheckinTrainees,
+  toggleAllAssistedCheckinRows,
+  updateAssistedCheckinSelectedCount,
   openAssistedCheckinModal,
   submitAssistedCheckin,
+  openRemoveRegModal,
+  confirmRemoveReg,
   sendSectionFeedbackReminder,
   openFeedbackReminderModal,
   toggleAllFeedbackReminderRows,

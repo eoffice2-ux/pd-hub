@@ -381,3 +381,48 @@ export async function getTraineeHistoryPsql(env, email, options = {}) {
 
   return { count: data.length, data };
 }
+
+/**
+ * Soft-withdraw an active trainee registration from a section.
+ * Sets "registration status" = 'Withdrawn' so history/audit rows stay intact.
+ */
+export async function withdrawRegistrationPsql(env, email, sectionId) {
+  const clean = cleanEmail(email);
+  const safeSectionId = String(sectionId || "").trim();
+  if (!clean || !safeSectionId) {
+    return { removed: false, reason: "missing_params" };
+  }
+
+  const attTable = quoteTableForKey(env, "SECTION_ATTENDEE");
+  const existingRes = await queryPostgres(
+    env,
+    `SELECT "section attendee id", "registration status"
+     FROM ${attTable}
+     WHERE "section id" = $1
+       AND LOWER(TRIM("trainee id")) = $2
+       AND COALESCE(LOWER(TRIM("registration status")), '') <> 'withdrawn'
+     LIMIT 1`,
+    [safeSectionId, clean]
+  );
+
+  const row = existingRes.rows?.[0];
+  if (!row) {
+    return { removed: false, reason: "not_found", sectionId: safeSectionId, traineeEmail: clean };
+  }
+
+  const updateRes = await queryPostgres(
+    env,
+    `UPDATE ${attTable}
+     SET "registration status" = 'Withdrawn'
+     WHERE "section attendee id" = $1`,
+    [row["section attendee id"]]
+  );
+
+  return {
+    removed: (updateRes.rowCount || 0) > 0,
+    sectionId: safeSectionId,
+    traineeEmail: clean,
+    attendeeId: row["section attendee id"],
+    previousStatus: row["registration status"] || "Registered"
+  };
+}

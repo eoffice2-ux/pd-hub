@@ -83,8 +83,8 @@ export async function onRequestGet(context) {
     const targetFormIds = [...new Set(targetMappings.map(m => m.formId).filter(Boolean))];
     const targetMappingIds = [...new Set(targetMappings.map(m => m.mappingId).filter(Boolean))];
 
-    // 2. Fetch only relevant questions and submissions in parallel
-    const [questionsRes, submissionsRes] = await Promise.all([
+    // 2. Fetch only relevant questions, submissions, and section attendees in parallel
+    const [questionsRes, submissionsRes, attendeesRes] = await Promise.all([
       targetFormIds.length > 0
         ? fetchTableAsMatrix(env, "FB_QUESTIONS", feedbackSpreadsheetId, {
             whereSql: 'WHERE "form_id" = ANY($1::text[])',
@@ -94,8 +94,31 @@ export async function onRequestGet(context) {
       fetchTableAsMatrix(env, "FB_SUBMISSIONS", feedbackSpreadsheetId, {
         whereSql: 'WHERE "mapping_id" = ANY($1::text[])',
         params: [targetMappingIds]
+      }),
+      fetchTableAsMatrix(env, "SECTION_ATTENDEE", coreSpreadsheetId, {
+        whereSql: 'WHERE "section id" = $1',
+        params: [sectionId]
       })
     ]);
+
+    const withdrawnSet = new Set();
+    const attValues = attendeesRes.values || [];
+    if (attValues.length > 1) {
+      const aHeaders = attValues[0].map(normalizeHeader);
+      const aSecIdx = getHeaderIndex(aHeaders, ["section id", "section_id"]);
+      const aTrIdx = getHeaderIndex(aHeaders, ["trainee id", "trainee_id", "trainee email"]);
+      const aStatusIdx = getHeaderIndex(aHeaders, ["registration status", "registration_status", "status"]);
+      for (let i = 1; i < attValues.length; i++) {
+        const row = attValues[i];
+        const rowSid = aSecIdx !== -1 ? String(row[aSecIdx] || "").trim() : sectionId;
+        if (rowSid !== sectionId) continue;
+        const statusVal = aStatusIdx !== -1 ? String(row[aStatusIdx] || "").trim().toLowerCase() : "";
+        if (statusVal === "withdrawn" && aTrIdx !== -1) {
+          const tid = normalizeEmail(row[aTrIdx]);
+          if (tid) withdrawnSet.add(tid);
+        }
+      }
+    }
 
     const subValuesRaw = submissionsRes.values || [];
     const targetSubmissionIds = [];
@@ -108,6 +131,7 @@ export async function onRequestGet(context) {
         const row = subValuesRaw[i];
         const sid = sIdIdx !== -1 ? String(row[sIdIdx] || "").trim() : "";
         const tid = sTrIdx !== -1 ? normalizeEmail(row[sTrIdx]) : "";
+        if (tid && withdrawnSet.has(tid)) continue;
         if (sid) targetSubmissionIds.push(sid);
         if (tid) targetTraineeKeys.add(tid);
       }
