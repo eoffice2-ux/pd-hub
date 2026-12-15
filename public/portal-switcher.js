@@ -213,9 +213,15 @@
         try { sessionStorage.removeItem(k); } catch (_) {}
       });
 
-      // Clear cookies
-      document.cookie = "pd_session=; path=/; max-age=0; expires=Thu, 01 Jan 1970 00:00:00 GMT";
+      // Clear legacy non-HttpOnly user cookie and call server-side HttpOnly logout
       document.cookie = "pd_user=; path=/; max-age=0; expires=Thu, 01 Jan 1970 00:00:00 GMT";
+      if (typeof fetch === "function") {
+        fetch("/api/auth/logout", {
+          method: "POST",
+          credentials: "same-origin",
+          keepalive: true
+        }).catch(() => {});
+      }
     } catch (err) {
       console.warn("clearMultiPortalSession note:", err);
     }

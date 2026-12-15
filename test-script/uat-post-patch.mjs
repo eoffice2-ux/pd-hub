@@ -7,6 +7,10 @@ import { onRequestPost as sendOtpPost } from "../functions/api/auth/send-otp.js"
 import { onRequestPost as verifyOtpPost } from "../functions/api/auth/verify-otp.js";
 import { onRequestPost as traineePinVerifyPost } from "../functions/api/trainee/pin/verify.js";
 import {
+  onRequestPost as logoutPost,
+  onRequestGet as logoutGet
+} from "../functions/api/auth/logout.js";
+import {
   issueSessionToken,
   verifySessionToken,
   signHmacPayload,
@@ -215,6 +219,28 @@ await test("should_enforce_httponly_pd_session_without_frontend_cookie_reads", a
     return /document\.cookie(?!\s*=\s*"pd_(session|user)=)/.test(content);
   });
   assert.deepEqual(illegalReads, []);
+
+  // Verify server-side HttpOnly logout endpoint & portal-switcher wiring
+  const switcherSrc = fs.readFileSync(path.join(process.cwd(), "public/portal-switcher.js"), "utf8");
+  assert(switcherSrc.includes("/api/auth/logout"), "portal-switcher.js must call /api/auth/logout on logout");
+
+  const resHttps = await logoutPost({
+    request: new Request("https://pd-onestop.pages.dev/api/auth/logout", { method: "POST" })
+  });
+  assert.equal(resHttps.status, 200);
+  const cookies = typeof resHttps.headers.getSetCookie === "function"
+    ? resHttps.headers.getSetCookie().join(" | ")
+    : (resHttps.headers.get("set-cookie") || "");
+  assert(
+    cookies.includes("pd_session=;") &&
+      cookies.includes("Max-Age=0") &&
+      cookies.includes("HttpOnly") &&
+      cookies.includes("SameSite=Lax") &&
+      cookies.includes("Secure"),
+    "HTTPS logout must emit HttpOnly Max-Age=0 SameSite=Lax Secure Set-Cookie"
+  );
+  const resGet = await logoutGet();
+  assert.equal(resGet.status, 405);
 });
 
 // --- Part B: Live HTTP Checks against Wrangler Pages Dev (when UAT_BASE_URL set) ---
@@ -305,6 +331,19 @@ if (baseUrl) {
       const res = await fetch(`${baseUrl}${protectedPath}`);
       assert(res.status === 401 || res.status === 403, `${protectedPath} expected 401/403, got ${res.status}`);
     }
+
+    const logoutRes = await fetch(`${baseUrl}/api/auth/logout`, { method: "POST" });
+    assert.equal(logoutRes.status, 200);
+    const logoutCookies = typeof logoutRes.headers.getSetCookie === "function"
+      ? logoutRes.headers.getSetCookie().join(" | ")
+      : (logoutRes.headers.get("set-cookie") || "");
+    assert(
+      logoutCookies.includes("pd_session=;") &&
+        logoutCookies.includes("Max-Age=0") &&
+        logoutCookies.includes("HttpOnly") &&
+        logoutCookies.includes("SameSite=Lax"),
+      "Live POST /api/auth/logout must clear HttpOnly pd_session cookie"
+    );
   });
 } else {
   console.log("\nℹ️ UAT_BASE_URL not set; Part B live HTTP checks skipped (pass UAT_BASE_URL=http://127.0.0.1:8788 to run live checks).");
