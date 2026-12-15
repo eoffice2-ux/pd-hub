@@ -224,6 +224,9 @@ export async function onRequestGet(context) {
         const rawTrainee = subTraineeIdx !== -1 ? String(row[subTraineeIdx] || "").trim() : "";
         const cleanTrainee = normalizeEmail(rawTrainee);
         const resolvedEmail = traineeEmailMap[cleanTrainee] || cleanTrainee || rawTrainee;
+        if ((cleanTrainee && withdrawnSet.has(cleanTrainee)) || (resolvedEmail && withdrawnSet.has(normalizeEmail(resolvedEmail)))) {
+          continue;
+        }
         const submittedAt = subTimeIdx !== -1 ? String(row[subTimeIdx] || "").trim() : "";
 
         if (subId && mid) {
