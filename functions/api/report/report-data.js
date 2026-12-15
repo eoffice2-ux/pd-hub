@@ -89,6 +89,8 @@ export async function onRequestGet(context) {
     const secCourseIdIdx = secHeaders.indexOf("course id");
     const secDateIdx = secHeaders.indexOf("section date");
     const secDateStartIdx = secHeaders.indexOf("date start");
+    const secTypeIdx = secHeaders.indexOf("section type") !== -1 ? secHeaders.indexOf("section type") : secHeaders.indexOf("section trainee type");
+    const secClientIdIdx = secHeaders.indexOf("client id");
     const secRoomIdIdx = secHeaders.indexOf("section room id") !== -1 ? secHeaders.indexOf("section room id") : secHeaders.indexOf("room id");
 
     const regSectionIdIdx = regHeaders.indexOf("section id");
@@ -292,6 +294,8 @@ export async function onRequestGet(context) {
       const courseName = courseObj.name || courseId || "Unknown Course";
       const courseObjectives = courseObj.objectives || "";
       const status = secStatusIdx !== -1 ? String(row[secStatusIdx] || "").trim() : "Unknown";
+      const sectionType = secTypeIdx !== -1 ? String(row[secTypeIdx] || "").trim() : "";
+      const clientId = secClientIdIdx !== -1 ? String(row[secClientIdIdx] || "").trim() : "";
       const sectionDate = secDateIdx !== -1 ? String(row[secDateIdx] || "").trim() : "";
       const dateStart = secDateStartIdx !== -1 ? String(row[secDateStartIdx] || "").trim() : "";
       const roomIdStr = secRoomIdIdx !== -1 ? String(row[secRoomIdIdx] || "").trim() : "";
@@ -415,6 +419,8 @@ export async function onRequestGet(context) {
         courseName,
         courseObjectives,
         status,
+        sectionType,
+        clientId,
         sectionDate,
         dateStart,
         venue,

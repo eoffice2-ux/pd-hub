@@ -1,6 +1,7 @@
 import { psqlFindOne, psqlSelectRows, eqTrimLower, quoteTableForKey } from "../psql-adapter.js";
 import { queryPostgres } from "../postgres.js";
 import { cleanEmail, parsePsqlVietnamDate, formatVietnamDateDdMmmYyyy, isPsql } from "./repo-utils.js";
+import { parseSectionDateSlots } from "../ics-builder.js";
 
 export async function getSectionPsql(env, sectionId) {
   return psqlFindOne(env, "SECTION", { "section id": String(sectionId || "").trim() });
@@ -253,4 +254,72 @@ export async function getVenueHelper(env, venueId) {
     console.error("Failed to fetch venue from GSheet", e);
     return null;
   }
+}
+
+/**
+ * Determines whether a section has already ended (status or latest scheduled date < today in Asia/Ho_Chi_Minh).
+ */
+export async function isSectionEndedPsql(env, section) {
+  if (!section || typeof section !== "object") return false;
+  const rawStatus = String(section["section status"] || section["status"] || "").trim().toLowerCase();
+  if (["completed", "post training evaluation", "cancelled"].includes(rawStatus)) {
+    return true;
+  }
+
+  const sectionId = String(section["section id"] || section["section_id"] || "").trim();
+  const vnTodayStr = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Ho_Chi_Minh",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit"
+  }).format(new Date());
+  const todayVnEndMs = parsePsqlVietnamDate(vnTodayStr, "", false)?.getTime() || Date.now();
+
+  if (sectionId && isPsql(env, "CHECKIN_PLAN")) {
+    try {
+      const planTable = quoteTableForKey(env, "CHECKIN_PLAN");
+      const planRes = await queryPostgres(
+        env,
+        `SELECT "checkin date" FROM ${planTable} WHERE "section id" = $1`,
+        [sectionId]
+      );
+      let maxSlotMs = 0;
+      for (const row of planRes.rows || []) {
+        const val = row["checkin date"];
+        if (!val) continue;
+        let d = null;
+        if (val instanceof Date) {
+          d = val;
+        } else {
+          d = parsePsqlVietnamDate(String(val), "", false);
+        }
+        if (d && !Number.isNaN(d.getTime())) {
+          const vnDateStr = new Intl.DateTimeFormat("en-CA", {
+            timeZone: "Asia/Ho_Chi_Minh",
+            year: "numeric",
+            month: "2-digit",
+            day: "2-digit"
+          }).format(d);
+          const dayStart = parsePsqlVietnamDate(vnDateStr, "", false)?.getTime() || 0;
+          if (dayStart > maxSlotMs) maxSlotMs = dayStart;
+        }
+      }
+      if (maxSlotMs > 0) {
+        return maxSlotMs < todayVnEndMs;
+      }
+    } catch (err) {
+      console.warn("isSectionEndedPsql CHECKIN_PLAN check note:", err.message);
+    }
+  }
+
+  const rawSectionDate = String(section["section date"] || section["date"] || "").trim();
+  if (rawSectionDate) {
+    const slots = parseSectionDateSlots(rawSectionDate);
+    if (slots.length > 0) {
+      const nowMs = Date.now();
+      return slots.every((s) => Number(s.endMs || 0) > 0 && Number(s.endMs) < nowMs);
+    }
+  }
+
+  return false;
 }

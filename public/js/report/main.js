@@ -2396,8 +2396,47 @@ function bindStackedModalLayering(modalEl) {
   });
 }
 
+let staffRegLookedUpEmail = "";
+let staffRegProfileExists = false;
+let staffOrgSearchTimer = null;
+let massRegPreviewData = null;
+
+function setStaffRegUnlocked(unlocked) {
+  const fs = document.getElementById("staffRegFields");
+  const btn = document.getElementById("btnStaffSaveAndRegister");
+  if (fs) fs.disabled = !unlocked;
+  if (btn) btn.disabled = !unlocked;
+}
+
+function onStaffRegEmailInput() {
+  const email = String(document.getElementById("staffRegEmail")?.value || "").trim().toLowerCase();
+  if (email !== staffRegLookedUpEmail) {
+    staffRegLookedUpEmail = "";
+    staffRegProfileExists = false;
+    setStaffRegUnlocked(false);
+  }
+}
+
 function openStaffRegisterModal() {
   showStaffModalMsg("staffRegMsg", "");
+  showStaffModalMsg("massRegMsg", "");
+  staffRegLookedUpEmail = "";
+  staffRegProfileExists = false;
+  massRegPreviewData = null;
+  const emailEl = document.getElementById("staffRegEmail");
+  if (emailEl) emailEl.value = "";
+  ["staffRegName", "staffRegPhone", "staffRegOrg", "staffRegOrgId", "staffRegPosition"].forEach((id) => {
+    const el = document.getElementById(id);
+    if (el) el.value = "";
+  });
+  const genderEl = document.getElementById("staffRegGender");
+  if (genderEl) genderEl.value = "Male";
+  document.getElementById("staffRegOrgResults")?.classList.add("d-none");
+  document.getElementById("massRegPreviewBox")?.classList.add("d-none");
+  const fileEl = document.getElementById("massRegFileInput");
+  if (fileEl) fileEl.value = "";
+  setStaffRegUnlocked(false);
+
   const modalEl = document.getElementById("staffRegisterModal");
   bindStackedModalLayering(modalEl);
   if (modalEl && window.bootstrap?.Modal) {
@@ -2407,8 +2446,12 @@ function openStaffRegisterModal() {
 
 async function lookupStaffTraineeProfile() {
   const email = String(document.getElementById("staffRegEmail")?.value || "").trim().toLowerCase();
-  if (!email) return showStaffModalMsg("staffRegMsg", "Enter trainee email first.");
+  if (!email || !email.includes("@")) {
+    return showStaffModalMsg("staffRegMsg", "Vui lòng nhập email hợp lệ / Enter a valid email.");
+  }
   showStaffModalMsg("staffRegMsg", "");
+  const lookupBtn = document.getElementById("btnStaffLookup");
+  if (lookupBtn) lookupBtn.disabled = true;
   try {
     const token = getReportToken();
     const res = await fetch(`/api/report/trainee-profile?email=${encodeURIComponent(email)}`, {
@@ -2418,28 +2461,112 @@ async function lookupStaffTraineeProfile() {
     const json = await res.json();
     if (!res.ok || !json.success) throw new Error(json?.error || "Lookup failed.");
     const p = json.data?.profile;
+    staffRegLookedUpEmail = email;
+    setStaffRegUnlocked(true);
+
     if (!p) {
-      showStaffModalMsg("staffRegMsg", "Profile not found. Fill details below and click Save Profile.", "warning");
+      staffRegProfileExists = false;
+      ["staffRegName", "staffRegPhone", "staffRegOrg", "staffRegOrgId", "staffRegPosition"].forEach((id) => {
+        const el = document.getElementById(id);
+        if (el) el.value = "";
+      });
+      if (email.endsWith("@eiu.edu.vn")) {
+        const orgEl = document.getElementById("staffRegOrg");
+        const orgIdEl = document.getElementById("staffRegOrgId");
+        if (orgEl) orgEl.value = "Trường Đại học Quốc tế Miền Đông";
+        if (orgIdEl) orgIdEl.value = "EIU";
+      }
+      showStaffModalMsg("staffRegMsg", "Chưa có hồ sơ. Vui lòng điền Họ tên, Giới tính, Tổ chức, Chức vụ (SĐT tùy chọn) rồi bấm Lưu & Đăng ký.", "warning");
       return;
     }
+
+    staffRegProfileExists = true;
     if (document.getElementById("staffRegName")) document.getElementById("staffRegName").value = p["trainee full name"] || p.full_name || "";
     if (document.getElementById("staffRegPhone")) document.getElementById("staffRegPhone").value = p["trainee phone"] || p["phone number"] || p.phone || "";
-    if (document.getElementById("staffRegGender")) document.getElementById("staffRegGender").value = p["gender"] || "Male";
-    if (document.getElementById("staffRegOrg")) document.getElementById("staffRegOrg").value = p["trainee organization id"] || p["trainee organization new"] || p["organization id"] || p["organization name"] || "";
+    if (document.getElementById("staffRegGender")) document.getElementById("staffRegGender").value = p["trainee gender"] || p["gender"] || "Male";
+    if (document.getElementById("staffRegOrg")) document.getElementById("staffRegOrg").value = p["trainee organization new"] || p["organization name"] || p["trainee organization id"] || "";
+    if (document.getElementById("staffRegOrgId")) document.getElementById("staffRegOrgId").value = p["trainee organization id"] || p["organization id"] || "";
     if (document.getElementById("staffRegPosition")) document.getElementById("staffRegPosition").value = p["trainee position"] || p["position"] || "";
-    showStaffModalMsg("staffRegMsg", "Existing trainee profile loaded.", "success");
+    showStaffModalMsg("staffRegMsg", "Đã tải hồ sơ học viên. Kiểm tra thông tin và bấm Lưu & Đăng ký.", "success");
   } catch (err) {
+    staffRegLookedUpEmail = "";
+    setStaffRegUnlocked(false);
     showStaffModalMsg("staffRegMsg", err?.message || String(err));
+  } finally {
+    if (lookupBtn) lookupBtn.disabled = false;
   }
 }
 
-async function saveStaffTraineeProfile(btn) {
+function searchStaffOrganizations(query) {
+  const resultsEl = document.getElementById("staffRegOrgResults");
+  const orgIdEl = document.getElementById("staffRegOrgId");
+  if (orgIdEl) orgIdEl.value = "";
+  if (!resultsEl) return;
+  const q = String(query || "").trim();
+  if (q.length < 2) {
+    resultsEl.classList.add("d-none");
+    resultsEl.innerHTML = "";
+    return;
+  }
+  clearTimeout(staffOrgSearchTimer);
+  staffOrgSearchTimer = setTimeout(async () => {
+    try {
+      const res = await fetch(`/api/trainee/organizations/search?q=${encodeURIComponent(q)}`, {
+        credentials: "same-origin"
+      });
+      const json = await res.json();
+      const rows = Array.isArray(json?.data) ? json.data : [];
+      if (rows.length === 0) {
+        resultsEl.classList.add("d-none");
+        resultsEl.innerHTML = "";
+        return;
+      }
+      resultsEl.innerHTML = rows.slice(0, 12).map((o) => {
+        const name = String(o.nameVn || o.name || o.nameEn || o.id || "").trim();
+        const id = String(o.id || "").trim();
+        return `<button type="button" class="list-group-item list-group-item-action py-1 px-2 small" onclick="selectStaffOrg('${escapeHtml(name).replace(/'/g, "\\'")}', '${escapeHtml(id).replace(/'/g, "\\'")}')">${escapeHtml(name)} <span class="text-muted">(${escapeHtml(id)})</span></button>`;
+      }).join("");
+      resultsEl.classList.remove("d-none");
+    } catch (_) {
+      resultsEl.classList.add("d-none");
+    }
+  }, 220);
+}
+
+function selectStaffOrg(name, id) {
+  const orgEl = document.getElementById("staffRegOrg");
+  const orgIdEl = document.getElementById("staffRegOrgId");
+  const resultsEl = document.getElementById("staffRegOrgResults");
+  if (orgEl) orgEl.value = name;
+  if (orgIdEl) orgIdEl.value = id;
+  if (resultsEl) resultsEl.classList.add("d-none");
+}
+
+async function submitSaveAndRegisterOnBehalf(btn) {
   const email = String(document.getElementById("staffRegEmail")?.value || "").trim().toLowerCase();
-  if (!email) return showStaffModalMsg("staffRegMsg", "Trainee email is required.");
+  const sectionId = currentModalSection?.sectionId || "";
+  if (!email || !sectionId) {
+    return showStaffModalMsg("staffRegMsg", "Thiếu email học viên hoặc mã lớp.");
+  }
+  if (email !== staffRegLookedUpEmail) {
+    return showStaffModalMsg("staffRegMsg", "Vui lòng bấm Kiểm tra (Lookup) cho email này trước.");
+  }
+
+  const fullName = String(document.getElementById("staffRegName")?.value || "").trim();
+  const phone = String(document.getElementById("staffRegPhone")?.value || "").trim();
+  const gender = String(document.getElementById("staffRegGender")?.value || "").trim();
+  const organization = String(document.getElementById("staffRegOrg")?.value || "").trim();
+  const organizationId = String(document.getElementById("staffRegOrgId")?.value || "").trim();
+  const position = String(document.getElementById("staffRegPosition")?.value || "").trim();
+
+  if (!fullName || !gender || !organization || !position) {
+    return showStaffModalMsg("staffRegMsg", "Vui lòng điền đủ Họ tên, Giới tính, Tổ chức và Chức vụ (SĐT tùy chọn).");
+  }
+
   if (btn) btn.disabled = true;
   try {
     const token = getReportToken();
-    const res = await fetch("/api/report/trainee-profile", {
+    const profRes = await fetch("/api/report/trainee-profile", {
       method: "POST",
       credentials: "same-origin",
       headers: {
@@ -2448,31 +2575,18 @@ async function saveStaffTraineeProfile(btn) {
       },
       body: JSON.stringify({
         email,
-        fullName: document.getElementById("staffRegName")?.value || "",
-        phone: document.getElementById("staffRegPhone")?.value || "",
-        gender: document.getElementById("staffRegGender")?.value || "Male",
-        organizationId: document.getElementById("staffRegOrg")?.value || "",
-        position: document.getElementById("staffRegPosition")?.value || "",
+        fullName,
+        phone: phone || "N/A",
+        gender,
+        organization,
+        organizationId,
+        position
       }),
     });
-    const json = await res.json();
-    if (!res.ok || !json.success) throw new Error(json?.error || "Failed to save profile.");
-    showStaffModalMsg("staffRegMsg", "Trainee profile saved.", "success");
-  } catch (err) {
-    showStaffModalMsg("staffRegMsg", err?.message || String(err));
-  } finally {
-    if (btn) btn.disabled = false;
-  }
-}
+    const profJson = await profRes.json();
+    if (!profRes.ok || !profJson.success) throw new Error(profJson?.error || "Failed to save profile.");
 
-async function submitRegisterOnBehalf(btn) {
-  const email = String(document.getElementById("staffRegEmail")?.value || "").trim().toLowerCase();
-  const sectionId = currentModalSection?.sectionId || "";
-  if (!email || !sectionId) return showStaffModalMsg("staffRegMsg", "Trainee email and active section are required.");
-  if (btn) btn.disabled = true;
-  try {
-    const token = getReportToken();
-    const res = await fetch("/api/report/register-on-behalf", {
+    const regRes = await fetch("/api/report/register-on-behalf", {
       method: "POST",
       credentials: "same-origin",
       headers: {
@@ -2481,15 +2595,231 @@ async function submitRegisterOnBehalf(btn) {
       },
       body: JSON.stringify({ email, sectionId, overrideCapacity: true, overrideWindow: true }),
     });
-    const json = await res.json();
-    if (!res.ok || !json.success) throw new Error(json?.error || "Registration failed.");
-    showStaffModalMsg("staffRegMsg", `Registered ${email} (${json.data?.status || "Success"}).`, "success");
+    const regJson = await regRes.json();
+    if (!regRes.ok || !regJson.success) throw new Error(regJson?.error || "Registration failed.");
+
+    const emailNote = regJson.data?.emailSkippedReason === "section_ended"
+      ? " (Không gửi email vì lớp đã kết thúc)"
+      : (regJson.data?.emailSent ? " (Đã gửi email xác nhận)" : "");
+    showStaffModalMsg("staffRegMsg", `Đã lưu & đăng ký ${email} (${regJson.data?.status || "Success"})${emailNote}.`, "success");
     await loadReportData();
+    const refreshed = allSectionsData.find((s) => s.sectionId === sectionId);
+    if (refreshed) openClassDetail(refreshed.sectionId);
   } catch (err) {
     showStaffModalMsg("staffRegMsg", err?.message || String(err));
   } finally {
     if (btn) btn.disabled = false;
   }
+}
+
+function downloadMassRegisterTemplate() {
+  if (!window.XLSX) {
+    return showStaffModalMsg("massRegMsg", "Thư viện Excel đang tải, vui lòng thử lại sau vài giây.");
+  }
+  const rows = [
+    ["email", "full_name", "gender", "phone", "organization", "position"],
+    ["nguyenvana@eiu.edu.vn", "Nguyen Van A", "Male", "0901234567", "Trường Đại học Quốc tế Miền Đông", "Lecturer"]
+  ];
+  const ws = window.XLSX.utils.aoa_to_sheet(rows);
+  const wb = window.XLSX.utils.book_new();
+  window.XLSX.utils.book_append_sheet(wb, ws, "MassRegister");
+  window.XLSX.writeFile(wb, "PDHub_Mass_Register_Template.xlsx");
+}
+
+async function handleMassRegisterFile(input) {
+  showStaffModalMsg("massRegMsg", "");
+  const file = input?.files?.[0];
+  if (!file) return;
+  if (!window.XLSX) {
+    return showStaffModalMsg("massRegMsg", "Thư viện Excel chưa sẵn sàng, vui lòng thử lại.");
+  }
+  const sectionId = currentModalSection?.sectionId || "";
+  if (!sectionId) return showStaffModalMsg("massRegMsg", "Không xác định được lớp học.");
+
+  try {
+    const buf = await file.arrayBuffer();
+    const wb = window.XLSX.read(buf, { type: "array" });
+    const firstSheet = wb.SheetNames[0];
+    if (!firstSheet) throw new Error("File Excel trống.");
+    const rawRows = window.XLSX.utils.sheet_to_json(wb.Sheets[firstSheet], { defval: "" });
+    if (rawRows.length === 0) throw new Error("Không có dòng dữ liệu nào trong file.");
+    if (rawRows.length > 100) throw new Error("Tối đa 100 dòng mỗi lần tải lên.");
+
+    const normalized = rawRows.map((r) => {
+      const lower = {};
+      Object.keys(r).forEach((k) => {
+        lower[String(k || "").trim().toLowerCase().replace(/\s+/g, "_")] = String(r[k] ?? "").trim();
+      });
+      return {
+        email: lower.email || lower.trainee_email || "",
+        fullName: lower.full_name || lower.fullname || lower.name || "",
+        gender: lower.gender || "",
+        phone: lower.phone || "",
+        organization: lower.organization || lower.org || "",
+        position: lower.position || ""
+      };
+    });
+
+    const token = getReportToken();
+    const res = await fetch("/api/report/mass-register", {
+      method: "POST",
+      credentials: "same-origin",
+      headers: {
+        "content-type": "application/json",
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      },
+      body: JSON.stringify({ mode: "preview", sectionId, rows: normalized })
+    });
+    const json = await res.json();
+    if (!res.ok || !json.success) throw new Error(json?.error || "Preview failed.");
+
+    massRegPreviewData = json.data;
+    renderMassRegPreviewTable();
+  } catch (err) {
+    document.getElementById("massRegPreviewBox")?.classList.add("d-none");
+    showStaffModalMsg("massRegMsg", err?.message || String(err));
+  }
+}
+
+function renderMassRegPreviewTable() {
+  if (!massRegPreviewData) return;
+  const { rows = [], orgOptions = [] } = massRegPreviewData;
+  const box = document.getElementById("massRegPreviewBox");
+  const badgesEl = document.getElementById("massRegSummaryBadges");
+  const tbody = document.getElementById("massRegPreviewBody");
+  if (!box || !tbody) return;
+
+  const counts = { existing_ready: 0, new_ready: 0, needs_org: 0, already_registered: 0, invalid: 0 };
+  rows.forEach((r) => { counts[r.status] = (counts[r.status] || 0) + 1; });
+
+  if (badgesEl) {
+    badgesEl.innerHTML = `
+      <span class="badge bg-info">Existing: ${counts.existing_ready}</span>
+      <span class="badge bg-success">New Ready: ${counts.new_ready}</span>
+      <span class="badge bg-warning">Needs Org: ${counts.needs_org}</span>
+      <span class="badge bg-secondary">Already Reg: ${counts.already_registered}</span>
+      <span class="badge bg-danger">Invalid: ${counts.invalid}</span>
+    `;
+  }
+
+  tbody.innerHTML = rows.map((r, idx) => {
+    const statusMap = {
+      existing_ready: '<span class="badge bg-info">Existing (Ready)</span>',
+      new_ready: '<span class="badge bg-success">New (Ready)</span>',
+      needs_org: '<span class="badge bg-warning">Select Org</span>',
+      already_registered: '<span class="badge bg-secondary">Already Registered</span>',
+      invalid: `<span class="badge bg-danger">${escapeHtml(r.error || "Invalid")}</span>`
+    };
+    const isEditableOrg = r.status === "new_ready" || r.status === "needs_org";
+    const orgCell = isEditableOrg
+      ? `<select class="form-select form-select-sm" onchange="onMassRegOrgChange(${idx}, this.value)">
+           <option value="">-- Select Organization --</option>
+           ${orgOptions.map((o) => `<option value="${escapeHtml(o.id)}" ${o.id === r.organizationId ? "selected" : ""}>${escapeHtml(o.name)}</option>`).join("")}
+         </select>`
+      : `<span class="small text-muted">${escapeHtml(r.organization || "-")}</span>`;
+    return `
+      <tr>
+        <td>${r.index}</td>
+        <td>${escapeHtml(r.email)}</td>
+        <td>${escapeHtml(r.fullName || "-")}</td>
+        <td>${escapeHtml(r.gender || "-")}</td>
+        <td>${escapeHtml(r.position || "-")}</td>
+        <td>${statusMap[r.status] || escapeHtml(r.status)}</td>
+        <td>${orgCell}</td>
+      </tr>
+    `;
+  }).join("");
+
+  const readyCount = counts.existing_ready + counts.new_ready;
+  const commitBtn = document.getElementById("btnMassRegCommit");
+  if (commitBtn) commitBtn.disabled = readyCount === 0;
+  box.classList.remove("d-none");
+}
+
+function onMassRegOrgChange(idx, orgId) {
+  if (!massRegPreviewData?.rows?.[idx]) return;
+  const row = massRegPreviewData.rows[idx];
+  const opt = (massRegPreviewData.orgOptions || []).find((o) => o.id === orgId);
+  row.organizationId = orgId;
+  row.organization = opt ? opt.name : "";
+  if (row.status === "needs_org" && orgId) {
+    row.status = "new_ready";
+    row.error = null;
+  } else if (row.status === "new_ready" && !orgId) {
+    row.status = "needs_org";
+    row.error = "Select Organization";
+  }
+  renderMassRegPreviewTable();
+}
+
+async function submitMassRegister(btn) {
+  if (!massRegPreviewData) return;
+  const sectionId = massRegPreviewData.sectionId || currentModalSection?.sectionId || "";
+  const actionable = (massRegPreviewData.rows || []).filter(
+    (r) => r.status === "existing_ready" || r.status === "new_ready"
+  );
+  if (actionable.length === 0) {
+    return showStaffModalMsg("massRegMsg", "Không có dòng hợp lệ để đăng ký.");
+  }
+  if (btn) btn.disabled = true;
+  try {
+    const token = getReportToken();
+    const res = await fetch("/api/report/mass-register", {
+      method: "POST",
+      credentials: "same-origin",
+      headers: {
+        "content-type": "application/json",
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      },
+      body: JSON.stringify({ mode: "commit", sectionId, rows: actionable })
+    });
+    const json = await res.json();
+    if (!res.ok || !json.success) throw new Error(json?.error || "Mass register failed.");
+    const s = json.data?.summary || {};
+    const emailNote = s.sectionEnded
+      ? " (Không gửi email vì lớp đã kết thúc)"
+      : ` (Đã gửi ${s.emailSentCount || 0} email)`;
+    showStaffModalMsg(
+      "massRegMsg",
+      `Hoàn tất: Tạo mới & ĐK ${s.createdAndRegistered || 0}, ĐK hồ sơ có sẵn ${s.registeredExisting || 0}, Đã ĐK trước đó ${s.alreadyRegistered || 0}, Lỗi ${s.failed || 0}.${emailNote}`,
+      (s.failed || 0) > 0 ? "warning" : "success"
+    );
+    await loadReportData();
+    const refreshed = allSectionsData.find((sec) => sec.sectionId === sectionId);
+    if (refreshed) openClassDetail(refreshed.sectionId);
+  } catch (err) {
+    showStaffModalMsg("massRegMsg", err?.message || String(err));
+  } finally {
+    if (btn) btn.disabled = false;
+  }
+}
+
+function populateAssistedCheckinTrainees() {
+  const emailSel = document.getElementById("assistedCheckinEmail");
+  const slotSel = document.getElementById("assistedCheckinSlot");
+  const submitBtn = document.getElementById("btnAssistedCheckinSubmit");
+  if (!emailSel) return;
+
+  const slotId = String(slotSel?.value || "").trim();
+  const trainees = currentModalSection?.trainees || [];
+  const unchecked = trainees.filter((tr) => {
+    if (!slotId) return true;
+    const st = (tr.checkinStatus || []).find((c) => String(c.slotId || "") === slotId);
+    return !st || st.status !== "checked";
+  });
+
+  if (unchecked.length === 0) {
+    emailSel.innerHTML = `<option value="" disabled selected>${escapeHtml(t("report.checkin.all_done"))}</option>`;
+    emailSel.disabled = true;
+    if (submitBtn) submitBtn.disabled = true;
+    return;
+  }
+
+  emailSel.disabled = false;
+  if (submitBtn) submitBtn.disabled = false;
+  emailSel.innerHTML = unchecked
+    .map((tr) => `<option value="${escapeHtml(tr.email)}">${escapeHtml(tr.name || tr.email)} (${escapeHtml(tr.email)})</option>`)
+    .join("");
 }
 
 function openAssistedCheckinModal() {
@@ -2501,6 +2831,7 @@ function openAssistedCheckinModal() {
       ? slots.map((s) => `<option value="${escapeHtml(s.slotId || s.id)}">${escapeHtml(s.dateStr || s.date || s.slotId || s.id)} (${escapeHtml(s.validFrom ? `${s.validFrom} - ${s.validTo || ""}` : (s.type || "Slot"))})</option>`).join("")
       : '<option value="">No check-in slots</option>';
   }
+  populateAssistedCheckinTrainees();
   const modalEl = document.getElementById("assistedCheckinModal");
   bindStackedModalLayering(modalEl);
   if (modalEl && window.bootstrap?.Modal) {
@@ -2529,10 +2860,19 @@ async function submitAssistedCheckin(btn) {
     if (!res.ok || !json.success) throw new Error(json?.error || "Assisted check-in failed.");
     showStaffModalMsg("assistedCheckinMsg", `Assisted check-in recorded for ${email}.`, "success");
     await loadReportData();
+    const refreshed = allSectionsData.find((s) => s.sectionId === sectionId);
+    if (refreshed) {
+      currentModalSection = refreshed;
+      openClassDetail(refreshed.sectionId);
+    }
+    populateAssistedCheckinTrainees();
   } catch (err) {
     showStaffModalMsg("assistedCheckinMsg", err?.message || String(err));
   } finally {
-    if (btn) btn.disabled = false;
+    if (btn) {
+      const emailSel = document.getElementById("assistedCheckinEmail");
+      btn.disabled = Boolean(emailSel?.disabled);
+    }
   }
 }
 
@@ -2695,9 +3035,16 @@ Object.assign(window, {
   copyCheckinQrLink,
   clearReportFilters,
   openStaffRegisterModal,
+  onStaffRegEmailInput,
   lookupStaffTraineeProfile,
-  saveStaffTraineeProfile,
-  submitRegisterOnBehalf,
+  searchStaffOrganizations,
+  selectStaffOrg,
+  submitSaveAndRegisterOnBehalf,
+  downloadMassRegisterTemplate,
+  handleMassRegisterFile,
+  onMassRegOrgChange,
+  submitMassRegister,
+  populateAssistedCheckinTrainees,
   openAssistedCheckinModal,
   submitAssistedCheckin,
   sendSectionFeedbackReminder,
