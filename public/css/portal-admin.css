@@ -570,10 +570,23 @@ pre {
 .border {
   border: 1px solid #cbd5e1 !important;
 }
+.admin-two-col {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 14px;
+}
+@media (max-width: 768px) {
+  .admin-nav {
+    position: static;
+  }
+  .admin-two-col {
+    grid-template-columns: 1fr !important;
+  }
+}
 #rolesList,
-#recentLogs,
-#emailOtpLogs,
-#pendingOrgsList,
-#usedTraineeOrgsList {
+#logRecent,
+#logEmailOtp,
+#pendingOrgsTable,
+#tables {
   overflow-x: auto;
 }

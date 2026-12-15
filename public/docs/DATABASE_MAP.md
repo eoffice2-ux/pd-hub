@@ -129,5 +129,7 @@ Complete cross-reference of every database table/sheet, the web page(s) that con
 - **VENUE (`public.pdc_room lab management`):** Room titles, campus buildings, and capacities.
 - **COURSE_MASTER (`public.pdc_course master list`):** Canonical course names, course codes, and descriptions.
 - **USER_ROLES (`public.pdc_user_roles`):** RBAC authorization matrix managed in Admin (`GET`, `POST`, `DELETE /api/admin/roles`).
+- **PENDING_ORG (`public.pdc_pending_organizations`):** Trainee self-declared organizations (`pd_id`, `name`, `name_en`, `status`: `pending` / `verified` / `removed`), managed via `GET/POST/PATCH /api/admin/pending-orgs`.
+- **SYSTEM_SETTINGS (`public.pdc_system_settings`):** Persistent JSON configuration store for Dynamic RBAC policy (`/api/admin/rbac`) and OAuth SSO credentials (`/api/admin/oauth-settings`).
 - **temp_otp (`public.temp_otp`):** Transient 6-digit login codes supporting concurrent multi-tab sessions.
-- **pdc_app_logs (`public.pdc_app_logs`):** Operational audit trail categorized into 4 scopes (`auth`, `trainee`, `client`, `admin`) tracking logins, registrations, check-ins, feedback submissions, pending org approvals, and email reveals.
+- **pdc_app_logs (`public.pdc_app_logs`):** Operational audit trail categorized into 5 scopes (`auth`, `trainee`, `client`, `admin`, `system`) tracking logins, registrations, check-ins, feedback submissions, pending org approvals, and email reveals.

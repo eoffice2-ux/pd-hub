@@ -153,6 +153,7 @@ export async function batchReassignTraineesOrganization(env, {
   sourceOrgId,
   sourceOrgName,
   traineeEmails = [],
+  reassignAllByOrg = false,
   targetCompanyId,
   targetCompanyName,
   pendingPdId = "",
@@ -165,19 +166,21 @@ export async function batchReassignTraineesOrganization(env, {
   if (!cleanTargetId) {
     throw new Error("Target company ID is required.");
   }
+  if (Array.isArray(traineeEmails) && traineeEmails.length === 0 && !reassignAllByOrg) {
+    throw new Error("traineeEmails must not be empty unless reassignAllByOrg is true.");
+  }
 
-  // If target company name is not provided, look it up in oce_industry_list
+  // Validate target company against oce_industry_list
+  const oceRes = await queryPostgres(env, `
+    SELECT "company_name_VN" AS company_name_vn, "company_name_GB" AS company_name_en
+    FROM public.oce_industry_list
+    WHERE LOWER(TRIM("company_id"::text)) = LOWER(TRIM($1)) LIMIT 1
+  `, [cleanTargetId]);
+  if (!oceRes.rows || oceRes.rows.length === 0) {
+    throw new Error("Target company not found in master organization list: " + cleanTargetId);
+  }
   if (!finalTargetName) {
-    const oceRes = await queryPostgres(env, `
-      SELECT "company_name_VN" AS company_name_vn, "company_name_GB" AS company_name_en
-      FROM public.oce_industry_list
-      WHERE LOWER(TRIM("company_id"::text)) = LOWER(TRIM($1)) LIMIT 1
-    `, [cleanTargetId]);
-    if (oceRes.rows && oceRes.rows.length > 0) {
-      finalTargetName = oceRes.rows[0].company_name_vn || oceRes.rows[0].company_name_en || cleanTargetId;
-    } else {
-      finalTargetName = cleanTargetId;
-    }
+    finalTargetName = oceRes.rows[0].company_name_vn || oceRes.rows[0].company_name_en || cleanTargetId;
   }
 
   let updateSql = "";
@@ -226,8 +229,10 @@ export async function batchReassignTraineesOrganization(env, {
     let verified = false;
     if (markPendingVerified && pdIdToUpdate && String(pdIdToUpdate).startsWith("pd_")) {
       const remRes = await client.query(
-        `SELECT COUNT(*)::int AS cnt FROM public."pdc_trainee general profile" WHERE LOWER(TRIM("trainee organization id")) = LOWER(TRIM($1))`,
-        [pdIdToUpdate]
+        `SELECT COUNT(*)::int AS cnt FROM public."pdc_trainee general profile"
+         WHERE LOWER(TRIM("trainee organization id")) = LOWER(TRIM($1))
+            OR ($2 <> '' AND LOWER(TRIM("trainee organization new")) = LOWER(TRIM($2)))`,
+        [pdIdToUpdate, String(sourceOrgName || "").trim()]
       );
       if (Number(remRes.rows?.[0]?.cnt || 0) === 0) {
         await client.query(

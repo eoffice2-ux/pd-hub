@@ -37,19 +37,24 @@ export async function onRequestPost(context) {
 
   const policyInput = parsed.data?.policy || parsed.data || {};
   const updatedBy = auth.session?.email || "debug-token";
-  const saved = await saveRbacPolicy(env, policyInput, updatedBy);
 
-  await appendAppLog(env, {
-    event: "admin_rbac_update",
-    scope: "admin",
-    email: updatedBy,
-    success: true,
-    detail: JSON.stringify(saved),
-    request: context.request
-  });
+  try {
+    const saved = await saveRbacPolicy(env, policyInput, updatedBy);
 
-  return jsonResponse({
-    success: true,
-    data: { policy: saved }
-  });
+    await appendAppLog(env, {
+      event: "admin_rbac_update",
+      scope: "admin",
+      email: updatedBy,
+      success: true,
+      detail: JSON.stringify(saved),
+      request: context.request
+    });
+
+    return jsonResponse({
+      success: true,
+      data: { policy: saved }
+    });
+  } catch (err) {
+    return jsonResponse({ success: false, error: err?.message || String(err) }, 500);
+  }
 }

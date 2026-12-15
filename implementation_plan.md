@@ -480,3 +480,83 @@ $env:UAT_BASE_URL = "http://127.0.0.1:8788"; node test-script/uat-post-patch.mjs
 - [x] Run a read-only SQL ground-truth verification script against `OWNER_DB_URL` confirming `getClientTraineesPsql` returns `0` SQL errors and exact check-in/feedback counts for EIU and Industry clients.
 - [x] Commit on `feat/unified-hub-and-classroom-ops`, deploy to Preview (`npx wrangler pages deploy public --branch dev`), and run Browser QA on `https://dev.pd-onestop.pages.dev` (Desktop `1440x900` & Mobile `390x844`).
 
+---
+
+## M10: Admin Portal Deep Audit (UI/UX, Logic, Broken Views & Operational Status)
+
+> **Scope:** Read-only audit first (`M10.1–M10.4`), consolidated into `ADMIN_AUDIT_REPORT.md` with severity rankings (`P0` Critical, `P1` High, `P2` Medium, `P3` Low) and user approval gate before any code edits in `M10.5+`.  
+> **Target Surface:** `/admin/` (`public/admin/index.html`, `public/js/admin/main.js`, `public/css/portal-admin.css`, `public/js/shared/i18n-admin.js`, `public/portal-switcher.js`, `public/oce-theme.css`, `public/docs/*.md`) + Backend (`functions/api/admin/*.js`, `functions/_lib/security.js`, `functions/_lib/user-roles.js`, `functions/_lib/app-logs.js`, `functions/_lib/repos/email-log-repo.js`).
+
+### Milestone Roadmap
+
+| Milestone | Scope & Target Files | Inputs to Confirm | Definition of Done (DoD) | Verification Command |
+| :--- | :--- | :--- | :--- | :--- |
+| **M10.1: Operational Status & Diagnostics Audit** | `functions/api/admin/status.js`, `email-keepalive.js`, `public/js/admin/main.js` (`loadStatus`, `render`, `component`, `renderTables`), `public/admin/index.html` (`#panelStatus`) | Target Hyperdrive/PostgreSQL & Brevo/GAS health expectations | Every metric, deep check, table source, and error/degraded state in `#panelStatus` audited against live `dev` & local `wrangler pages dev` | `curl` `/api/admin/status?deep=true` + `psql "$DIRECT_DB_URL"` |
+| **M10.2: Admin Logic & API Contract Audit** | `public/js/admin/main.js`, `functions/api/admin/{roles,rbac,oauth-settings,pending-orgs,email-keepalive}.js`, `functions/_lib/{security,user-roles,app-logs}.js` | Expected RBAC roles (`trainee`, `client`, `report_viewer`, `pdadmin`, `admin`, `super_user`) & auth modes | Auth (OTP/PIN/OAuth/Debug), RBAC matrix, User Role edit/assign/remove, Client Org/Dept scoping, Pending Orgs + Batch Reassign, OAuth settings, and Log filtering traced end-to-end | Static trace + `node test-script/test-oauth-multirole.mjs` + `node test-script/test-operational-logs-enhancements.mjs` |
+| **M10.3: Broken Views, Assets & Runtime Integrity Audit** | `public/admin/index.html` (all 9 panels + 4 modals), `public/js/admin/main.js`, `public/docs/*.md`, `public/portal-switcher.js` | Target preview URL (`https://dev.pd-onestop.pages.dev/admin/`) | All 9 tabs (`status`, `roles`, `oauth`, `docs`, `logs`, `versions`, `pendingOrgs`, `rbac`, `profile`) and 4 modals (`#editUserRoleModal`, `#batchReassignOrgModal`, `#editPendingOrgModal`, `#setupPinModal`) inspected for 404s, missing DOM IDs, console errors, clipped overlays, and dead handlers | `node test-script/audit-dom-ids.mjs` + `node test-script/audit-esm-syntax.mjs` + live Browser inspection |
+| **M10.4: UI/UX, i18n & Responsive Audit** | `public/admin/index.html`, `public/css/portal-admin.css`, `public/oce-theme.css`, `public/js/shared/i18n-admin.js` | `OCE_DESIGN_SYSTEM.md` & `VI / EN` parity standard | Visual consistency, `VI / EN` translation coverage, Desktop (`1440x900`) & Mobile (`390x844`) layout/overflow, loading/empty/error states, and a11y audited; findings compiled in `ADMIN_AUDIT_REPORT.md` | Browser QA screenshots + `ADMIN_AUDIT_REPORT.md` |
+| **M10.5a: Batch 1 — Core Security, Status, Logic & Responsive Fixes** | `functions/api/admin/{roles,status,rbac}.js`, `functions/_lib/{data-source,postgres}.js`, `functions/_lib/repos/pending-org-repo.js`, `public/admin/index.html`, `public/js/admin/main.js`, `public/css/portal-admin.css` | Preview deploy only (`--branch dev`); 5 explicit guardrails (`ADM-01`, `ADM-02`, `ADM-04/05`, `ADM-15`, `ADM-16`) | All `P1` (`ADM-01`–`ADM-08`), `P2` (`ADM-10`–`ADM-21`), and `P3` (`ADM-24`, `ADM-26`, `ADM-27`) resolved; static/unit tests pass; deployed to `--branch dev` & verified by Independent QA Verifier (`flash`) | `audit-dom-ids.mjs` + `audit-esm-syntax.mjs` + `test-oauth-multirole.mjs` + `test-operational-logs-enhancements.mjs` + `uat-post-patch.mjs` + Preview QA (`--branch dev`) |
+| **M10.5b: Batch 2 — Admin `VI / EN` i18n & `/docs/*.md` Refresh** *(Deferred until after M10.5a QA)* | `public/js/shared/i18n-admin.js`, `public/admin/index.html`, `public/js/admin/main.js`, `public/docs/{WEBHOOKS,SECURITY_AUTH,OVERVIEW,DATABASE_MAP,ENVIRONMENT_VARS,CHANGELOG}.md` | M10.5a QA passed | Full `/admin/` `VI / EN` i18n parity (`ADM-22`) & all `/docs/*.md` refreshed (`ADM-09`, `ADM-23`); deployed to `--branch dev` & verified | `audit-dom-ids.mjs` + `audit-esm-syntax.mjs` + Browser `VI / EN` & Docs QA (`--branch dev`) |
+
+---
+
+### M10.1: Operational Status & Diagnostics Audit (`#panelStatus` & `/api/admin/status`)
+- [x] **Backend Status Logic (`functions/api/admin/status.js`)** — Audited; findings `ADM-03`, `ADM-04`, `ADM-10`, `ADM-12`, `ADM-25` logged in `ADMIN_AUDIT_REPORT.md`.
+- [x] **Frontend Rendering (`public/js/admin/main.js` & `#panelStatus`)** — Audited; findings `ADM-04`, `ADM-05`, `ADM-11`, `ADM-25` logged in `ADMIN_AUDIT_REPORT.md`.
+
+### M10.2: Admin Logic & API Contract Audit
+- [x] **Authentication, Self-Lockout & RBAC Guard** — Verified `pdadmin` strictly blocked (`403`) across `/api/admin/*`; logged `ADM-01`, `ADM-02`, `ADM-13`, `ADM-24` in `ADMIN_AUDIT_REPORT.md`.
+- [x] **Role Matrix, RBAC Policy, Pending Orgs, OAuth Settings & Logs** — Audited end-to-end + `test-oauth-multirole.mjs` (`39/39`) & `test-operational-logs-enhancements.mjs` (`19/19`); logged `ADM-14`–`ADM-17`, `ADM-26`.
+
+### M10.3: Broken Views, Assets & Runtime Integrity Audit
+- [x] **Asset & Doc Fetches + Docs Freshness** — Verified all 7 `/docs/*.md` + `/MAP_TABLE_PAGE_FUNCTION.md` return HTTP `200` on `dev`; logged `ADM-09`, `ADM-18`, `ADM-23` for stale docs & dead `loadArchitecture()`.
+- [x] **Tab & Modal Integrity** — Audited all 9 panels & 4 modals statically + `audit-dom-ids.mjs` / `audit-esm-syntax.mjs`; live authenticated walkthrough on `dev` blocked by `AUTH_REQUIRED` (deferred to `M10.5` post-fix QA).
+
+### M10.4: UI/UX, `VI / EN` i18n & Responsive Audit
+- [x] **Design System, `VI / EN` i18n, Responsive (`1440x900` & `390x844`) & Report** — Audited and consolidated into `ADMIN_AUDIT_REPORT.md` (`ADM-06`–`ADM-08`, `ADM-19`–`ADM-22`, `ADM-27`). **HALTED** for user approval before `M10.5`.
+
+---
+
+### M10.5a: Batch 1 — Core Security, Status, Logic & Responsive Fixes (Preview `--branch dev` Only)
+
+> **Scope:** `P1` (`ADM-01`–`ADM-08`), `P2` (`ADM-10`–`ADM-21`), `P3` (`ADM-24`, `ADM-26`, `ADM-27`). Do **not** deploy to `--branch production`.
+
+#### Backend Guardrails & Fixes
+- [ ] **`ADM-01` (Anti-Self-Lockout — `functions/api/admin/roles.js`):** In `onRequestPost` and `onRequestDelete`, compare normalized `targetEmail` against the authenticated caller's email (`auth.session.email`); reject with HTTP `400` (`{ success: false, error: "Cannot remove or downgrade your own admin/super_user role." }`) if the caller attempts to delete their own row or remove `admin`/`super_user` from their own roles.
+- [ ] **`ADM-03`, `ADM-04`, `ADM-10`, `ADM-24` (Operational Status — `functions/api/admin/status.js`, `functions/_lib/data-source.js`):**
+  - Update `summary.overall` in quick check (`deep=false`) to `"degraded"` when `psql === "not_configured"` (with active `psql` tables), `googleSheets === "missing_config"`, `logs.ok === false`, or `emailOtpLogsResult.ok === false`.
+  - Add `SYSTEM_SETTINGS` (`public.pdc_system_settings`) to `TABLES` in `functions/_lib/data-source.js`, and populate `components.sources` from `tables` (all active tables, not just 7).
+  - Accept `role === "super_user"` in `status.js` fallback role check (`ADM-24`).
+- [ ] **`ADM-12` (Hyperdrive Pool Reuse — `functions/_lib/postgres.js`):** Update `testPostgresConnection(env)` to reuse the request-scoped `pg.Client` when inside `runWithRequestDb` (falling back to `withPostgresClient` only outside request context).
+- [ ] **`ADM-16` (Batch Reassign Guard — `functions/_lib/repos/pending-org-repo.js`):** Reject empty `traineeEmails: []` with a `400` validation error unless an explicit `reassignAllByOrg: true` flag is provided; validate `targetCompanyId` against `oce_industry_list` and check name-matched trainees before auto-verifying `pdc_pending_organizations`.
+- [ ] **`ADM-26` (RBAC Error Handling — `functions/api/admin/rbac.js`):** Wrap `onRequestPost` `saveRbacPolicy` in `try/catch` returning structured `500` JSON on DB failure.
+
+#### Frontend Logic, Status, Broken Views & Responsive Fixes
+- [ ] **`ADM-01` & `ADM-02` (Auth & Self-Lockout UI — `public/js/admin/main.js`):**
+  - Allow cookie-only `/api/auth/me` sessions to call `/api/admin/*` seamlessly via `credentials: "same-origin"` without requiring `localStorage` `pdhub_admin_token` or triggering `logoutAdmin()` in `loadStatus()` / `api()`.
+  - Disable/guard self-demotion in `#editUserRoleModal` (`openEditUserModal` / `saveModalUserRoles`) and `removeRole()`/`doRemoveRole()` when `targetEmail === currentAdminEmail`.
+  - Add `pdadmin` redirect alongside `report_viewer` in `submitAdminPin` & `finalizeAdminLogin` (`ADM-13`), and handle `DEBUG_TOKEN` cleanly across tabs (`ADM-26`).
+- [ ] **`ADM-04`, `ADM-05`, `ADM-11` (Operational Status UI — `public/js/admin/main.js`):**
+  - Label Brevo/GAS1/GAS2/Keepalive env-var checks honestly as `"Configured"` / `"Not configured"` (not `"Active: Yes"`) on quick check (`deep=false`).
+  - Render a dedicated visual card for `data.deepChecks` (`postgresConnection`, `coreSpreadsheet`, `feedbackSpreadsheet`, `durationMs`, `error`).
+  - Render `null` 24h KPI metrics as `"—"` (`warn`) instead of `"0"` (`ok`), expand small arrays/empty strings cleanly in `component()`, and wrap `renderTables()` in `overflow-x: auto`.
+- [ ] **`ADM-14`, `ADM-15`, `ADM-17`, `ADM-18`, `ADM-19`, `ADM-20` (Role Matrix, Modals & Dead Code — `public/js/admin/main.js`, `public/admin/index.html`):**
+  - Clear `dataset.companyId`/`dataset.companyName` when typing in `#roleClientCompany`/`#modalRoleClientCompany`, and clear/populate `#modalRoleClientCompany` before `toggleModalClientOrg()` in `openEditUserModal`.
+  - Replace broken `escapeHtml(val).replace(/'/g, "\\'")` inside inline `onclick="..."` with `data-*` attributes + delegated event listeners (or safe `JSON.stringify` encoding) across Role Matrix, company autocomplete, Pending Orgs, and Batch Reassign (`ADM-15`).
+  - Fix `loadOAuthSettings()` `catch` block so errors show `"Error"` / `"Restricted"` badge instead of green `"Active"` (`ADM-17`).
+  - Remove dead `loadArchitecture()` (`ADM-18`); replace native `alert()` in `doRemoveRole` / `executeBatchReassignment` with inline UI messages (`ADM-19`); preserve `<span data-i18n="common.profile">` inside `#profileBtn` (`ADM-20`).
+- [ ] **`ADM-06`, `ADM-07`, `ADM-08`, `ADM-19`, `ADM-21`, `ADM-26`, `ADM-27` (HTML, CSS & Mobile `390x844` — `public/admin/index.html`, `public/css/portal-admin.css`):**
+  - Fix Domain 2 copy box in `panelOauth` to `https://pd-onestop.pages.dev` and merge duplicate `class` attributes on the 3 OAuth `<label>` elements (`ADM-06`).
+  - Fix sticky collision between `#adminTopNav` and `.admin-nav` on mobile (`ADM-07`), collapse the 4 inline `1fr 1fr` grids to `1fr` on `< 768px` (`ADM-08`), update stale table overflow selectors in `portal-admin.css` to `#logRecent, #logEmailOtp, #pendingOrgsTable` (`ADM-21`), and replace `var(--line)` with `var(--pd-border)`.
+  - Raise `#batchReassignOrgModal`, `#editPendingOrgModal`, `#setupPinModal` above `#portalSwitcherMenu` (`z-index: 10070+`), add `max-width: 92vw` & ESC close to `#setupPinModal`, and hide `#sortPendingOrgs_*` in `all_trainees` view (`ADM-19`, `ADM-26`, `ADM-27`).
+- [ ] **Verification & Preview Deploy (`M10.5a` Gate):**
+  - Run `audit-dom-ids.mjs`, `audit-esm-syntax.mjs`, `test-oauth-multirole.mjs`, `test-operational-logs-enhancements.mjs`, and `uat-post-patch.mjs`.
+  - Deploy to Preview (`npx wrangler pages deploy public --branch dev`) and run Independent QA Verifier (`flash`) on `https://dev.pd-onestop.pages.dev/admin/` (Desktop `1440x900` & Mobile `390x844`).
+
+---
+
+### M10.5b: Batch 2 — Admin `VI / EN` i18n & `/docs/*.md` Refresh
+- [x] **`ADM-22` (Full `/admin/` `VI / EN` i18n Parity):** Expand `public/js/shared/i18n-admin.js` and add `data-i18n` attributes / `t()` calls across all 9 panels, 4 modals, and `public/js/admin/main.js` status/role/log strings.
+- [x] **`ADM-09` & `ADM-23` (`/docs/*.md` Refresh):** Update `WEBHOOKS.md`, `SECURITY_AUTH.md`, `OVERVIEW.md`, `DATABASE_MAP.md`, `ENVIRONMENT_VARS.md`, and `CHANGELOG.md` with canonical `pd-onestop.centralhub.io.vn` URLs, `pdadmin`/`super_user`/Dynamic RBAC/OAuth SSO, `/api/auth/set-pin`, `pdc_system_settings`, `pdc_pending_organizations`, `system` log scope, and current env vars.
+- [x] **Verification & Preview Deploy (`M10.5b` Gate):** Re-run `audit-dom-ids.mjs`, `audit-esm-syntax.mjs`, deploy `--branch dev`, and verify `VI / EN` toggle + `/docs/*.md` rendering in browser.
+

@@ -86,7 +86,7 @@ flowchart LR
      ```
 2. **Task Configuration:**
    - **Action type:** `Call a webhook`
-   - **URL:** `https://your-domain.pages.dev/api/webhooks/appsheet/update-schedule`
+   - **URL:** `https://pd-onestop.centralhub.io.vn/api/webhooks/appsheet/update-schedule`
    - **HTTP Method:** `POST`
    - **HTTP Headers:** `x-appsheet-secret: <APPSHEET_WEBHOOK_SECRET>`
    - **Body Template:** JSON schema matching Section 2.1 above.
@@ -101,7 +101,17 @@ flowchart LR
      ```
 2. **Task Configuration:**
    - **Action type:** `Call a webhook`
-   - **URL:** `https://your-domain.pages.dev/api/webhooks/appsheet/cancel-registration`
+   - **URL:** `https://pd-onestop.centralhub.io.vn/api/webhooks/appsheet/cancel-registration`
    - **HTTP Method:** `POST`
    - **HTTP Headers:** `x-appsheet-secret: <APPSHEET_WEBHOOK_SECRET>`
    - **Body Template:** JSON schema matching Section 2.2 above.
+
+### Bot 3: New Registration Confirmation Bot
+1. **Event Configuration:**
+   - **Data source:** `SECTION_ATTENDEE`
+   - **Change type:** `Adds only`
+2. **Task Configuration:**
+   - **Action type:** `Call a webhook`
+   - **URL:** `https://pd-onestop.centralhub.io.vn/api/webhooks/appsheet/new-registration`
+   - **HTTP Method:** `POST`
+   - **HTTP Headers:** `x-appsheet-secret: <APPSHEET_WEBHOOK_SECRET>`

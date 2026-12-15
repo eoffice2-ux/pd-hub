@@ -77,6 +77,12 @@ export async function onRequestPost(context) {
     return jsonResponse({ success: false, error: `Invalid roles. Allowed roles: ${VALID_ROLES.join(", ")}` }, 400);
   }
 
+  // ADM-01: Prevent admin/super_user self-lockout
+  const callerEmail = normalizeEmail(auth.email);
+  if (targetEmail === callerEmail && !validSet.includes("admin") && !validSet.includes("super_user")) {
+    return jsonResponse({ success: false, error: "Cannot remove or downgrade your own admin/super_user role." }, 400);
+  }
+
   const companyId = parsed.data.companyId || parsed.data.company_id || "";
   const companyName = parsed.data.companyName || parsed.data.company_name || "";
   const clientScope = parsed.data.clientScope || parsed.data.client_scope || null;
@@ -108,6 +114,11 @@ export async function onRequestDelete(context) {
 
   const targetEmail = normalizeEmail(parsed.data.email);
   if (!targetEmail) return jsonResponse({ success: false, error: "Missing 'email' field." }, 400);
+
+  // ADM-01: Prevent admin/super_user self-lockout
+  if (targetEmail === normalizeEmail(auth.email)) {
+    return jsonResponse({ success: false, error: "Cannot delete your own admin role." }, 400);
+  }
 
   try {
     const result = await deleteUserRole(env, targetEmail);

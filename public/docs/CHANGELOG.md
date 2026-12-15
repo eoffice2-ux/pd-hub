@@ -1,5 +1,10 @@
 # Version Changes / Change Log
 
+### **M9–M10** — Unified Hub, Native ES Modules, RBAC/OAuth SSO & Admin Audit Fixes
+- **Canonical Domain & Design System Unification:** Standardized production URLs to `https://pd-onestop.centralhub.io.vn/` and unified all 5 portals on `public/oce-theme.css` (`#f4f6f9` surface, `#003087` primary, `#c9a84c` accent) with zero-build native ES Modules (`public/js/{home,trainee,client,report,admin}/*`) and full `VI / EN` i18n.
+- **Multi-Role RBAC, Dynamic RBAC & OAuth SSO:** Added 6-role support (`trainee`, `client`, `report_viewer`, `pdadmin`, `admin`, `super_user`), Google & Microsoft Entra ID OAuth SSO (`#panelOauth`, `/api/auth/oauth/*`), Dynamic RBAC Matrix (`#panelRbac`, `/api/admin/rbac`), and anti-self-lockout guards on `/api/admin/roles`.
+- **Admin Diagnostics, Pending Orgs & Classroom Ops:** Added `Deep Health Checks` card, honest `Configured`/`Not configured` env-var labels, `batchReassignTraineesOrganization` with empty-selection guard, and Staff Classroom Ops (`#staffRegisterModal`, `#assistedCheckinModal`, `#feedbackReminderModal`).
+
 ### **Step 51** — Executive Class Detail Report Tab & Survey Analytics
 - **Class Detail Report Tab (`/report.html`)**:
   - Embedded dedicated "Report" tab directly inside the Class Detail modal with three primary analytics sections:
@@ -43,7 +48,7 @@
   - Added distinctive "Pending PD" badge in organization search dropdowns to differentiate approved enterprise clients from newly declared entities.
 - **Admin Review & Approval Workflow**:
   - Built interactive Pending Organizations management panel in `/admin/index.html` (`GET`, `POST`, `PATCH /api/admin/pending-orgs`).
-  - Allows OCE administrators to edit company English names, manage organization status (`approved`, `rejected`, `merged`), and sync declared organizations with master directory records.
+  - Allows OCE administrators to edit company English names, manage organization status (`pending` / Unverified, `verified`, `removed`), batch-reassign trainees to official OCE companies, and sync with master directory records.
 
 ### **Step 47** — Final 5 Tables PostgreSQL Migration
 - **Full Database Cutover**:
