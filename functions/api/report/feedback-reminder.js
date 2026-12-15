@@ -1,6 +1,8 @@
 import { jsonResponse, normalizeEmail, readJson, requirePermission } from "../../_lib/security.js";
 import { sendEmail } from "../../_lib/email-sender.js";
 import { appendAppLog } from "../../_lib/app-logs.js";
+import { listActiveRegistrationsForSectionPsql } from "../../_lib/repos/registration-repo.js";
+import { getTraineeProfilePsql } from "../../_lib/repos/trainee-profile-repo.js";
 
 function escapeHtml(value) {
   return String(value || "").replace(/[&<>'"]/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", "'": "&#39;", '"': "&quot;" }[ch]));
@@ -17,18 +19,45 @@ export async function onRequestPost(context) {
   const body = parsed.data || {};
   const sectionId = String(body.sectionId || "").trim();
   const sectionName = String(body.sectionName || sectionId).trim();
-  const recipients = Array.isArray(body.emails)
-    ? Array.from(new Set(body.emails.map(normalizeEmail).filter((e) => e && e.includes("@"))))
-    : [];
+  const rawInputEmails = Array.isArray(body.emails)
+    ? body.emails
+    : (Array.isArray(body.targetEmails) ? body.targetEmails : []);
+  const requestedEmails = Array.from(new Set(rawInputEmails.map(normalizeEmail).filter((e) => e && e.includes("@"))));
 
   if (!sectionId) {
     return jsonResponse({ success: false, error: "Missing sectionId." }, 400);
   }
-  if (recipients.length === 0) {
+  if (requestedEmails.length === 0) {
     return jsonResponse({ success: false, error: "No valid recipient emails provided." }, 400);
   }
 
-  const origin = new URL(context.request.url).origin;
+  // Validate against active registered trainees for this section
+  const activeRegs = await listActiveRegistrationsForSectionPsql(env, sectionId, { bypassCache: true });
+  const registeredIdentSet = new Set();
+  for (const r of activeRegs) {
+    const tid = normalizeEmail(r["trainee id"] || r["trainee_id"] || "");
+    if (tid) registeredIdentSet.add(tid);
+  }
+
+  const recipients = [];
+  for (const em of requestedEmails) {
+    if (registeredIdentSet.has(em)) {
+      recipients.push(em);
+      continue;
+    }
+    const prof = await getTraineeProfilePsql(env, em).catch(() => null);
+    const profId = normalizeEmail(prof?.["trainee id"] || "");
+    const profEmail = normalizeEmail(prof?.["trainee email"] || "");
+    if ((profId && registeredIdentSet.has(profId)) || (profEmail && registeredIdentSet.has(profEmail))) {
+      recipients.push(em);
+    }
+  }
+
+  if (recipients.length === 0) {
+    return jsonResponse({ success: false, error: "No selected recipients are registered for this section." }, 400);
+  }
+
+  const origin = "https://pd-onestop.centralhub.io.vn";
   const feedbackLink = `${origin}/?next=${encodeURIComponent(`/trainee/?action=feedback&sectionId=${sectionId}`)}`;
   const subject = `[PD Hub] Nhắc nhở hoàn tất khảo sát / Feedback Reminder: ${sectionName}`;
   const html = `
@@ -57,7 +86,8 @@ export async function onRequestPost(context) {
     )
   );
 
-  const sentCount = sentResults.filter((r) => r.status === "fulfilled").length;
+  const succeededRecipients = recipients.filter((_, idx) => sentResults[idx]?.status === "fulfilled");
+  const sentCount = succeededRecipients.length;
   const failedCount = sentResults.length - sentCount;
   const remindedAt = new Date().toISOString();
 
@@ -70,6 +100,7 @@ export async function onRequestPost(context) {
       sectionId,
       sectionName,
       recipientsCount: recipients.length,
+      recipients: succeededRecipients,
       sentCount,
       failedCount,
       remindedAt,
@@ -84,6 +115,7 @@ export async function onRequestPost(context) {
       sectionId,
       sentCount,
       failedCount,
+      recipients: succeededRecipients,
       remindedAt,
       feedbackLink
     }

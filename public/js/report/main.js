@@ -2300,7 +2300,7 @@ if (document.readyState === "loading") {
 
 // ---- M7.2 Classroom Operations, QR & Conditional Role Assignment ----
 function openCheckinQrModal() {
-  const url = `${window.location.origin}/trainee/?action=checkin`;
+  const url = "https://pd-onestop.centralhub.io.vn/trainee/?action=checkin";
   const svgBox = document.getElementById("checkinQrSvgBox");
   const urlInput = document.getElementById("checkinQrUrlInput");
   const copyMsg = document.getElementById("checkinQrCopyMsg");
@@ -2876,13 +2876,132 @@ async function submitAssistedCheckin(btn) {
   }
 }
 
-async function sendSectionFeedbackReminder(btn) {
+function formatReminderTimeShort(isoStr) {
+  if (!isoStr) return "";
+  try {
+    return new Intl.DateTimeFormat("en-GB", {
+      timeZone: "Asia/Ho_Chi_Minh",
+      day: "2-digit",
+      month: "2-digit",
+      hour: "2-digit",
+      minute: "2-digit",
+      hour12: false
+    }).format(new Date(isoStr));
+  } catch (_) {
+    return String(isoStr);
+  }
+}
+
+function sendSectionFeedbackReminder() {
+  openFeedbackReminderModal();
+}
+
+function openFeedbackReminderModal() {
   if (!currentModalSection) return;
-  const regs = currentModalSection.trainees || currentModalSection.registrations || [];
-  const emails = regs.map((r) => r.email).filter(Boolean);
+  showStaffModalMsg("fbRemMsg", "");
+  document.getElementById("fbRemConfirmBox")?.classList.add("d-none");
+
+  const trainees = currentModalSection.trainees || [];
+  const mappings = currentModalSection.mappings || [];
+  const incomplete = trainees.filter((tr) => {
+    if (!tr.email) return false;
+    if (mappings.length === 0) return true;
+    const fbList = tr.feedbackStatus || [];
+    if (fbList.length > 0) {
+      return fbList.some((f) => f.status !== "submitted");
+    }
+    return Number(tr.feedbackCompletionRate || 0) < 1;
+  });
+
+  const listEl = document.getElementById("fbRemList");
+  const selectAllEl = document.getElementById("fbRemSelectAll");
+  const sendBtn = document.getElementById("btnFbRemOpenConfirm");
+
+  if (incomplete.length === 0) {
+    if (listEl) {
+      listEl.innerHTML = `<div class="text-center text-muted small py-4"><i class="fas fa-check-circle text-success me-1"></i>${escapeHtml(t("report.fbrem.all_done"))}</div>`;
+    }
+    if (selectAllEl) { selectAllEl.checked = false; selectAllEl.disabled = true; }
+    if (sendBtn) sendBtn.disabled = true;
+    updateFeedbackReminderSelectionCount();
+  } else {
+    if (selectAllEl) { selectAllEl.checked = true; selectAllEl.disabled = false; }
+    if (listEl) {
+      listEl.innerHTML = incomplete.map((tr, idx) => {
+        const remindedTime = formatReminderTimeShort(tr.lastRemindedAt);
+        const badgeHtml = remindedTime
+          ? `<span class="badge bg-info ms-auto">${escapeHtml(t("report.fbrem.reminded_at"))} ${escapeHtml(remindedTime)}</span>`
+          : `<span class="badge bg-secondary ms-auto">${escapeHtml(t("report.fbrem.not_reminded"))}</span>`;
+        return `
+          <label class="d-flex align-items-center gap-2 p-2 border-bottom small mb-0" style="cursor: pointer;">
+            <input type="checkbox" class="form-check-input fb-rem-chk mt-0" value="${escapeHtml(tr.email)}" checked onchange="updateFeedbackReminderSelectionCount()" />
+            <div class="flex-grow-1 min-w-0">
+              <div class="fw-semibold text-truncate">${escapeHtml(tr.name || tr.email)}</div>
+              <div class="text-muted text-truncate" style="font-size: 11.5px;">${escapeHtml(tr.email)}</div>
+            </div>
+            ${badgeHtml}
+          </label>
+        `;
+      }).join("");
+    }
+    updateFeedbackReminderSelectionCount();
+  }
+
+  const modalEl = document.getElementById("feedbackReminderModal");
+  bindStackedModalLayering(modalEl);
+  if (modalEl && window.bootstrap?.Modal) {
+    window.bootstrap.Modal.getOrCreateInstance(modalEl).show();
+  }
+}
+
+function toggleAllFeedbackReminderRows(checked) {
+  document.querySelectorAll(".fb-rem-chk").forEach((chk) => {
+    chk.checked = Boolean(checked);
+  });
+  cancelFeedbackReminderConfirm();
+  updateFeedbackReminderSelectionCount();
+}
+
+function getSelectedFeedbackReminderEmails() {
+  return Array.from(document.querySelectorAll(".fb-rem-chk:checked"))
+    .map((chk) => String(chk.value || "").trim().toLowerCase())
+    .filter(Boolean);
+}
+
+function updateFeedbackReminderSelectionCount() {
+  const all = document.querySelectorAll(".fb-rem-chk").length;
+  const selected = getSelectedFeedbackReminderEmails().length;
+  const countBadge = document.getElementById("fbRemSelectedCount");
+  const selectAllEl = document.getElementById("fbRemSelectAll");
+  const sendBtn = document.getElementById("btnFbRemOpenConfirm");
+  if (countBadge) countBadge.textContent = `${selected} / ${all}`;
+  if (selectAllEl && all > 0) selectAllEl.checked = selected === all;
+  if (sendBtn) sendBtn.disabled = selected === 0;
+}
+
+function requestFeedbackReminderConfirm() {
+  const selected = getSelectedFeedbackReminderEmails();
+  if (selected.length === 0) {
+    return showStaffModalMsg("fbRemMsg", "Vui lòng chọn ít nhất 1 học viên.");
+  }
+  showStaffModalMsg("fbRemMsg", "");
+  const confirmBox = document.getElementById("fbRemConfirmBox");
+  const confirmText = document.getElementById("fbRemConfirmText");
+  if (confirmText) {
+    confirmText.textContent = `Xác nhận gửi email nhắc nhở khảo sát tới ${selected.length} học viên đã chọn?`;
+  }
+  confirmBox?.classList.remove("d-none");
+}
+
+function cancelFeedbackReminderConfirm() {
+  document.getElementById("fbRemConfirmBox")?.classList.add("d-none");
+}
+
+async function confirmSendFeedbackReminder(btn) {
+  if (!currentModalSection) return;
+  const emails = getSelectedFeedbackReminderEmails();
   if (emails.length === 0) {
-    alert("Không có học viên đã đăng ký để gửi nhắc nhở.");
-    return;
+    return showStaffModalMsg("fbRemMsg", "Vui lòng chọn ít nhất 1 học viên.");
   }
   if (btn) btn.disabled = true;
   try {
@@ -2902,10 +3021,20 @@ async function sendSectionFeedbackReminder(btn) {
     });
     const json = await res.json();
     if (!res.ok || !json.success) throw new Error(json?.error || "Failed to send reminders.");
-    currentModalSection.lastRemindedAt = json.data?.remindedAt || new Date().toISOString();
+    const remindedAt = json.data?.remindedAt || new Date().toISOString();
+    const sentSet = new Set((json.data?.recipients || emails).map((e) => String(e).toLowerCase()));
+    currentModalSection.lastRemindedAt = remindedAt;
+    (currentModalSection.trainees || []).forEach((tr) => {
+      if (sentSet.has(String(tr.email || "").toLowerCase())) {
+        tr.lastRemindedAt = remindedAt;
+      }
+    });
+    cancelFeedbackReminderConfirm();
     applyStaffToolbarPermissions(currentModalSection);
+    openFeedbackReminderModal();
+    showStaffModalMsg("fbRemMsg", `Đã gửi email nhắc nhở tới ${json.data?.sentCount || sentSet.size} học viên.`, "success");
   } catch (err) {
-    alert(err?.message || String(err));
+    showStaffModalMsg("fbRemMsg", err?.message || String(err));
   } finally {
     if (btn) btn.disabled = false;
   }
@@ -3048,6 +3177,12 @@ Object.assign(window, {
   openAssistedCheckinModal,
   submitAssistedCheckin,
   sendSectionFeedbackReminder,
+  openFeedbackReminderModal,
+  toggleAllFeedbackReminderRows,
+  updateFeedbackReminderSelectionCount,
+  requestFeedbackReminderConfirm,
+  cancelFeedbackReminderConfirm,
+  confirmSendFeedbackReminder,
   openBusinessRolesModal,
   saveBusinessRoles,
   deleteBusinessRoleEntry

@@ -222,9 +222,9 @@ export async function onRequestGet(context) {
         if (!sid || !slotId) continue;
         if (!checkinSlots[sid]) checkinSlots[sid] = [];
         
-        const dateStr = cpDateIdx !== -1 ? String(row[cpDateIdx] || "") : "";
-        const validFrom = cpValidFromIdx !== -1 ? String(row[cpValidFromIdx] || "") : "";
-        const validTo = cpValidToIdx !== -1 ? String(row[cpValidToIdx] || "") : "";
+        const dateStr = cpDateIdx !== -1 ? formatSlotDateStr(row[cpDateIdx]) : "";
+        const validFrom = cpValidFromIdx !== -1 ? formatSlotTimeStr(row[cpValidFromIdx]) : "";
+        const validTo = cpValidToIdx !== -1 ? formatSlotTimeStr(row[cpValidToIdx]) : "";
         
         checkinSlots[sid].push({ slotId, dateStr, validFrom, validTo });
       }
@@ -444,6 +444,7 @@ export async function onRequestGet(context) {
     });
 
     const lastRemindedBySection = {};
+    const lastRemindedBySectionAndEmail = {};
     try {
       const remRes = await queryPostgres(env, `
         SELECT "detail", "timestamp"
@@ -456,8 +457,18 @@ export async function onRequestGet(context) {
         try {
           const parsed = JSON.parse(row.detail || "{}");
           const sid = String(parsed.sectionId || "").trim();
+          const ts = parsed.remindedAt || row.timestamp || null;
           if (sid && !lastRemindedBySection[sid]) {
-            lastRemindedBySection[sid] = parsed.remindedAt || row.timestamp || null;
+            lastRemindedBySection[sid] = ts;
+          }
+          if (sid && ts && Array.isArray(parsed.recipients)) {
+            if (!lastRemindedBySectionAndEmail[sid]) lastRemindedBySectionAndEmail[sid] = {};
+            for (const em of parsed.recipients) {
+              const cleanEm = normalizeEmail(em);
+              if (cleanEm && !lastRemindedBySectionAndEmail[sid][cleanEm]) {
+                lastRemindedBySectionAndEmail[sid][cleanEm] = ts;
+              }
+            }
           }
         } catch (_) {}
       }
@@ -465,6 +476,11 @@ export async function onRequestGet(context) {
 
     sections.forEach((s) => {
       s.lastRemindedAt = lastRemindedBySection[s.sectionId] || null;
+      const perEmailMap = lastRemindedBySectionAndEmail[s.sectionId] || {};
+      (s.trainees || []).forEach((tr) => {
+        const em = normalizeEmail(tr.email || tr.traineeId || "");
+        tr.lastRemindedAt = (em && perEmailMap[em]) || null;
+      });
     });
 
     return jsonResponse({
@@ -475,6 +491,44 @@ export async function onRequestGet(context) {
   } catch (err) {
     return jsonResponse({ success: false, error: err.message || String(err) }, 500);
   }
+}
+
+function formatSlotDateStr(val) {
+  if (!val) return "";
+  if (val instanceof Date && !Number.isNaN(val.getTime())) {
+    return new Intl.DateTimeFormat("en-GB", {
+      timeZone: "Asia/Ho_Chi_Minh",
+      day: "2-digit",
+      month: "2-digit",
+      year: "numeric"
+    }).format(val);
+  }
+  const str = String(val).trim();
+  if (!str) return "";
+  const isoMatch = str.match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (isoMatch) {
+    return `${isoMatch[3]}/${isoMatch[2]}/${isoMatch[1]}`;
+  }
+  if (/^\d{1,2}\/\d{1,2}\/\d{4}$/.test(str)) {
+    return str;
+  }
+  const parsedMs = Date.parse(str);
+  if (Number.isFinite(parsedMs)) {
+    return new Intl.DateTimeFormat("en-GB", {
+      timeZone: "Asia/Ho_Chi_Minh",
+      day: "2-digit",
+      month: "2-digit",
+      year: "numeric"
+    }).format(new Date(parsedMs));
+  }
+  return str;
+}
+
+function formatSlotTimeStr(val) {
+  if (!val) return "";
+  const str = String(val).trim();
+  const m = str.match(/^(\d{1,2}:\d{2})(?::\d{2})?$/);
+  return m ? m[1].padStart(5, "0") : str;
 }
 
 function isSlotExpired(slot, now) {

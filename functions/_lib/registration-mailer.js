@@ -61,7 +61,7 @@ export async function sendRegistrationConfirmation(env, { traineeEmail, email, s
       `Venue: ${venueName}\n` +
       `BD In-charge: ${bdIncharge}\n\n` +
       `Attendee ID: ${attendeeId}\n\n` +
-      `Manage registration:\nhttps://pd-onestop.pages.dev/trainee`;
+      `Manage registration:\nhttps://pd-onestop.centralhub.io.vn/trainee`;
 
     // 6. Build ICS Base64 Payload (only when valid date slots exist)
     const icsBase64 = slots.length > 0 ? buildIcsBase64({

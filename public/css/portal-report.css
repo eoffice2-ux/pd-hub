@@ -116,7 +116,8 @@ main {
 
 /* Stacked child modals opened from inside #classDetailModal */
 #staffRegisterModal,
-#assistedCheckinModal {
+#assistedCheckinModal,
+#feedbackReminderModal {
   z-index: 1065;
 }
 

@@ -8,7 +8,7 @@ function escapeMultiline(value) {
 
 export function buildCancellationEmailHtml(data) {
   const { traineeName, courseNameEn, sectionId, sectionDateRaw } = data;
-  const url = "https://pd-onestop.pages.dev/trainee";
+  const url = "https://pd-onestop.centralhub.io.vn/trainee";
 
   return `
 <!DOCTYPE html>
@@ -31,7 +31,7 @@ export function buildCancellationEmailHtml(data) {
   <div class="container">
     <div class="header">
       <h2>EIU Professional Development</h2>
-      <a href="https://pd-onestop.pages.dev">pd-onestop.pages.dev</a>
+      <a href="https://pd-onestop.centralhub.io.vn">pd-onestop.centralhub.io.vn</a>
     </div>
     <div class="content">
       <h3>&#128683; Registration Cancelled</h3>
@@ -61,7 +61,7 @@ export function buildCancellationEmailText(data) {
 
 export function buildUpdateEmailHtml(data) {
   const { traineeName, courseNameEn, sectionId, oldSectionDateRaw, newSectionDateRaw, venue } = data;
-  const url = "https://pd-onestop.pages.dev/trainee";
+  const url = "https://pd-onestop.centralhub.io.vn/trainee";
 
   return `
 <!DOCTYPE html>
@@ -86,7 +86,7 @@ export function buildUpdateEmailHtml(data) {
   <div class="container">
     <div class="header">
       <h2>EIU Professional Development</h2>
-      <a href="https://pd-onestop.pages.dev">pd-onestop.pages.dev</a>
+      <a href="https://pd-onestop.centralhub.io.vn">pd-onestop.centralhub.io.vn</a>
     </div>
     <div class="content">
       <h3>&#128197; Schedule Update</h3>
@@ -101,7 +101,7 @@ export function buildUpdateEmailHtml(data) {
       </div>
       <h4>&#128206; Calendar Update Attached</h4>
       <p>A calendar update file is attached to this email. Opening it will update the event times on your calendar.</p>
-      <p>➡ Visit <a href="${url}">pd-onestop.pages.dev/trainee</a> to view your full registration details.</p>
+      <p>➡ Visit <a href="${url}">pd-onestop.centralhub.io.vn/trainee</a> to view your full registration details.</p>
     </div>
     <div class="footer">
       This is an automated message from EIU PD OnestOp. Please do not reply to this email.<br>
@@ -114,5 +114,5 @@ export function buildUpdateEmailHtml(data) {
 
 export function buildUpdateEmailText(data) {
   const { traineeName, courseNameEn, sectionId, oldSectionDateRaw, newSectionDateRaw, venue } = data;
-  return `Schedule Update: ${courseNameEn} – Section ${sectionId}\n\nDear ${traineeName || 'Trainee'},\n\nThe schedule for your registered course has been updated:\n\n  Course:       ${courseNameEn}\n  Section ID:   ${sectionId}\n  Old Schedule: ${oldSectionDateRaw.replace(/<br>/g, ' ')}\n  New Schedule: ${newSectionDateRaw.replace(/<br>/g, ' ')}\n  Venue:        ${venue}\n\nA calendar update file is attached. Opening it will update the event times on your calendar.\n\nManage your registration: https://pd-onestop.pages.dev/trainee\n\n---\nEIU Professional Development | eoffice2@eiu.edu.vn`;
+  return `Schedule Update: ${courseNameEn} – Section ${sectionId}\n\nDear ${traineeName || 'Trainee'},\n\nThe schedule for your registered course has been updated:\n\n  Course:       ${courseNameEn}\n  Section ID:   ${sectionId}\n  Old Schedule: ${oldSectionDateRaw.replace(/<br>/g, ' ')}\n  New Schedule: ${newSectionDateRaw.replace(/<br>/g, ' ')}\n  Venue:        ${venue}\n\nA calendar update file is attached. Opening it will update the event times on your calendar.\n\nManage your registration: https://pd-onestop.centralhub.io.vn/trainee\n\n---\nEIU Professional Development | eoffice2@eiu.edu.vn`;
 }
