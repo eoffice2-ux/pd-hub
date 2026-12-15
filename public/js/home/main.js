@@ -1,8 +1,13 @@
 import { initScrollReveal } from "/js/shared/scroll-reveal.js";
 import { sendAccessLog } from "/js/shared/access-log.js";
+import { t, applyI18n, onLangChange } from "/js/shared/i18n.js";
+import "/js/shared/i18n-home.js";
 
 sendAccessLog({ page: "home", scope: "home" });
 initScrollReveal();
+applyI18n();
+
+let lastAuthMe = null;
 
 const $ = (id) => document.getElementById(id);
 
@@ -38,26 +43,13 @@ function getNextParam() {
 }
 
 function renderAuthorizedPortals(me) {
+  lastAuthMe = me;
+  document.documentElement.classList.remove("auth-checking");
   $("hubAuthSection")?.classList.add("d-none");
   $("hubPortalSection")?.classList.remove("d-none");
 
-  const emailEl = $("hubSignedInEmail");
-  if (emailEl) emailEl.textContent = me.email || "";
-
-  const roleBadges = $("hubRoleBadges");
-  if (roleBadges) {
-    roleBadges.innerHTML = "";
-    (me.roles || []).forEach((role) => {
-      const span = document.createElement("span");
-      span.className = "badge bg-light text-secondary border";
-      span.textContent = role;
-      roleBadges.appendChild(span);
-    });
-  }
-
-  const adminGear = $("hubAdminGear");
-  if (adminGear) {
-    adminGear.classList.toggle("d-none", !me.canAccessAdmin);
+  if (window.initUserMenu) {
+    window.initUserMenu(me);
   }
 
   const grid = $("hubPortalGrid");
@@ -67,33 +59,31 @@ function renderAuthorizedPortals(me) {
   const roles = Array.isArray(me.roles) ? me.roles : [];
   const perms = me.permissions || {};
 
-  if (roles.includes("trainee") || roles.length === 0) {
-    cards.push(`
-      <a href="/trainee/" class="portal-card trainee">
-        <div class="portal-content">
-          <div class="d-flex align-items-center gap-3">
-            <div class="icon-circle icon-trainee mb-0">
-              <i class="fas fa-user-graduate"></i>
-            </div>
-            <div>
-              <h4 class="fw-bold mb-1">Trainee Portal</h4>
-              <small class="text-muted en">Cổng dành cho học viên</small>
-            </div>
+  // Trainee Portal is always available for every authenticated user
+  cards.push(`
+    <a href="/trainee/" class="portal-card trainee">
+      <div class="portal-content">
+        <div class="d-flex align-items-center gap-3">
+          <div class="icon-circle icon-trainee mb-0">
+            <i class="fas fa-user-graduate"></i>
           </div>
-          <p class="small text-muted mt-3 mb-0">
-            Xem khóa học, đăng ký, điểm danh và theo dõi lịch sử/chứng chỉ.<br />
-            <span class="en">Browse courses, register, check in, and review learning history.</span>
-          </p>
-          <div class="portal-action text-primary">
-            <span>Access</span>
-            <i class="fas fa-arrow-right"></i>
+          <div class="flex-grow-1 min-w-0">
+            <h4 class="fw-bold mb-1">${t("home.card.trainee.title")}</h4>
           </div>
+          <i class="fas fa-arrow-right text-muted ms-auto portal-chevron"></i>
         </div>
-      </a>
-    `);
-  }
+        <p class="small text-muted mt-3 mb-0">${t("home.card.trainee.desc")}</p>
+      </div>
+    </a>
+  `);
 
   if (roles.includes("client") || roles.includes("admin") || roles.includes("super_user")) {
+    const clientTitleKey =
+      me.clientContext?.isEiu === true
+        ? "home.card.client.title_staff"
+        : me.clientContext?.isEiu === false
+          ? "home.card.client.title_industry"
+          : "home.card.client.title_fallback";
     cards.push(`
       <a href="/client/" class="portal-card client">
         <div class="portal-content">
@@ -101,19 +91,12 @@ function renderAuthorizedPortals(me) {
             <div class="icon-circle icon-client mb-0">
               <i class="fas fa-building"></i>
             </div>
-            <div>
-              <h4 class="fw-bold mb-1">Client Portal</h4>
-              <small class="text-muted en">Cổng dành cho doanh nghiệp</small>
+            <div class="flex-grow-1 min-w-0">
+              <h4 class="fw-bold mb-1">${t(clientTitleKey)}</h4>
             </div>
+            <i class="fas fa-arrow-right text-muted ms-auto portal-chevron"></i>
           </div>
-          <p class="small text-muted mt-3 mb-0">
-            Quản lý nhu cầu đào tạo, thông tin liên hệ và hồ sơ doanh nghiệp.<br />
-            <span class="en">Manage training inquiries, contact details, and corporate profile.</span>
-          </p>
-          <div class="portal-action text-info">
-            <span>Access</span>
-            <i class="fas fa-arrow-right"></i>
-          </div>
+          <p class="small text-muted mt-3 mb-0">${t("home.card.client.desc")}</p>
         </div>
       </a>
     `);
@@ -127,19 +110,12 @@ function renderAuthorizedPortals(me) {
             <div class="icon-circle icon-classroom mb-0">
               <i class="fas fa-chalkboard-teacher"></i>
             </div>
-            <div>
-              <h4 class="fw-bold mb-1">Classroom Management</h4>
-              <small class="text-muted en">Quản lý lớp học</small>
+            <div class="flex-grow-1 min-w-0">
+              <h4 class="fw-bold mb-1">${t("home.card.report.title")}</h4>
             </div>
+            <i class="fas fa-arrow-right text-muted ms-auto portal-chevron"></i>
           </div>
-          <p class="small text-muted mt-3 mb-0">
-            Theo dõi lớp học, điểm danh, nhắc nhở khảo sát và xuất báo cáo.<br />
-            <span class="en">Monitor classes, check-ins, survey reminders, and export reports.</span>
-          </p>
-          <div class="portal-action text-success">
-            <span>Access</span>
-            <i class="fas fa-arrow-right"></i>
-          </div>
+          <p class="small text-muted mt-3 mb-0">${t("home.card.report.desc")}</p>
         </div>
       </a>
     `);
@@ -149,9 +125,9 @@ function renderAuthorizedPortals(me) {
 }
 
 function showUnauthenticated() {
+  document.documentElement.classList.remove("auth-checking");
   $("hubPortalSection")?.classList.add("d-none");
   $("hubAuthSection")?.classList.remove("d-none");
-  $("hubAdminGear")?.classList.add("d-none");
   setStep("email");
 }
 
@@ -164,6 +140,12 @@ async function hydrateHubSession() {
     if (json?.authenticated) {
       if (json.roles) localStorage.setItem("userRoles", JSON.stringify(json.roles));
       if (json.email) localStorage.setItem("userEmail", json.email);
+      if (json.clientContext !== undefined) {
+        try {
+          if (json.clientContext) localStorage.setItem("pd_client_ctx", JSON.stringify(json.clientContext));
+          else localStorage.removeItem("pd_client_ctx");
+        } catch (_) {}
+      }
       const next = getNextParam();
       if (next) {
         window.location.replace(next);
@@ -181,7 +163,7 @@ let activeEmail = "";
 async function handleEmailContinue() {
   const email = String($("hubEmailInput")?.value || "").trim().toLowerCase();
   if (!email || !email.includes("@")) {
-    showAlert("Vui lòng nhập địa chỉ email hợp lệ. / Please enter a valid email address.");
+    showAlert(t("home.err.invalid_email"));
     return;
   }
   activeEmail = email;
@@ -193,7 +175,7 @@ async function handleEmailContinue() {
     const res = await fetch(`/api/auth/access-type?email=${encodeURIComponent(email)}&portal=hub`);
     const json = await res.json();
     if (!res.ok || !json.success) {
-      showAlert(json?.error || "Không thể kiểm tra tài khoản.");
+      showAlert(json?.error || t("home.err.account_check"));
       return;
     }
     if (json.data?.hasPin) {
@@ -204,7 +186,7 @@ async function handleEmailContinue() {
       await triggerSendOtp();
     }
   } catch (err) {
-    showAlert(err?.message || "Lỗi kết nối máy chủ.");
+    showAlert(err?.message || t("home.err.server"));
   } finally {
     if (btn) btn.disabled = false;
   }
@@ -221,21 +203,21 @@ async function triggerSendOtp() {
     });
     const json = await res.json();
     if (!res.ok || !json.success) {
-      showAlert(json?.error || "Không thể gửi mã OTP.");
+      showAlert(json?.error || t("home.err.send_otp"));
       return;
     }
     if ($("hubOtpEmailLabel")) $("hubOtpEmailLabel").textContent = activeEmail;
     setStep("otp");
     $("hubOtpInput")?.focus();
   } catch (err) {
-    showAlert(err?.message || "Lỗi gửi mã OTP.");
+    showAlert(err?.message || t("home.err.send_otp_net"));
   }
 }
 
 async function handleVerifyPin() {
   const pin = String($("hubPinInput")?.value || "").trim();
   if (!/^\d{4}$/.test(pin)) {
-    showAlert("Mã PIN phải gồm 4 chữ số. / PIN must be 4 digits.");
+    showAlert(t("home.err.pin_4"));
     return;
   }
   const btn = $("hubVerifyPinBtn");
@@ -251,13 +233,13 @@ async function handleVerifyPin() {
     });
     const json = await res.json();
     if (!res.ok || !json.success || !json.data?.ok) {
-      showAlert(json?.error || "Mã PIN không đúng. / Invalid PIN.");
+      showAlert(json?.error || t("home.err.pin_invalid"));
       return;
     }
     if (window.syncMultiPortalSession) window.syncMultiPortalSession(json.data);
     await hydrateHubSession();
   } catch (err) {
-    showAlert(err?.message || "Lỗi xác thực PIN.");
+    showAlert(err?.message || t("home.err.pin_verify"));
   } finally {
     if (btn) btn.disabled = false;
   }
@@ -266,7 +248,7 @@ async function handleVerifyPin() {
 async function handleVerifyOtp() {
   const otp = String($("hubOtpInput")?.value || "").trim();
   if (!otp || otp.length < 4) {
-    showAlert("Vui lòng nhập mã OTP. / Please enter your OTP code.");
+    showAlert(t("home.err.otp_required"));
     return;
   }
   const btn = $("hubVerifyOtpBtn");
@@ -282,13 +264,13 @@ async function handleVerifyOtp() {
     });
     const json = await res.json();
     if (!res.ok || !json.success) {
-      showAlert(json?.error || "Mã OTP không hợp lệ hoặc đã hết hạn.");
+      showAlert(json?.error || t("home.err.otp_invalid"));
       return;
     }
     if (window.syncMultiPortalSession) window.syncMultiPortalSession(json.data);
     await hydrateHubSession();
   } catch (err) {
-    showAlert(err?.message || "Lỗi xác thực OTP.");
+    showAlert(err?.message || t("home.err.otp_verify"));
   } finally {
     if (btn) btn.disabled = false;
   }
@@ -328,9 +310,8 @@ document.addEventListener("DOMContentLoaded", () => {
   $("hubGoogleBtn")?.addEventListener("click", () => startOAuth("google"));
   $("hubMsBtn")?.addEventListener("click", () => startOAuth("microsoft"));
 
-  $("hubLogoutBtn")?.addEventListener("click", () => {
-    if (window.clearMultiPortalSession) window.clearMultiPortalSession();
-    showUnauthenticated();
+  onLangChange(() => {
+    if (lastAuthMe) renderAuthorizedPortals(lastAuthMe);
   });
 
   hydrateHubSession();

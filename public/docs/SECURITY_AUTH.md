@@ -31,8 +31,16 @@ flowchart TD
   - Standard integer parsing truncates `0123` to `123`.
   - The database adapter and frontend treat PINs strictly as `VARCHAR` / `TEXT` and enforce `String(pin).padStart(4, '0')` during comparison to guarantee leading zeros are never lost.
 - **PIN Change & Management:**
-  - Trainees and Admins can update their 4-digit PIN in their respective Profile panels (`POST /api/trainee/pin/set` and `POST /api/admin/pin/set`).
+  - Trainees, Clients, Report Viewers, and Admins can update their 4-digit PIN via `POST /api/auth/set-pin` (and `POST /api/trainee/pin/set` for trainee self-service).
   - Dual PIN confirmation (`confirmNewPin`) prevents accidental lockouts.
+
+---
+
+## 2b. OAuth SSO (Google & Microsoft 365 Entra ID)
+- **Unified Login & Session Hydration:**
+  - `GET /api/auth/oauth/login?provider=<google|microsoft>&portal=<trainee|client|report|admin>` initiates OAuth with CSRF `state` verification.
+  - `GET /api/auth/oauth/callback` issues an `HttpOnly`, `SameSite=Lax` `pd_session` cookie (HMAC-SHA256 `v:2` multi-role payload) and hydrates portal session state via `GET /api/auth/me`.
+  - Canonical production origin: `https://pd-onestop.centralhub.io.vn`.
 
 ---
 
@@ -54,10 +62,16 @@ User permissions are evaluated against the `pdc_user_roles` master table:
 
 | Role | Permitted Portals & Endpoints | Permissions |
 |---|---|---|
-| `admin` | `/admin/index.html`, `/report.html`, All APIs | Full operational control, role assignment, status checks, pending org approvals, logs inspection. |
-| `report_viewer` | `/report.html`, `GET /api/report/*`, `POST /api/report/log-email-view` | Read-only analytics; redirected away from `/admin/index.html` if attempted. |
-| *(Trainee)* | `/trainee/index.html`, `/api/trainee/*` | Scoped to own profile, registrations, and active courses. |
-| *(Client)* | `/client/index.html`, `/api/client/*` | Scoped to inquiries matching corporate email. |
+| `super_user` | All Portals, `/admin/index.html`, `/api/admin/*` | Full system control including Role Matrix (`POST/DELETE /api/admin/roles`), OAuth Settings (`/api/admin/oauth-settings`), and Dynamic RBAC. |
+| `admin` | `/admin/index.html`, `/report.html`, `/api/admin/*` | Operational control: status diagnostics, pending orgs, RBAC matrix, and audit logs. Self-demotion/self-deletion blocked (`400`). |
+| `pdadmin` | `/report.html`, `/api/report/*`, Classroom Ops | Classroom management & trainee assistance (profile/register on behalf, assisted check-in, feedback reminders) governed by Dynamic RBAC; strictly blocked (`403`) from `/api/admin/*`. |
+| `report_viewer` | `/report.html`, `GET /api/report/*`, `POST /api/report/log-email-view` | Read-only analytics & configurable Dynamic RBAC capabilities; redirected away from `/admin/index.html`. |
+| `client` | `/client/index.html`, `/api/client/*` | Scoped to organization/department (`companyId`, `clientScope`) assigned in `pdc_user_roles`. |
+| `trainee` | `/trainee/index.html`, `/api/trainee/*` | Scoped to own profile, registrations, check-ins, and feedback surveys. |
+
+### Dynamic RBAC Policy (`/api/admin/rbac`)
+- Stored in `public.pdc_system_settings` and managed via **Admin → RBAC Matrix** (`GET`, `POST /api/admin/rbac`).
+- Configures operational capabilities (`classroom_view_export`, `classroom_profile_register`, `classroom_checkin_reminder`, `assign_business_roles`) for `pdadmin`, `report_viewer`, and `client` while keeping `super_user` and `admin` locked enabled.
 
 ### Emergency Recovery Access (`DEBUG_TOKEN`)
 In the event that email providers or OAuth tokens are temporarily disrupted, an emergency `DEBUG_TOKEN` can be supplied directly in the Admin login shell.

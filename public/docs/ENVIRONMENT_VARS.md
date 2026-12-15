@@ -26,7 +26,13 @@ To stay comfortably under the 64-variable limit, `functions/_lib/data-source.js`
 | `STATIC_EDGE_CACHE_TTL_MS`| `30000` | Edge cache duration for master lists (courses, venues). |
 | `GOOGLE_SHEET_ID_CORE` | `1eQ...` | Spreadsheet ID for Core business tabs (trainees, sections, registrations). |
 | `GOOGLE_SHEET_ID_FEEDBACK`| `1fG...` | Spreadsheet ID for Feedback and survey responses. |
-| `ADMIN_EMAILS` | `["admin@eiu.edu.vn"]` | Fallback comma-separated or JSON list of authorized system admins. |
+| `ADMIN_EMAILS` | `"eoffice2@eiu.edu.vn"` | Semicolon/comma-separated list of fallback `super_user` / `admin` emails. |
+| `OTP_MODE` | `"email"` | `"email"` for live delivery or `"mock"` for local testing. |
+| `OTP_EMAIL_PROVIDER` | `"brevo"` | Primary email provider (`"brevo"` with Dual-GAS rotation). |
+| `OTP_FROM_EMAIL` | `"eoffice2@eiu.edu.vn"` | Authorized sender email address. |
+| `OTP_TTL_SECONDS` | `"600"` | OTP expiration window in seconds. |
+| `SESSION_TTL_SECONDS` | `"28800"` | Signed session token TTL in seconds (8 hours). |
+| `MOCK_OTP` | `"998855"` | Mock OTP code used only when `OTP_MODE="mock"`. |
 | `EMAIL_CENTER_URL_2` | `https://script.google.com/...` | Google Apps Script (GAS 2) primary Web App URL for load balancing. |
 | `EMAIL_CENTER_SECRET_2` | `abcd#1234...` | Secret token for GAS 2 authentication. |
 | `KEEPALIVE_TOKEN` | `cron_secret_...` | Token used by GitHub Actions to authenticate the quarterly keep-alive ping. |
@@ -47,11 +53,11 @@ Never commit secrets to Git. Configure these in **Cloudflare Pages &rarr; Settin
 
 | Secret Name | Type | Description |
 |---|---|---|
-| `POSTGRES_CONNECTION_STRING` | Database URI | `postgres://user:password@host:5432/dbname?sslmode=require` |
-| `GOOGLE_SERVICE_ACCOUNT_KEY` | JSON String | Google Cloud Service Account Private Key JSON with Sheets API permissions. |
+| `DATABASE_URL` | Database URI | `postgres://user:password@host:5432/dbname?sslmode=require` (or `POSTGRES_URL` fallback) |
+| `API_SESSION_SECRET` | Secret String | HMAC-SHA256 signing secret for `pd_session` cookies and bearer tokens. |
+| `GOOGLE_PRIVATE_KEY` | PEM Private Key | Google Cloud Service Account private key (paired with `GOOGLE_CLIENT_EMAIL` in `[vars]`). |
 | `BREVO_API_KEY` | API Key | Brevo v3 xkeysib API key for sending transactional OTP emails. |
-| `BREVO_SENDER_EMAIL` | Email | Authorized sender email address (e.g. `oce@eiu.edu.vn`). |
-| `EMAIL_CENTER_URL` | Web App URL | Original Google Apps Script (GAS 1) Web App URL. |
+| `EMAIL_CENTER_URL` | Web App URL | Primary Google Apps Script (GAS 1) Web App URL. |
 | `EMAIL_CENTER_SECRET` | Token | Secret token for GAS 1 authentication. |
 | `APPSHEET_WEBHOOK_SECRET` | Token | Shared secret header validated on AppSheet webhooks. |
 | `DEBUG_TOKEN` | Token | Emergency operational bypass token. |

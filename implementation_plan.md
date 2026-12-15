@@ -415,3 +415,148 @@ $env:UAT_BASE_URL = "http://127.0.0.1:8788"; node test-script/uat-post-patch.mjs
 ### Manual Verification
 - **Post-M0:** Verify `git status` shows clean renames (`R`) with zero accidental deletions and clean root directory listing.
 - **Post-M6 / Pre-M7 / Post-M8:** Smoke-test `/`, `/trainee`, `/client`, `/report`, `/admin`, and `/api/health` locally via `npx wrangler pages dev public` (desktop + `390x844` mobile) and on live `https://pd-onestop.pages.dev` after M8 final deploy.
+
+---
+
+## M9: UI/UX Polish, Dynamic Client Naming & Calculation Logic Fixes (Branch `feat/unified-hub-and-classroom-ops`)
+
+> **Target Environment:** Preview only (`npx wrangler pages deploy public --branch dev` → `https://dev.pd-onestop.pages.dev`). Do **not** deploy to `--branch production` until approved.
+
+### Milestone Roadmap
+
+| Milestone | Scope & Target Files | Inputs Confirmed | Definition of Done (DoD) | Verification Command |
+| :--- | :--- | :--- | :--- | :--- |
+| **M9.1: Part A — UI/UX & Dynamic Naming** | `public/oce-theme.css`, `public/css/portal-{report,trainee,admin}.css`, `public/{index,report}.html`, `public/{trainee,client,admin}/index.html`, `public/portal-switcher.js`, `public/js/shared/i18n*.js`, `public/js/{home,client}/main.js`, `functions/api/auth/me.js` | Official name: `"Trường Đại học Quốc tế Miền Đông (EIU)"`; `.pd-page-title h2` = `1.5rem`; Dynamic Client/Office naming via `clientContext` in `/api/auth/me` | All 6 university names updated; text colors & `.modal-header` defaults normalized; all 4 sub-portal titles identical (`24px`); `Client Portal` / `Office Portal` switches by `isEiu` | `node test-script/audit-esm-syntax.mjs` + `node test-script/audit-dom-ids.mjs` + `node test-script/uat-post-patch.mjs` |
+| **M9.2: Part B — Calculation & Logic Fixes** | `functions/_lib/repos/client-repo.js`, `functions/_lib/repos/registration-repo.js`, `functions/api/report/report-data.js`, `public/js/client/main.js` | Q1: Dynamic filtered KPIs in `/client/`; Q2: `total_slots` counts elapsed/open slots (`checkin date <= today` in `Asia/Ho_Chi_Minh`) | Zero `42703` SQL errors in `client-repo.js`; `checked_slots` & `submitted_surveys` match live DB ground truth; `getTraineeHistoryPsql` uses `DISTINCT "checkin slot id"` & safe VN date parsing; `report-data.js` handles `registeredCount === 0` cleanly | `node test-script/uat-post-patch.mjs` + read-only `OWNER_DB_URL` ground-truth script |
+| **M9.3: Preview Deploy & Browser QA** | `public/**`, `functions/**` | Preview branch `dev` (`--branch dev`) | Deployed to `https://dev.pd-onestop.pages.dev`; Desktop (`1440x900`) & Mobile (`390x844`) Browser QA passes with 0 console errors | `npx wrangler pages deploy public --branch dev` + Browser QA |
+
+---
+
+### M9.1: Part A — UI/UX & Naming Fixes (`A1–A4`)
+- [x] **A1 (Official University Name):** Update `"Đại học Quốc tế Miền Đông (EIU)"` → `"Trường Đại học Quốc tế Miền Đông (EIU)"` in `public/index.html`, `public/trainee/index.html`, `public/client/index.html`, `public/report.html`, `public/admin/index.html`, and `public/js/shared/i18n.js` (`"footer.org"`).
+- [x] **A2 (Text Color & Modal Header Normalization):**
+  - Replace hardcoded `#10b981`, `#f43f5e`, `#cbd5e1`, `#1e293b`, `#64748b`, `#334155` in `public/css/portal-report.css` and `#0056b3` in `public/css/portal-trainee.css` with `--st-*` and `--c-text-*` tokens.
+  - Ensure `.modal-header` in `public/oce-theme.css` does not force white text on light/default Bootstrap modal headers (only dark `.modal-header.pd-modal-dark` or `.modal-header.bg-primary`/gradient headers use `--c-white`).
+  - Replace inline `style="color: ..."` in `public/index.html`, `public/report.html`, and `public/admin/index.html` with token-backed classes.
+- [x] **A3 (Unified Sub-Portal Title Size):** Set `.pd-page-title h2 { margin: 0; font-size: 1.5rem; font-weight: 700; line-height: 1.2; letter-spacing: -0.02em; color: var(--c-deep-navy) !important; }` in `public/oce-theme.css` and remove conflicting `letter-spacing` / `h2` overrides so `/trainee/`, `/client/`, `/report`, and `/admin/` render identically (`24px`).
+- [x] **A4 (Dynamic Client Portal Naming by User Type):**
+  - Update `functions/api/auth/me.js` to include `clientContext: { isEiu, userType: isEiu ? "staff" : "industry" }` by wrapping `resolveClientAccessContextPsql(env, email)` in a fail-open `try/catch` (defaulting to `clientContext: null` on error or when `admin`/`super_user` has no specific org mapping so `/api/auth/me` and session hydration never break).
+  - Add `vi`/`en` keys in `i18n.js`, `i18n-home.js`, and `i18n-client.js`:
+    - Industry (`isEiu === false`): `Cổng Quản lý Doanh nghiệp` (`vi`) / `Client Portal` (`en`)
+    - EIU Staff (`isEiu === true`): `Cổng Quản lý Phòng ban` (`vi`) / `Office Portal` (`en`)
+    - Fallback (`admin`/`super_user` without org): `Cổng Doanh nghiệp & Phòng ban` (`vi`) / `Client & Office Portal` (`en`)
+  - Apply dynamically in `public/js/home/main.js` (portal card), `public/portal-switcher.js` (dropdown item), and `public/js/client/main.js` (`.pd-page-title h2`).
+- [x] **A5 (Fix Header `z-index` Clipping Modals):**
+  - Lower `.pd-oce-header` in `public/oce-theme.css` from `z-index: 10050` to `z-index: 1030` (Bootstrap sticky-top standard — above all page cards, sub-navs, and dropdowns, while cleanly below `.modal-backdrop` `1050` and `.modal` `1055`) so `#classDetailModal` and all portal modals are never clipped at the top.
+- [x] **A6 (Complete `VI / EN` i18n Inside `/report` Class Detail Modal):**
+  - Translate all remaining hardcoded English and stacked bilingual strings inside `#classDetailModal` (`public/report.html`, `public/js/report/main.js`, `public/js/shared/i18n-report.js`) when `VI` is active:
+    - Staff ops toolbar: `Thao tác lớp học / Staff Actions:`, `Profile & Register on Behalf`, `Assisted Check-in`, `Send Feedback Reminder`
+    - Modal actions & headings: `Export CSV`, `Refresh Data`, `MỤC TIÊU ĐÀO TẠO / OBJECTIVES`
+    - Tabs: `Registered Trainees`, `Attendance Details`, `Feedback Details`, `Report`
+    - Table headers: `Học viên / Trainee`, `Thời gian đăng ký / Registered At`
+- [x] **A7 (Fix Stacked Staff Action Modals Appearing Under `#classDetailModal`):**
+  - **Root Cause:** In `public/report.html`, `#staffRegisterModal` (`line 528`) and `#assistedCheckinModal` (`line 580`) appear **before** `#classDetailModal` (`line 673`) in the DOM, and all three share Bootstrap's default `.modal { z-index: 1055 }`, causing `#classDetailModal` to paint on top of the newly opened staff action modals.
+  - **Fix (`public/report.html`, `public/css/portal-report.css`, `public/js/report/main.js`):**
+    1. Move `#staffRegisterModal` and `#assistedCheckinModal` after `#classDetailModal` in `public/report.html` and set `#staffRegisterModal, #assistedCheckinModal { z-index: 1065; }` in `portal-report.css`.
+    2. On `show.bs.modal` / `hidden.bs.modal` in `public/js/report/main.js`, elevate the newly created second `.modal-backdrop` to `z-index: 1060` (dimming `#classDetailModal` cleanly) and restore `document.body.classList.add("modal-open")` when the child modal closes while `#classDetailModal` is still open.
+
+### M9.2: Part B — Targeted Logic & Calculation Fixes
+- [x] **Client Portal SQL & Calculation Fixes (`functions/_lib/repos/client-repo.js`):**
+  - Fix `sa."certificate status"` → `COALESCE(NULLIF(sa."certificate file issued", ''), NULLIF(sa."cert file id", ''), '') AS certificate_link`.
+  - Fix `sf."mapping id"` / `sf."mapping_id"` → `LOWER(TRIM(sf."id"::text)) = LOWER(TRIM(sub."mapping_id"::text))` in `FB_SUBMISSIONS` join, and exclude inactive forms (`COALESCE(LOWER(TRIM(f.is_active::text)), 'true') <> 'false'`) in `formCountMap`.
+  - Inner-join `pdc_section checkin log` with `pdc_section checkin management` on `(LOWER(TRIM("section id"::text)), TRIM("checkin slot id"::text))` and filter **both** `total_slots` and `checked_slots` to the exact same **elapsed/open slots set** (`"checkin date"` verified as PostgreSQL `date` in `information_schema.columns`: `"checkin date" <= (NOW() AT TIME ZONE 'Asia/Ho_Chi_Minh')::date`, with `NULL` dates excluded or handled safely via `parsePsqlVietnamDate`), ensuring future sessions do not deflate attendance % and attendance % never exceeds 100%.
+  - Normalize `trainee_id` ↔ `email` lookup across `SECTION_ATTENDEE`, `CHECKIN_LOG`, and `FB_SUBMISSIONS` so code-ID rows (`2` rows in DB) never miss email-keyed check-ins/feedbacks.
+  - Surface sub-query failures via `console.error` + non-silent `warning` field instead of silently returning `0`s.
+- [x] **Client Portal Dynamic Filtered KPIs (`public/js/client/main.js`):**
+  - Recalculate `kpiTotalTrainees`, `kpiTotalEnrollments`, `kpiAvgAttendance`, and `kpiAvgSurvey` dynamically inside `applyTraineeFilters()` for the currently filtered cohort (displaying `—` or `0%` cleanly when `totalSlots === 0` or `totalSurveys === 0`).
+- [x] **Trainee History Fixes (`functions/_lib/repos/registration-repo.js`):**
+  - In `getTraineeHistoryPsql`, count `COUNT(DISTINCT cl."checkin slot id")` inner-joined with `CHECKIN_PLAN` slots (instead of raw row `COUNT`) so duplicate/orphaned logs cannot exceed 100%.
+  - Parse `registered at` with `parsePsqlVietnamDate` fallback before `new Date(regDateStr)` so `"DD/MM/YYYY HH:mm"` strings do not produce `Invalid Date`.
+- [x] **Classroom Management Walk-in Edge Case (`functions/api/report/report-data.js` + `public/js/report/main.js`):**
+  - When `registeredCount === 0` and walk-in check-in/feedback count > 0, return `null` for `checkinRate` / `feedbackRate` in `report-data.js` and render `—` in the UI (`public/js/report/main.js`) instead of `0%` or forcing `100%`.
+
+### M9.3: Verification & Preview Deploy
+- [x] Run `node test-script/audit-esm-syntax.mjs`, `node test-script/audit-dom-ids.mjs`, `node test-script/test-oauth-multirole.mjs`, `node test-script/test-pin-login-static.mjs`, and `node test-script/uat-post-patch.mjs`.
+- [x] Run a read-only SQL ground-truth verification script against `OWNER_DB_URL` confirming `getClientTraineesPsql` returns `0` SQL errors and exact check-in/feedback counts for EIU and Industry clients.
+- [x] Commit on `feat/unified-hub-and-classroom-ops`, deploy to Preview (`npx wrangler pages deploy public --branch dev`), and run Browser QA on `https://dev.pd-onestop.pages.dev` (Desktop `1440x900` & Mobile `390x844`).
+
+---
+
+## M10: Admin Portal Deep Audit (UI/UX, Logic, Broken Views & Operational Status)
+
+> **Scope:** Read-only audit first (`M10.1–M10.4`), consolidated into `ADMIN_AUDIT_REPORT.md` with severity rankings (`P0` Critical, `P1` High, `P2` Medium, `P3` Low) and user approval gate before any code edits in `M10.5+`.  
+> **Target Surface:** `/admin/` (`public/admin/index.html`, `public/js/admin/main.js`, `public/css/portal-admin.css`, `public/js/shared/i18n-admin.js`, `public/portal-switcher.js`, `public/oce-theme.css`, `public/docs/*.md`) + Backend (`functions/api/admin/*.js`, `functions/_lib/security.js`, `functions/_lib/user-roles.js`, `functions/_lib/app-logs.js`, `functions/_lib/repos/email-log-repo.js`).
+
+### Milestone Roadmap
+
+| Milestone | Scope & Target Files | Inputs to Confirm | Definition of Done (DoD) | Verification Command |
+| :--- | :--- | :--- | :--- | :--- |
+| **M10.1: Operational Status & Diagnostics Audit** | `functions/api/admin/status.js`, `email-keepalive.js`, `public/js/admin/main.js` (`loadStatus`, `render`, `component`, `renderTables`), `public/admin/index.html` (`#panelStatus`) | Target Hyperdrive/PostgreSQL & Brevo/GAS health expectations | Every metric, deep check, table source, and error/degraded state in `#panelStatus` audited against live `dev` & local `wrangler pages dev` | `curl` `/api/admin/status?deep=true` + `psql "$DIRECT_DB_URL"` |
+| **M10.2: Admin Logic & API Contract Audit** | `public/js/admin/main.js`, `functions/api/admin/{roles,rbac,oauth-settings,pending-orgs,email-keepalive}.js`, `functions/_lib/{security,user-roles,app-logs}.js` | Expected RBAC roles (`trainee`, `client`, `report_viewer`, `pdadmin`, `admin`, `super_user`) & auth modes | Auth (OTP/PIN/OAuth/Debug), RBAC matrix, User Role edit/assign/remove, Client Org/Dept scoping, Pending Orgs + Batch Reassign, OAuth settings, and Log filtering traced end-to-end | Static trace + `node test-script/test-oauth-multirole.mjs` + `node test-script/test-operational-logs-enhancements.mjs` |
+| **M10.3: Broken Views, Assets & Runtime Integrity Audit** | `public/admin/index.html` (all 9 panels + 4 modals), `public/js/admin/main.js`, `public/docs/*.md`, `public/portal-switcher.js` | Target preview URL (`https://dev.pd-onestop.pages.dev/admin/`) | All 9 tabs (`status`, `roles`, `oauth`, `docs`, `logs`, `versions`, `pendingOrgs`, `rbac`, `profile`) and 4 modals (`#editUserRoleModal`, `#batchReassignOrgModal`, `#editPendingOrgModal`, `#setupPinModal`) inspected for 404s, missing DOM IDs, console errors, clipped overlays, and dead handlers | `node test-script/audit-dom-ids.mjs` + `node test-script/audit-esm-syntax.mjs` + live Browser inspection |
+| **M10.4: UI/UX, i18n & Responsive Audit** | `public/admin/index.html`, `public/css/portal-admin.css`, `public/oce-theme.css`, `public/js/shared/i18n-admin.js` | `OCE_DESIGN_SYSTEM.md` & `VI / EN` parity standard | Visual consistency, `VI / EN` translation coverage, Desktop (`1440x900`) & Mobile (`390x844`) layout/overflow, loading/empty/error states, and a11y audited; findings compiled in `ADMIN_AUDIT_REPORT.md` | Browser QA screenshots + `ADMIN_AUDIT_REPORT.md` |
+| **M10.5a: Batch 1 — Core Security, Status, Logic & Responsive Fixes** | `functions/api/admin/{roles,status,rbac}.js`, `functions/_lib/{data-source,postgres}.js`, `functions/_lib/repos/pending-org-repo.js`, `public/admin/index.html`, `public/js/admin/main.js`, `public/css/portal-admin.css` | Preview deploy only (`--branch dev`); 5 explicit guardrails (`ADM-01`, `ADM-02`, `ADM-04/05`, `ADM-15`, `ADM-16`) | All `P1` (`ADM-01`–`ADM-08`), `P2` (`ADM-10`–`ADM-21`), and `P3` (`ADM-24`, `ADM-26`, `ADM-27`) resolved; static/unit tests pass; deployed to `--branch dev` & verified by Independent QA Verifier (`flash`) | `audit-dom-ids.mjs` + `audit-esm-syntax.mjs` + `test-oauth-multirole.mjs` + `test-operational-logs-enhancements.mjs` + `uat-post-patch.mjs` + Preview QA (`--branch dev`) |
+| **M10.5b: Batch 2 — Admin `VI / EN` i18n & `/docs/*.md` Refresh** *(Deferred until after M10.5a QA)* | `public/js/shared/i18n-admin.js`, `public/admin/index.html`, `public/js/admin/main.js`, `public/docs/{WEBHOOKS,SECURITY_AUTH,OVERVIEW,DATABASE_MAP,ENVIRONMENT_VARS,CHANGELOG}.md` | M10.5a QA passed | Full `/admin/` `VI / EN` i18n parity (`ADM-22`) & all `/docs/*.md` refreshed (`ADM-09`, `ADM-23`); deployed to `--branch dev` & verified | `audit-dom-ids.mjs` + `audit-esm-syntax.mjs` + Browser `VI / EN` & Docs QA (`--branch dev`) |
+
+---
+
+### M10.1: Operational Status & Diagnostics Audit (`#panelStatus` & `/api/admin/status`)
+- [x] **Backend Status Logic (`functions/api/admin/status.js`)** — Audited; findings `ADM-03`, `ADM-04`, `ADM-10`, `ADM-12`, `ADM-25` logged in `ADMIN_AUDIT_REPORT.md`.
+- [x] **Frontend Rendering (`public/js/admin/main.js` & `#panelStatus`)** — Audited; findings `ADM-04`, `ADM-05`, `ADM-11`, `ADM-25` logged in `ADMIN_AUDIT_REPORT.md`.
+
+### M10.2: Admin Logic & API Contract Audit
+- [x] **Authentication, Self-Lockout & RBAC Guard** — Verified `pdadmin` strictly blocked (`403`) across `/api/admin/*`; logged `ADM-01`, `ADM-02`, `ADM-13`, `ADM-24` in `ADMIN_AUDIT_REPORT.md`.
+- [x] **Role Matrix, RBAC Policy, Pending Orgs, OAuth Settings & Logs** — Audited end-to-end + `test-oauth-multirole.mjs` (`39/39`) & `test-operational-logs-enhancements.mjs` (`19/19`); logged `ADM-14`–`ADM-17`, `ADM-26`.
+
+### M10.3: Broken Views, Assets & Runtime Integrity Audit
+- [x] **Asset & Doc Fetches + Docs Freshness** — Verified all 7 `/docs/*.md` + `/MAP_TABLE_PAGE_FUNCTION.md` return HTTP `200` on `dev`; logged `ADM-09`, `ADM-18`, `ADM-23` for stale docs & dead `loadArchitecture()`.
+- [x] **Tab & Modal Integrity** — Audited all 9 panels & 4 modals statically + `audit-dom-ids.mjs` / `audit-esm-syntax.mjs`; live authenticated walkthrough on `dev` blocked by `AUTH_REQUIRED` (deferred to `M10.5` post-fix QA).
+
+### M10.4: UI/UX, `VI / EN` i18n & Responsive Audit
+- [x] **Design System, `VI / EN` i18n, Responsive (`1440x900` & `390x844`) & Report** — Audited and consolidated into `ADMIN_AUDIT_REPORT.md` (`ADM-06`–`ADM-08`, `ADM-19`–`ADM-22`, `ADM-27`). **HALTED** for user approval before `M10.5`.
+
+---
+
+### M10.5a: Batch 1 — Core Security, Status, Logic & Responsive Fixes (Preview `--branch dev` Only)
+
+> **Scope:** `P1` (`ADM-01`–`ADM-08`), `P2` (`ADM-10`–`ADM-21`), `P3` (`ADM-24`, `ADM-26`, `ADM-27`). Do **not** deploy to `--branch production`.
+
+#### Backend Guardrails & Fixes
+- [ ] **`ADM-01` (Anti-Self-Lockout — `functions/api/admin/roles.js`):** In `onRequestPost` and `onRequestDelete`, compare normalized `targetEmail` against the authenticated caller's email (`auth.session.email`); reject with HTTP `400` (`{ success: false, error: "Cannot remove or downgrade your own admin/super_user role." }`) if the caller attempts to delete their own row or remove `admin`/`super_user` from their own roles.
+- [ ] **`ADM-03`, `ADM-04`, `ADM-10`, `ADM-24` (Operational Status — `functions/api/admin/status.js`, `functions/_lib/data-source.js`):**
+  - Update `summary.overall` in quick check (`deep=false`) to `"degraded"` when `psql === "not_configured"` (with active `psql` tables), `googleSheets === "missing_config"`, `logs.ok === false`, or `emailOtpLogsResult.ok === false`.
+  - Add `SYSTEM_SETTINGS` (`public.pdc_system_settings`) to `TABLES` in `functions/_lib/data-source.js`, and populate `components.sources` from `tables` (all active tables, not just 7).
+  - Accept `role === "super_user"` in `status.js` fallback role check (`ADM-24`).
+- [ ] **`ADM-12` (Hyperdrive Pool Reuse — `functions/_lib/postgres.js`):** Update `testPostgresConnection(env)` to reuse the request-scoped `pg.Client` when inside `runWithRequestDb` (falling back to `withPostgresClient` only outside request context).
+- [ ] **`ADM-16` (Batch Reassign Guard — `functions/_lib/repos/pending-org-repo.js`):** Reject empty `traineeEmails: []` with a `400` validation error unless an explicit `reassignAllByOrg: true` flag is provided; validate `targetCompanyId` against `oce_industry_list` and check name-matched trainees before auto-verifying `pdc_pending_organizations`.
+- [ ] **`ADM-26` (RBAC Error Handling — `functions/api/admin/rbac.js`):** Wrap `onRequestPost` `saveRbacPolicy` in `try/catch` returning structured `500` JSON on DB failure.
+
+#### Frontend Logic, Status, Broken Views & Responsive Fixes
+- [ ] **`ADM-01` & `ADM-02` (Auth & Self-Lockout UI — `public/js/admin/main.js`):**
+  - Allow cookie-only `/api/auth/me` sessions to call `/api/admin/*` seamlessly via `credentials: "same-origin"` without requiring `localStorage` `pdhub_admin_token` or triggering `logoutAdmin()` in `loadStatus()` / `api()`.
+  - Disable/guard self-demotion in `#editUserRoleModal` (`openEditUserModal` / `saveModalUserRoles`) and `removeRole()`/`doRemoveRole()` when `targetEmail === currentAdminEmail`.
+  - Add `pdadmin` redirect alongside `report_viewer` in `submitAdminPin` & `finalizeAdminLogin` (`ADM-13`), and handle `DEBUG_TOKEN` cleanly across tabs (`ADM-26`).
+- [ ] **`ADM-04`, `ADM-05`, `ADM-11` (Operational Status UI — `public/js/admin/main.js`):**
+  - Label Brevo/GAS1/GAS2/Keepalive env-var checks honestly as `"Configured"` / `"Not configured"` (not `"Active: Yes"`) on quick check (`deep=false`).
+  - Render a dedicated visual card for `data.deepChecks` (`postgresConnection`, `coreSpreadsheet`, `feedbackSpreadsheet`, `durationMs`, `error`).
+  - Render `null` 24h KPI metrics as `"—"` (`warn`) instead of `"0"` (`ok`), expand small arrays/empty strings cleanly in `component()`, and wrap `renderTables()` in `overflow-x: auto`.
+- [ ] **`ADM-14`, `ADM-15`, `ADM-17`, `ADM-18`, `ADM-19`, `ADM-20` (Role Matrix, Modals & Dead Code — `public/js/admin/main.js`, `public/admin/index.html`):**
+  - Clear `dataset.companyId`/`dataset.companyName` when typing in `#roleClientCompany`/`#modalRoleClientCompany`, and clear/populate `#modalRoleClientCompany` before `toggleModalClientOrg()` in `openEditUserModal`.
+  - Replace broken `escapeHtml(val).replace(/'/g, "\\'")` inside inline `onclick="..."` with `data-*` attributes + delegated event listeners (or safe `JSON.stringify` encoding) across Role Matrix, company autocomplete, Pending Orgs, and Batch Reassign (`ADM-15`).
+  - Fix `loadOAuthSettings()` `catch` block so errors show `"Error"` / `"Restricted"` badge instead of green `"Active"` (`ADM-17`).
+  - Remove dead `loadArchitecture()` (`ADM-18`); replace native `alert()` in `doRemoveRole` / `executeBatchReassignment` with inline UI messages (`ADM-19`); preserve `<span data-i18n="common.profile">` inside `#profileBtn` (`ADM-20`).
+- [ ] **`ADM-06`, `ADM-07`, `ADM-08`, `ADM-19`, `ADM-21`, `ADM-26`, `ADM-27` (HTML, CSS & Mobile `390x844` — `public/admin/index.html`, `public/css/portal-admin.css`):**
+  - Fix Domain 2 copy box in `panelOauth` to `https://pd-onestop.pages.dev` and merge duplicate `class` attributes on the 3 OAuth `<label>` elements (`ADM-06`).
+  - Fix sticky collision between `#adminTopNav` and `.admin-nav` on mobile (`ADM-07`), collapse the 4 inline `1fr 1fr` grids to `1fr` on `< 768px` (`ADM-08`), update stale table overflow selectors in `portal-admin.css` to `#logRecent, #logEmailOtp, #pendingOrgsTable` (`ADM-21`), and replace `var(--line)` with `var(--pd-border)`.
+  - Raise `#batchReassignOrgModal`, `#editPendingOrgModal`, `#setupPinModal` above `#portalSwitcherMenu` (`z-index: 10070+`), add `max-width: 92vw` & ESC close to `#setupPinModal`, and hide `#sortPendingOrgs_*` in `all_trainees` view (`ADM-19`, `ADM-26`, `ADM-27`).
+- [ ] **Verification & Preview Deploy (`M10.5a` Gate):**
+  - Run `audit-dom-ids.mjs`, `audit-esm-syntax.mjs`, `test-oauth-multirole.mjs`, `test-operational-logs-enhancements.mjs`, and `uat-post-patch.mjs`.
+  - Deploy to Preview (`npx wrangler pages deploy public --branch dev`) and run Independent QA Verifier (`flash`) on `https://dev.pd-onestop.pages.dev/admin/` (Desktop `1440x900` & Mobile `390x844`).
+
+---
+
+### M10.5b: Batch 2 — Admin `VI / EN` i18n & `/docs/*.md` Refresh
+- [x] **`ADM-22` (Full `/admin/` `VI / EN` i18n Parity):** Expand `public/js/shared/i18n-admin.js` and add `data-i18n` attributes / `t()` calls across all 9 panels, 4 modals, and `public/js/admin/main.js` status/role/log strings.
+- [x] **`ADM-09` & `ADM-23` (`/docs/*.md` Refresh):** Update `WEBHOOKS.md`, `SECURITY_AUTH.md`, `OVERVIEW.md`, `DATABASE_MAP.md`, `ENVIRONMENT_VARS.md`, and `CHANGELOG.md` with canonical `pd-onestop.centralhub.io.vn` URLs, `pdadmin`/`super_user`/Dynamic RBAC/OAuth SSO, `/api/auth/set-pin`, `pdc_system_settings`, `pdc_pending_organizations`, `system` log scope, and current env vars.
+- [x] **Verification & Preview Deploy (`M10.5b` Gate):** Re-run `audit-dom-ids.mjs`, `audit-esm-syntax.mjs`, deploy `--branch dev`, and verify `VI / EN` toggle + `/docs/*.md` rendering in browser.
+

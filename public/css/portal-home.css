@@ -1,41 +1,15 @@
-/* PD Hub — Home · Page-specific overrides on top of oce-theme.css */
+/* PD Hub — Home · Page-specific layout & portal cards */
 * {
   box-sizing: border-box;
-}
-body {
-  min-height: 100vh;
-  margin: 0;
-  background:
-    radial-gradient(
-      circle at top left,
-      rgba(79, 70, 229, 0.05),
-      transparent 35%
-    ),
-    radial-gradient(
-      circle at bottom right,
-      rgba(22, 163, 199, 0.04),
-      transparent 36%
-    ),
-    var(--pd-bg);
-  color: var(--pd-text);
-  font-family: var(--pd-body-font);
 }
 .en {
   font-style: italic;
 }
 .hub-shell {
-  padding: 40px 0 48px;
-}
-.hub-intro-banner .intro-title {
-  font-size: clamp(1.35rem, 2.4vw, 1.85rem);
-}
-.hub-auth-wrap {
-  display: flex;
-  justify-content: center;
+  padding: 54px 0 48px;
 }
 .hub-auth-card {
   width: 100%;
-  max-width: 440px;
 }
 .hub-divider {
   display: flex;
@@ -107,12 +81,12 @@ body {
   box-shadow: 0 18px 45px rgba(15, 23, 42, 0.07);
 }
 .intro-title {
-  color: var(--pd-indigo);
+  color: var(--c-deep-navy);
   letter-spacing: -0.35px;
 }
 .intro-copy {
   line-height: 1.7;
-  color: #334155;
+  color: var(--pd-text);
 }
 .feature-row {
   display: flex;
@@ -187,7 +161,16 @@ body {
 .portal-content {
   position: relative;
   z-index: 1;
-  padding: 28px;
+  padding: 22px 24px;
+}
+.portal-chevron {
+  font-size: 0.95rem;
+  opacity: 0.65;
+  transition: transform 0.2s ease, opacity 0.2s ease;
+}
+.portal-card:hover .portal-chevron {
+  transform: translateX(3px);
+  opacity: 1;
 }
 .icon-circle {
   width: 66px;

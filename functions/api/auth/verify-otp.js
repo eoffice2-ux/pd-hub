@@ -74,7 +74,13 @@ export async function onRequestPost(context) {
     }
   }
 
-  const session = await issueSessionToken(email, env, scope, roles);
+  let session;
+  try {
+    session = await issueSessionToken(email, env, scope, roles);
+  } catch (err) {
+    await appendAppLog(env, { event: "otp_verify", scope: "auth", email, success: false, detail: err?.message || String(err), request: context.request });
+    return jsonResponse({ success: false, error: err?.message || "Failed to issue session token." }, 500);
+  }
   await appendAppLog(env, { event: "otp_verify", scope: "auth", email, success: true, provider: isRealOtpEnabled(env) ? "email" : "mock", detail: `OTP verified and session issued (${scope}).`, request: context.request });
 
   let hasPin = false;

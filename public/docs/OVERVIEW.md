@@ -38,7 +38,7 @@ The application is deployed as a single Cloudflare Pages project with unified ed
 ### 2. 🏢 Corporate Client Portal (`/client/index.html`)
 - **Audience:** Enterprise HR managers, training coordinators, and corporate sponsors.
 - **Key Features:**
-  - Secure passwordless login via **Brevo Email OTP**.
+  - Secure login via **Email OTP**, **4-digit PIN**, or **Google / Microsoft OAuth SSO** (`https://pd-onestop.centralhub.io.vn/client/`).
   - Company Master Profile management stored in PostgreSQL (`pdc_client_contract_info`: tax code, legal addresses, authorized representatives).
   - Training Inquiries tracking & status updates (scope, requested timeline, budget, attendees).
   - Real-time synchronization with OCE business development pipeline.
@@ -61,9 +61,9 @@ The application is deployed as a single Cloudflare Pages project with unified ed
 - **Audience:** System engineers, devops, and authorized administrative staff.
 - **Key Features:**
   - **Operational Status:** Deep health diagnostics for Hyperdrive, PostgreSQL pool, Google Sheets API, and edge cache.
-  - **Pending Organizations Management:** Review, approve, reject, or merge newly declared organizations, and update English company names.
-  - **RBAC Management:** Granular role assignment (`admin` vs `report_viewer`).
-  - **Telemetry & Operational Logs:** Scope categorization (`auth`, `trainee`, `client`, `admin`), action types, IP address and email provider columns, live text search, and PostgreSQL execution traces.
+  - **Pending Organizations Management:** Review, edit, or batch-reassign trainee organizations to official `oce_industry_list` companies.
+  - **RBAC Management:** Multi-role assignment (`trainee`, `client`, `report_viewer`, `pdadmin`, `admin`, `super_user`) with anti-self-lockout guards and Dynamic RBAC Matrix (`/api/admin/rbac`).
+  - **Telemetry & Operational Logs:** Scope categorization (`auth`, `trainee`, `client`, `admin`, `system`), action types, IP address and email provider columns, live text search, and PostgreSQL execution traces.
   - **Interactive Developer Docs:** Real-time rendered documentation, architecture diagrams, and database matrix.
 
 ---
@@ -79,4 +79,4 @@ The application is deployed as a single Cloudflare Pages project with unified ed
 | **Secondary / Sheet DB** | Google Sheets API v4 | Fallback data store accessed via Google Service Account (JWT) |
 | **Email Delivery (OTP)** | Brevo API v3 (Sendinblue) + Dual-GAS | Transactional OTP email dispatch with automatic fallback |
 | **Calendar Automation** | Google AppSheet + `.ics` | Webhook-triggered calendar invite updates and cancellations |
-| **Design System** | OCE Design System | EIU brand identity (Deep Navy `#001A4E`, Gold `#C9A84C`, Warm Slate `#F8F7F5`) |
+| **Design System** | OCE Design System | EIU brand identity (Primary Navy `#003087`, Deep Navy `#001A4E`, Gold `#C9A84C`, Surface `#f4f6f9`) |

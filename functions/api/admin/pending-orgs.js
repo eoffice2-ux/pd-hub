@@ -95,6 +95,7 @@ export async function onRequestPost(context) {
       const sourceOrgId = String(body.sourceOrgId || body.source_org_id || "").trim();
       const sourceOrgName = String(body.sourceOrgName || body.source_org_name || "").trim();
       const traineeEmails = Array.isArray(body.traineeEmails) ? body.traineeEmails : [];
+      const reassignAllByOrg = body.reassignAllByOrg === true;
       const targetCompanyId = String(body.targetCompanyId || body.target_company_id || "").trim();
       const targetCompanyName = String(body.targetCompanyName || body.target_company_name || "").trim();
       const pendingPdId = String(body.pendingPdId || body.pending_pd_id || "").trim();
@@ -103,11 +104,15 @@ export async function onRequestPost(context) {
       if (!targetCompanyId) {
         return jsonResponse({ success: false, error: "Missing targetCompanyId." }, 400);
       }
+      if (traineeEmails.length === 0 && !reassignAllByOrg) {
+        return jsonResponse({ success: false, error: "traineeEmails must not be empty unless reassignAllByOrg is true." }, 400);
+      }
 
       const result = await batchReassignTraineesOrganization(env, {
         sourceOrgId,
         sourceOrgName,
         traineeEmails,
+        reassignAllByOrg,
         targetCompanyId,
         targetCompanyName,
         pendingPdId,

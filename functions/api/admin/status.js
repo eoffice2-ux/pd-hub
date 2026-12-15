@@ -17,7 +17,7 @@ export async function onRequestGet(context) {
     const sessionAuth = await requireAdminSession(request, env);
     if (sessionAuth.ok) {
       const role = await getUserRole(env, sessionAuth.session.email);
-      if (role === "admin") {
+      if (role === "admin" || role === "super_user") {
         adminAuth = { ok: true, method: "admin-session", session: sessionAuth.session };
       }
     }
@@ -33,6 +33,9 @@ export async function onRequestGet(context) {
   const emailOtpLogsResult = await getRecentEmailLogsPsql(env, deep ? 100 : 30);
   const psqlTables = tables.filter((item) => item.source === "psql");
   const gsheetTables = tables.filter((item) => item.source === "gsheet");
+  const hasPsqlIssue = psqlTables.length > 0 && psqlMissing.length > 0;
+  const hasGsheetIssue = gsheetTables.length > 0 && googleMissing.length > 0;
+  const quickDegraded = hasPsqlIssue || hasGsheetIssue || !logs.ok || !emailOtpLogsResult.ok;
 
   const status = {
     emailOtpLogs: emailOtpLogsResult.ok ? emailOtpLogsResult.rows : [],
@@ -47,7 +50,7 @@ export async function onRequestGet(context) {
       appLogSheetName: getAppLogSheetName(env)
     },
     summary: {
-      overall: "ok",
+      overall: quickDegraded ? "degraded" : "ok",
       googleSheets: googleMissing.length === 0 ? "ok" : "missing_config",
       otp: isRealOtpEnabled(env) ? "email" : "mock",
       psql: psqlMissing.length === 0 ? "configured" : "not_configured",
@@ -91,15 +94,7 @@ export async function onRequestGet(context) {
         summary: logs.summary || null,
         recent: logs.recent || []
       },
-      sources: {
-        clientProfile: getTableSource(env, "CLIENT_PROFILE"),
-        clientInquiry: getTableSource(env, "CLIENT_INQUIRY"),
-        traineeProfile: getTableSource(env, "TRAINEE_PROFILE"),
-        section: getTableSource(env, "SECTION"),
-        checkinLog: getTableSource(env, "CHECKIN_LOG"),
-        feedbackSubmissions: getTableSource(env, "FB_SUBMISSIONS"),
-        organization: getTableSource(env, "ORGANIZATION")
-      }
+      sources: Object.fromEntries(tables.map((item) => [item.tableKey, item.source]))
     },
     tables,
     logs,

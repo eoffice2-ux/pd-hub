@@ -1,6 +1,28 @@
 import { escapeHtml, safeHttpUrl } from "/js/shared/dom.js";
 import { initScrollReveal } from "/js/shared/scroll-reveal.js";
 import { sendAccessLog } from "/js/shared/access-log.js";
+import { t, applyI18n, onLangChange } from "/js/shared/i18n.js";
+import "/js/shared/i18n-client.js";
+
+applyI18n();
+
+function updateClientPortalTitle(isEiuVal) {
+  const titleEl = document.querySelector(".pd-page-title h2");
+  if (!titleEl) return;
+  const key =
+    isEiuVal === true
+      ? "client.title_staff"
+      : isEiuVal === false
+        ? "client.title_industry"
+        : "client.title_fallback";
+  titleEl.setAttribute("data-i18n", key);
+  titleEl.textContent = t(key);
+}
+
+onLangChange(() => {
+  const isEiuVal = typeof window.__clientIsEiu === "boolean" ? window.__clientIsEiu : null;
+  if (isEiuVal !== null) updateClientPortalTitle(isEiuVal);
+});
 
 function showToast(msg, type = "success") {
   let title =
@@ -52,6 +74,7 @@ const URL_TARGET_INQUIRY =
   "";
 
 let loggedInEmail = "";
+let currentInquiries = [];
 let otpTimerInterval;
 
 function getSessionToken() {
@@ -109,7 +132,7 @@ async function apiJson(path, options = {}) {
         window.__sessionExpiredAlertShown = true;
         showLoader(false);
         showAlert(
-          "Phiên làm việc đã hết hạn. Vui lòng đăng nhập lại. / Session expired. Please login again.",
+          t("client.err.session_expired"),
           "Session Expired",
         );
         setTimeout(() => {
@@ -479,13 +502,13 @@ async function loadProfileData() {
         "Chúng tôi chưa tìm thấy hồ sơ doanh nghiệp liên kết với email này.\n\n" +
           "Email của bạn có thể chưa được cấp quyền truy cập, hoặc hồ sơ doanh nghiệp chưa được tạo trên hệ thống. Vui lòng liên hệ PD Team để được hỗ trợ.\n\n" +
           "We could not find a company profile linked to this email. Please contact the PD Team for access support.",
-        "Chưa có hồ sơ doanh nghiệp / Profile not found",
+        t("client.err.profile_not_found"),
       );
     } else {
       showAlert(
         "Không thể tải dữ liệu Hồ sơ. Vui lòng thử lại hoặc liên hệ PD Team nếu lỗi vẫn tiếp tục.\n\n" +
           rawMsg,
-        "Lỗi dữ liệu / Data Error",
+        t("client.err.data_error"),
       );
     }
   }
@@ -556,9 +579,9 @@ function renderSummary(profile) {
     { label: "Company Name (EN)", val: profile["client name en"] },
     { label: "Địa chỉ (VN)", val: profile["client address vn"] },
     { label: "Address (EN)", val: profile["client address en"] },
-    { label: "Mã số thuế / Tax Code", val: profile["tax code"] },
+    { label: t("client.lbl.tax_code"), val: profile["tax code"] },
     {
-      label: "Số điện thoại / Phone",
+      label: t("client.lbl.phone"),
       val: profile["client phone number"],
     },
     {
@@ -646,7 +669,9 @@ let currentEiuTypeFilter = "all";
 
 async function loadTraineesData() {
   const container = document.getElementById("traineesTableContainer");
-  if (container) {
+  if (cachedTraineesPayload) {
+    renderTraineesView();
+  } else if (container) {
     container.innerHTML = `
       <div class="text-center p-4">
         <div class="spinner-border text-primary" role="status"></div>
@@ -660,10 +685,10 @@ async function loadTraineesData() {
     cachedTraineesPayload = res.data || {};
     renderTraineesView();
   } catch (err) {
-    if (container) {
+    if (container && !cachedTraineesPayload) {
       container.innerHTML = `<div class="alert alert-danger">Không thể tải danh sách học viên: ${escapeHTML(err.message)}</div>`;
     }
-    showAlert(err.message, "Lỗi tải dữ liệu");
+    if (!cachedTraineesPayload) showAlert(err.message, "Lỗi tải dữ liệu");
   }
 }
 
@@ -714,6 +739,14 @@ function renderTraineesView() {
     subtitle.innerHTML = `${escapeHTML(orgLabel)} | Quản lý học viên, tỷ lệ điểm danh & khảo sát${scopeStr}`;
   }
 
+  if (isEiu !== undefined) {
+    window.__clientIsEiu = Boolean(isEiu);
+    updateClientPortalTitle(Boolean(isEiu));
+    try {
+      localStorage.setItem("pd_client_ctx", JSON.stringify({ isEiu: Boolean(isEiu), userType: isEiu ? "staff" : "industry" }));
+    } catch (_) {}
+  }
+
   // Update KPIs
   document.getElementById("kpiTotalTrainees").innerText = summary.totalTrainees ?? 0;
   document.getElementById("kpiTotalEnrollments").innerText = summary.totalEnrollments ?? 0;
@@ -741,7 +774,7 @@ function renderTraineesView() {
     const schoolKeys = Object.keys(bySchool).sort();
 
     if (schoolSelect) {
-      schoolSelect.innerHTML = '<option value="">-- Tất cả Đơn vị / Schools --</option>';
+      schoolSelect.innerHTML = `<option value="">${t("client.trainees.all_schools")}</option>`;
       schoolKeys.forEach(name => {
         const opt = document.createElement("option");
         opt.value = name;
@@ -829,6 +862,27 @@ function filterTraineesTable() {
     return true;
   });
 
+  let filtEnrollments = 0;
+  let filtCheckedSlots = 0;
+  let filtTotalSlots = 0;
+  let filtSurveysSub = 0;
+  let filtSurveysReq = 0;
+  filtered.forEach(item => {
+    filtEnrollments += Number(item.totalCourses || 0);
+    filtCheckedSlots += Number(item.attendance?.checkedSlots || 0);
+    filtTotalSlots += Number(item.attendance?.totalSlots || 0);
+    filtSurveysSub += Number(item.surveys?.submitted || 0);
+    filtSurveysReq += Number(item.surveys?.required || 0);
+  });
+  const kpiTotalEl = document.getElementById("kpiTotalTrainees");
+  const kpiEnrollEl = document.getElementById("kpiTotalEnrollments");
+  const kpiAttEl = document.getElementById("kpiAvgAttendance");
+  const kpiSurvEl = document.getElementById("kpiAvgSurvey");
+  if (kpiTotalEl) kpiTotalEl.innerText = filtered.length;
+  if (kpiEnrollEl) kpiEnrollEl.innerText = filtEnrollments;
+  if (kpiAttEl) kpiAttEl.innerText = filtTotalSlots > 0 ? `${Math.round((filtCheckedSlots / filtTotalSlots) * 100)}%` : "—";
+  if (kpiSurvEl) kpiSurvEl.innerText = filtSurveysReq > 0 ? `${Math.round((filtSurveysSub / filtSurveysReq) * 100)}%` : "—";
+
   document.getElementById("traineeCountLabel").innerText = `Đang hiển thị: ${filtered.length} / ${trainees.length} học viên`;
   renderTraineesTable(filtered);
 }
@@ -846,7 +900,7 @@ function renderTraineesTable(list) {
     <table class="table table-hover align-middle mb-0" style="font-size: 13px;">
       <thead class="table-light">
         <tr>
-          <th>Học Viên / Email</th>
+          <th>${t("client.lbl.trainee_email")}</th>
           ${isEiu ? '<th>Loại (Type)</th><th>Khoa / Phòng ban</th>' : '<th>Chức vụ / Vị trí</th>'}
           <th class="text-center">Số Lớp</th>
           <th>Điểm Danh (Check-in)</th>
@@ -937,7 +991,7 @@ function viewTraineeProfileDetails(email) {
         <table class="table table-bordered table-sm bg-white" style="font-size:12px;">
           <thead class="table-light">
             <tr>
-              <th>Khóa Học / Lớp</th>
+              <th>${t("client.lbl.course_class")}</th>
               <th>Thời Gian</th>
               <th class="text-center">Điểm Danh</th>
               <th class="text-center">Khảo Sát</th>
@@ -994,11 +1048,11 @@ function viewTraineeProfileDetails(email) {
           <div class="text-dark">${escapeHTML(trainee.phone || "---")}</div>
         </div>
         <div class="col-sm-6">
-          <div class="text-muted small">Đơn vị / Khoa:</div>
+          <div class="text-muted small">${t("client.lbl.dept_school")}</div>
           <div class="text-dark fw-semibold">${escapeHTML(trainee.schoolName || trainee.organizationName || "---")}</div>
         </div>
         <div class="col-sm-6">
-          <div class="text-muted small">Chức Vụ / Bộ Môn:</div>
+          <div class="text-muted small">${t("client.lbl.pos_major")}</div>
           <div class="text-dark">${escapeHTML(trainee.departmentName || trainee.position || "---")}</div>
         </div>
         <div class="col-sm-6">
@@ -1084,7 +1138,7 @@ async function loadInquiryData() {
     if (container) {
       container.innerHTML = `<div class="alert alert-danger">Error loading inquiries: ${escapeHTML(err.message)}</div>`;
     }
-    showAlert(err.message, "Lỗi hệ thống / System Error");
+    showAlert(err.message, t("client.err.system_error"));
   }
 }
 
@@ -1263,11 +1317,11 @@ async function submitInquiryForm(event) {
       body: JSON.stringify(data),
     });
     showLoader(false);
-    showAlert("Cập nhật thành công! / Update successful!", "Success");
+    showAlert(t("client.msg.update_success"), "Success");
     showInquiryTab();
   } catch (err) {
     showLoader(false);
-    showAlert(err.message, "Lỗi / Error");
+    showAlert(err.message, t("client.err.error"));
   }
 }
 
@@ -1317,6 +1371,7 @@ async function bootClientApp() {
       window.history.replaceState({}, document.title, window.location.pathname);
     } catch (_) {}
     clearSession();
+    document.documentElement.classList.remove("auth-checking");
     showPane("viewLogin");
     return;
   }
@@ -1332,6 +1387,7 @@ async function bootClientApp() {
       window.history.replaceState({}, document.title, window.location.pathname);
     } catch (_) {}
     clearSession();
+    document.documentElement.classList.remove("auth-checking");
     showPane("viewLogin");
     return;
   }
@@ -1368,6 +1424,7 @@ async function bootClientApp() {
     if (diffHours < 8 && !isTokenExpired) {
       loggedInEmail = savedEmail;
       document.getElementById("emailInput").value = savedEmail;
+      document.documentElement.classList.remove("auth-checking");
       onLoginSuccess();
       return;
     } else {
@@ -1389,6 +1446,8 @@ async function bootClientApp() {
         localStorage.setItem("userEmail", me.email);
         localStorage.setItem("userRoles", JSON.stringify(roles));
         document.getElementById("emailInput").value = me.email;
+        document.documentElement.classList.remove("auth-checking");
+        if (window.initUserMenu) window.initUserMenu(me);
         onLoginSuccess();
         return;
       }
@@ -1396,6 +1455,7 @@ async function bootClientApp() {
         errBanner.innerHTML = '<i class="fas fa-exclamation-circle me-2"></i>Tài khoản chưa được cấp quyền truy cập Cổng Doanh nghiệp (Client Portal).';
         errBanner.classList.remove("d-none");
       }
+      document.documentElement.classList.remove("auth-checking");
       showPane("viewLogin");
       return;
     }

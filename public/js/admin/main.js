@@ -1,6 +1,10 @@
 import { escapeHtml, sanitizeMarkdownHtml, setupModalEscape } from "/js/shared/dom.js";
 import { initScrollReveal } from "/js/shared/scroll-reveal.js";
 import { sendAccessLog } from "/js/shared/access-log.js";
+import { t, applyI18n, onLangChange } from "/js/shared/i18n.js";
+import "/js/shared/i18n-admin.js";
+
+applyI18n();
 
 const ADMIN_TOKEN_KEY = "pdhub_admin_token";
 const ADMIN_EXP_KEY = "pdhub_admin_exp";
@@ -82,6 +86,7 @@ async function boot() {
     try {
       window.history.replaceState({}, document.title, window.location.pathname);
     } catch (_) {}
+    document.documentElement.classList.remove("auth-checking");
     return;
   }
 
@@ -90,6 +95,7 @@ async function boot() {
     try {
       window.history.replaceState({}, document.title, window.location.pathname);
     } catch (_) {}
+    document.documentElement.classList.remove("auth-checking");
     return;
   }
 
@@ -104,10 +110,12 @@ async function boot() {
         role,
       });
       clearAdminSession();
+      document.documentElement.classList.remove("auth-checking");
       showLogin("Redirecting to Classroom Management...", "ok");
       setTimeout(() => { window.location.href = "/report.html"; }, 800);
       return;
     }
+    document.documentElement.classList.remove("auth-checking");
     openAdmin();
     loadStatus(false);
     loadRoles();
@@ -124,11 +132,14 @@ async function boot() {
         localStorage.setItem("pdhub_admin_role", roles.includes("super_user") ? "super_user" : "admin");
         localStorage.setItem("userEmail", me.email);
         localStorage.setItem("userRoles", JSON.stringify(roles));
+        document.documentElement.classList.remove("auth-checking");
+        if (window.initUserMenu) window.initUserMenu(me);
         openAdmin();
         loadStatus(false);
         loadRoles();
         return;
       }
+      document.documentElement.classList.remove("auth-checking");
       showLogin(
         `Access Denied: Tài khoản (${me.email}) chưa được cấp quyền Quản trị viên (Admin).`,
         "bad"
@@ -138,6 +149,7 @@ async function boot() {
   } catch (_) {}
 
   if (urlParams.get("local_login") === "1") {
+    document.documentElement.classList.remove("auth-checking");
     return;
   }
   window.location.replace("/?next=" + encodeURIComponent(window.location.pathname + window.location.search));
@@ -232,10 +244,10 @@ async function submitAdminPin(btn) {
       showLogin("Invalid PIN.", "bad");
       return;
     }
-    if (data.role === "report_viewer") {
+    if (data.role === "report_viewer" || data.role === "pdadmin") {
       setReportSession(data);
       clearAdminSession();
-      showLogin("You have Report Viewer access. Redirecting to Report Dashboard...", "ok");
+      showLogin("You have Report access. Redirecting to Report Dashboard...", "ok");
       setTimeout(() => { window.location.href = "/report.html"; }, 800);
       return;
     }
@@ -269,7 +281,7 @@ async function verifyAdminOtp(btn) {
     });
     const data = json.data || {};
 
-    if (data.role === "report_viewer") {
+    if (data.role === "report_viewer" || data.role === "pdadmin") {
       setReportSession(data);
     } else {
       setAdminSession(data);
@@ -289,8 +301,8 @@ async function verifyAdminOtp(btn) {
 }
 
 function finalizeAdminLogin(data) {
-  if (data.role === "report_viewer") {
-    showLogin("You have Report Viewer access. Redirecting to Report Dashboard...", "ok");
+  if (data.role === "report_viewer" || data.role === "pdadmin") {
+    showLogin("You have Report access. Redirecting to Report Dashboard...", "ok");
     setTimeout(() => { window.location.href = "/report.html"; }, 800);
   } else {
     openAdmin();
@@ -361,18 +373,13 @@ async function updateAdminPin(btn) {
   }
 
   const token = getAdminToken();
-  if (!token) {
-    msgEl.innerText = "Phiên làm việc đã hết hạn. Vui lòng đăng nhập lại.";
-    return;
-  }
-
   const old = btn.innerText;
   btn.disabled = true;
   btn.innerText = "Saving...";
   try {
     await api("/api/auth/set-pin", {
       method: "POST",
-      headers: { Authorization: "Bearer " + token },
+      headers: token ? { Authorization: "Bearer " + token } : {},
       body: { pin },
     });
     msgEl.className = "empty ok";
@@ -405,8 +412,6 @@ function openAdmin() {
   document.getElementById("adminApp").classList.remove("hidden");
   const pBtn = document.getElementById("profileBtn");
   if (pBtn) pBtn.classList.remove("hidden");
-  const lBtn = document.getElementById("logoutBtn");
-  if (lBtn) lBtn.classList.remove("hidden");
 }
 
 let lastAdminTab = "status";
@@ -417,12 +422,12 @@ function toggleAdminProfile() {
   if (isProfileActive) {
     showTab(lastAdminTab || "status");
     if (btn)
-      btn.innerHTML = '<i class="fas fa-user-cog me-2"></i>Profile';
+      btn.innerHTML = `<i class="fas fa-user-cog me-2"></i><span data-i18n="common.profile">${escapeHtml(t("common.profile"))}</span>`;
   } else {
     showTab("profile");
     if (btn)
       btn.innerHTML =
-        '<i class="fas fa-arrow-left me-2"></i>Back to Admin';
+        `<i class="fas fa-arrow-left me-2"></i><span data-i18n="admin.profile.back_to_admin">${escapeHtml(t("admin.profile.back_to_admin"))}</span>`;
   }
 }
 async function loadStatus(deep, useDebug) {
@@ -440,15 +445,11 @@ async function loadStatus(deep, useDebug) {
       headers["x-debug-token"] = token;
     } else {
       const token = getAdminToken();
-      if (!token) {
-        showLogin("Admin session expired. Please login again.", "warn");
-        return logoutAdmin();
-      }
-      headers.Authorization = "Bearer " + token;
+      if (token) headers.Authorization = "Bearer " + token;
     }
     const res = await fetch(
       "/api/admin/status" + (deep ? "?deep=1" : ""),
-      { headers },
+      { headers, credentials: "same-origin" },
     );
     if (res.status === 401 && !useDebug) {
       showLogin("Admin session expired. Please login again.", "warn");
@@ -474,6 +475,7 @@ async function loadStatus(deep, useDebug) {
 async function api(url, options = {}) {
   const init = {
     method: options.method || "GET",
+    credentials: "same-origin",
     headers: {
       "content-type": "application/json",
       ...(options.headers || {}),
@@ -503,7 +505,7 @@ function showTab(name) {
     lastAdminTab = name;
     const pBtn = document.getElementById("profileBtn");
     if (pBtn)
-      pBtn.innerHTML = '<i class="fas fa-user-cog me-2"></i>Profile';
+      pBtn.innerHTML = `<i class="fas fa-user-cog me-2"></i><span data-i18n="common.profile">${escapeHtml(t("common.profile"))}</span>`;
   }
   for (const n of [
     "status",
@@ -731,19 +733,6 @@ async function renderMarkdown(rawMd) {
 function cap(s) {
   return s.charAt(0).toUpperCase() + s.slice(1);
 }
-async function loadArchitecture() {
-  const el = document.getElementById("architectureContent");
-  if (!el) return;
-  if (el.innerText !== "Loading architecture documentation...") return; // already loaded
-  try {
-    const res = await fetch("/MAP_TABLE_PAGE_FUNCTION.md");
-    if (!res.ok) throw new Error("Failed to load");
-    el.innerText = await res.text();
-  } catch (err) {
-    el.innerText =
-      "Error loading architecture documentation: " + err.message;
-  }
-}
 window.eiuDepartmentsList = [
   { id: "BBS", name: "Becamex Business School" },
   { id: "SET", name: "School of Engineering & Technology" },
@@ -902,9 +891,10 @@ function renderMatrixRow(r, i) {
     typeHtml = badges.length > 0 ? badges.join("") : '<span class="badge bg-light text-muted border">All</span>';
   }
 
-  const safeJsonRoles = JSON.stringify(roles).replace(/"/g, '&quot;');
-  const safeJsonScope = JSON.stringify(r.clientScope || null).replace(/"/g, '&quot;');
-  const safeCompName = escapeHtml(r.companyName || "").replace(/'/g, "\\'");
+  const safeJsonRoles = escapeHtml(JSON.stringify(roles));
+  const safeJsonScope = escapeHtml(JSON.stringify(r.clientScope || null));
+  const currentAdminEmail = (localStorage.getItem("pdhub_admin_email") || "").trim().toLowerCase();
+  const isSelfRow = String(r.email || "").trim().toLowerCase() === currentAdminEmail;
 
   return `
     <tr style="border-bottom:1px solid #f1f5f9;">
@@ -917,11 +907,18 @@ function renderMatrixRow(r, i) {
       <td class="muted small">${escapeHtml(r.assignedBy || "-")}</td>
       <td class="muted small">${escapeHtml(r.assignedAt ? r.assignedAt.slice(0, 16).replace('T', ' ') : "-")}</td>
       <td style="text-align:right; white-space:nowrap;">
-        <button class="secondary" style="padding:4px 9px; font-size:11px; margin-right:4px;" onclick="openEditUserModal('${escapeHtml(r.email)}', ${safeJsonRoles}, '${escapeHtml(r.companyId || "")}', ${safeJsonScope}, '${safeCompName}')">
-          <i class="fas fa-edit me-1"></i>Edit
+        <button class="secondary btn-edit-user-role" style="display:inline-flex; align-items:center; gap:5px; padding:4px 9px; font-size:11px; margin-right:4px;"
+          data-email="${escapeHtml(r.email)}"
+          data-roles="${safeJsonRoles}"
+          data-company-id="${escapeHtml(r.companyId || "")}"
+          data-client-scope="${safeJsonScope}"
+          data-company-name="${escapeHtml(r.companyName || "")}">
+          <i class="fas fa-edit"></i><span>Edit</span>
         </button>
-        <button class="danger" style="padding:4px 9px; font-size:11px;" onclick="removeRole('${escapeHtml(r.email)}', this)">
-          <i class="fas fa-trash me-1"></i>Delete
+        <button class="danger btn-remove-user-role" style="display:inline-flex; align-items:center; gap:5px; padding:4px 9px; font-size:11px;"
+          data-email="${escapeHtml(r.email)}"
+          ${isSelfRow ? 'disabled title="Cannot delete your own admin role"' : ""}>
+          <i class="fas fa-trash"></i><span>Delete</span>
         </button>
       </td>
     </tr>
@@ -930,7 +927,6 @@ function renderMatrixRow(r, i) {
 
 async function loadRoles() {
   const token = getAdminToken();
-  if (!token) return;
   try {
     const json = await apiBearerGet("/api/admin/roles", token);
     const list = json.data || [];
@@ -1035,6 +1031,11 @@ function setRoleCompanyQuick(cid, cname) {
 let roleClientCompSearchTimer = null;
 function searchRoleClientCompanyDebounced(query) {
   clearTimeout(roleClientCompSearchTimer);
+  const compInput = document.getElementById("roleClientCompany");
+  if (compInput) {
+    compInput.dataset.companyId = "";
+    compInput.dataset.companyName = "";
+  }
   const resultsEl = document.getElementById("roleClientCompanyResults");
   if (!resultsEl) return;
   checkRoleEiuDepartmentVisibility("");
@@ -1045,7 +1046,6 @@ function searchRoleClientCompanyDebounced(query) {
 
   roleClientCompSearchTimer = setTimeout(async () => {
     const token = getAdminToken();
-    if (!token) return;
     try {
       resultsEl.innerHTML = '<div style="padding:6px 10px; font-size:11px; color:#64748b;"><i class="fas fa-spinner fa-spin me-1"></i>Searching companies...</div>';
       resultsEl.style.display = "block";
@@ -1059,12 +1059,10 @@ function searchRoleClientCompanyDebounced(query) {
 
       resultsEl.innerHTML = items.map(c => {
         const compName = c.company_name_vn || c.company_name_en || c.company_id;
-        const safeName = escapeHtml(compName).replace(/'/g, "\\'");
-        const safeId = escapeHtml(c.company_id).replace(/'/g, "\\'");
         return `
-        <div style="padding: 6px 10px; border-bottom: 1px solid #f1f5f9; cursor: pointer; font-size: 11px;"
+        <div class="role-company-option" style="padding: 6px 10px; border-bottom: 1px solid #f1f5f9; cursor: pointer; font-size: 11px;"
              onmouseover="this.style.background='#f8fafc'" onmouseout="this.style.background='#fff'"
-             onclick="setRoleCompanyQuick('${safeId}', '${safeName}')">
+             data-company-id="${escapeHtml(c.company_id)}" data-company-name="${escapeHtml(compName)}">
           <b style="font-size:12px;">${escapeHtml(compName)}</b>
         </div>
       `;}).join("");
@@ -1090,9 +1088,9 @@ function openEditUserModal(email, roles, companyId, clientScope, companyName) {
   document.getElementById("modalChkRoleAdmin").checked = set.has("admin");
   document.getElementById("modalChkRoleSuper").checked = set.has("super_user");
 
-  toggleModalClientOrg(isClient);
+  const compInput = document.getElementById("modalRoleClientCompany");
+  const prev = document.getElementById("modalRoleClientCompanyPreview");
   if (isClient) {
-    const compInput = document.getElementById("modalRoleClientCompany");
     const cid = companyId || (email.endsWith("@eiu.edu.vn") ? "EIU" : "");
     const cname = companyName || (cid === "EIU" ? "Eastern International University" : cid);
     if (compInput) {
@@ -1100,7 +1098,6 @@ function openEditUserModal(email, roles, companyId, clientScope, companyName) {
       compInput.dataset.companyId = cid || "";
       compInput.dataset.companyName = cname || "";
     }
-    const prev = document.getElementById("modalRoleClientCompanyPreview");
     if (prev) {
       if (cname) {
         prev.innerText = `Đã chọn: ${cname}`;
@@ -1112,17 +1109,35 @@ function openEditUserModal(email, roles, companyId, clientScope, companyName) {
         prev.classList.add("hidden");
       }
     }
-    
+  } else {
+    if (compInput) {
+      compInput.value = "";
+      compInput.dataset.companyId = "";
+      compInput.dataset.companyName = "";
+    }
+    if (prev) prev.classList.add("hidden");
+  }
+
+  toggleModalClientOrg(isClient);
+  if (isClient) {
     const types = clientScope?.traineeTypes || (clientScope?.traineeType ? [clientScope.traineeType] : ["Industry", "Staff", "Student"]);
     setSelectedTypes("modalRoleType", types);
     renderDepartmentCheckboxes("modalRoleClientDeptsContainer", clientScope?.departments || []);
     checkRoleEiuDepartmentVisibility("modal");
   }
 
+  const currentAdminEmail = (localStorage.getItem("pdhub_admin_email") || "").trim().toLowerCase();
+  const isSelfEdit = String(email || "").trim().toLowerCase() === currentAdminEmail;
   const msg = document.getElementById("modalRoleMsg");
   if (msg) {
-    msg.className = "empty hidden";
-    msg.innerText = "";
+    if (isSelfEdit) {
+      msg.className = "empty warn";
+      msg.innerText = "Note: You cannot remove your own admin/super_user privileges.";
+      msg.classList.remove("hidden");
+    } else {
+      msg.className = "empty hidden";
+      msg.innerText = "";
+    }
   }
 
   modal.style.display = "flex";
@@ -1180,6 +1195,11 @@ function setModalRoleCompanyQuick(cid, cname) {
 let modalRoleClientCompSearchTimer = null;
 function searchModalRoleClientCompanyDebounced(query) {
   clearTimeout(modalRoleClientCompSearchTimer);
+  const compInput = document.getElementById("modalRoleClientCompany");
+  if (compInput) {
+    compInput.dataset.companyId = "";
+    compInput.dataset.companyName = "";
+  }
   const resultsEl = document.getElementById("modalRoleClientCompanyResults");
   if (!resultsEl) return;
   checkRoleEiuDepartmentVisibility("modal");
@@ -1190,7 +1210,6 @@ function searchModalRoleClientCompanyDebounced(query) {
 
   modalRoleClientCompSearchTimer = setTimeout(async () => {
     const token = getAdminToken();
-    if (!token) return;
     try {
       resultsEl.innerHTML = '<div style="padding:6px 10px; font-size:11px; color:#64748b;"><i class="fas fa-spinner fa-spin me-1"></i>Searching companies...</div>';
       resultsEl.style.display = "block";
@@ -1204,12 +1223,10 @@ function searchModalRoleClientCompanyDebounced(query) {
 
       resultsEl.innerHTML = items.map(c => {
         const compName = c.company_name_vn || c.company_name_en || c.company_id;
-        const safeName = escapeHtml(compName).replace(/'/g, "\\'");
-        const safeId = escapeHtml(c.company_id).replace(/'/g, "\\'");
         return `
-        <div style="padding: 6px 10px; border-bottom: 1px solid #f1f5f9; cursor: pointer; font-size: 11px;"
+        <div class="modal-role-company-option" style="padding: 6px 10px; border-bottom: 1px solid #f1f5f9; cursor: pointer; font-size: 11px;"
              onmouseover="this.style.background='#f8fafc'" onmouseout="this.style.background='#fff'"
-             onclick="setModalRoleCompanyQuick('${safeId}', '${safeName}')">
+             data-company-id="${escapeHtml(c.company_id)}" data-company-name="${escapeHtml(compName)}">
           <b style="font-size:12px;">${escapeHtml(compName)}</b>
         </div>
       `;}).join("");
@@ -1245,6 +1262,14 @@ async function saveModalUserRoles(btn) {
     return;
   }
 
+  const currentAdminEmail = (localStorage.getItem("pdhub_admin_email") || "").trim().toLowerCase();
+  if (email === currentAdminEmail && !selectedRoles.includes("admin") && !selectedRoles.includes("super_user")) {
+    msg.className = "empty bad";
+    msg.innerText = "Cannot remove or downgrade your own admin/super_user role.";
+    msg.classList.remove("hidden");
+    return;
+  }
+
   let companyId = "";
   let companyName = "";
   let clientScope = null;
@@ -1270,7 +1295,6 @@ async function saveModalUserRoles(btn) {
   }
 
   const token = getAdminToken();
-  if (!token) return;
   const old = btn.innerText;
   btn.disabled = true;
   btn.innerText = "Saving...";
@@ -1345,6 +1369,14 @@ async function assignRoles(btn) {
     return;
   }
 
+  const currentAdminEmail = (localStorage.getItem("pdhub_admin_email") || "").trim().toLowerCase();
+  if (email === currentAdminEmail && !selectedRoles.includes("admin") && !selectedRoles.includes("super_user")) {
+    msg.className = "empty bad";
+    msg.innerText = "Cannot remove or downgrade your own admin/super_user role.";
+    msg.classList.remove("hidden");
+    return;
+  }
+
   let companyId = "";
   let companyName = "";
   let clientScope = null;
@@ -1370,7 +1402,6 @@ async function assignRoles(btn) {
   }
 
   const token = getAdminToken();
-  if (!token) return;
   const old = btn.innerText;
   btn.disabled = true;
   btn.innerText = "Saving...";
@@ -1421,13 +1452,6 @@ async function loadOAuthSettings() {
   }
 
   const token = getAdminToken();
-  if (!token) {
-    const gStatus = document.getElementById("googleOauthStatus");
-    if (gStatus) { gStatus.className = "badge bg-success"; gStatus.innerHTML = '<i class="fas fa-check-circle me-1"></i>Active (Default)'; }
-    const msStatus = document.getElementById("msOauthStatus");
-    if (msStatus) { msStatus.className = "badge bg-success"; msStatus.innerHTML = '<i class="fas fa-check-circle me-1"></i>Active (Default)'; }
-    return;
-  }
 
   try {
     const json = await apiBearerGet("/api/admin/oauth-settings", token);
@@ -1469,15 +1493,14 @@ async function loadOAuthSettings() {
   } catch (err) {
     console.warn("loadOAuthSettings note:", err.message);
     const gStatus = document.getElementById("googleOauthStatus");
-    if (gStatus) { gStatus.className = "badge bg-success"; gStatus.innerHTML = '<i class="fas fa-check-circle me-1"></i>Active'; }
+    if (gStatus) { gStatus.className = "badge bg-warning text-dark"; gStatus.innerHTML = '<i class="fas fa-exclamation-triangle me-1"></i>Restricted / Unavailable'; }
     const msStatus = document.getElementById("msOauthStatus");
-    if (msStatus) { msStatus.className = "badge bg-success"; msStatus.innerHTML = '<i class="fas fa-check-circle me-1"></i>Active'; }
+    if (msStatus) { msStatus.className = "badge bg-warning text-dark"; msStatus.innerHTML = '<i class="fas fa-exclamation-triangle me-1"></i>Restricted / Unavailable'; }
   }
 }
 
 async function saveOAuthSettings(btn) {
   const token = getAdminToken();
-  if (!token) return;
   const msg = document.getElementById("oauthSaveMsg");
   const googleClientId = (document.getElementById("googleClientId")?.value || "").trim();
   const googleClientSecret = (document.getElementById("googleClientSecret")?.value || "").trim();
@@ -1526,8 +1549,17 @@ function removeRole(email, btn) {
   doRemoveRole(email, btn);
 }
 async function doRemoveRole(email, btn) {
+  const currentAdminEmail = (localStorage.getItem("pdhub_admin_email") || "").trim().toLowerCase();
+  if (String(email || "").trim().toLowerCase() === currentAdminEmail) {
+    const mainMsg = document.getElementById("roleAssignMsg");
+    if (mainMsg) {
+      mainMsg.className = "empty bad";
+      mainMsg.innerText = "Cannot delete your own admin role.";
+      mainMsg.classList.remove("hidden");
+    }
+    return;
+  }
   const token = getAdminToken();
-  if (!token) return;
   const old = btn.innerText;
   btn.disabled = true;
   btn.innerText = "...";
@@ -1535,15 +1567,23 @@ async function doRemoveRole(email, btn) {
     await apiBearerDelete("/api/admin/roles", token, { email });
     loadRoles();
   } catch (err) {
-    alert("Lỗi: " + err.message);
+    const mainMsg = document.getElementById("roleAssignMsg");
+    if (mainMsg) {
+      mainMsg.className = "empty bad";
+      mainMsg.innerText = "Lỗi: " + err.message;
+      mainMsg.classList.remove("hidden");
+    }
   } finally {
     btn.disabled = false;
     btn.innerText = old;
   }
 }
 async function apiBearerGet(url, token) {
+  const headers = {};
+  if (token) headers.Authorization = "Bearer " + token;
   const res = await fetch(url, {
-    headers: { Authorization: "Bearer " + token },
+    headers,
+    credentials: "same-origin",
   });
   if (res.status === 401) {
     showLogin("Admin session expired. Please login again.", "warn");
@@ -1555,12 +1595,12 @@ async function apiBearerGet(url, token) {
   return json;
 }
 async function apiBearerPost(url, token, body) {
+  const headers = { "content-type": "application/json" };
+  if (token) headers.Authorization = "Bearer " + token;
   const res = await fetch(url, {
     method: "POST",
-    headers: {
-      Authorization: "Bearer " + token,
-      "content-type": "application/json",
-    },
+    headers,
+    credentials: "same-origin",
     body: JSON.stringify(body),
   });
   if (res.status === 401) {
@@ -1573,12 +1613,12 @@ async function apiBearerPost(url, token, body) {
   return json;
 }
 async function apiBearerDelete(url, token, body) {
+  const headers = { "content-type": "application/json" };
+  if (token) headers.Authorization = "Bearer " + token;
   const res = await fetch(url, {
     method: "DELETE",
-    headers: {
-      Authorization: "Bearer " + token,
-      "content-type": "application/json",
-    },
+    headers,
+    credentials: "same-origin",
     body: JSON.stringify(body),
   });
   if (res.status === 401) {
@@ -1598,76 +1638,84 @@ function render(data) {
     ? genDate.toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh', hour12: false }) + " ICT"
     : (data.generatedAt || "unknown");
   const isStale = !isNaN(genDate.getTime()) && (Date.now() - genDate.getTime() > 15 * 60 * 1000);
-  const checkTypeLabel = window.lastStatusIsDeep ? "Deep check" : "Quick check";
+  const checkTypeLabel = window.lastStatusIsDeep ? t("admin.status.mode_deep") : t("admin.status.mode_quick");
 
   const sumEl = document.getElementById("summary");
   if (sumEl) {
     sumEl.innerHTML = [
       metric(
-        "Overall",
+        t("admin.status.overall"),
         summary.overall || "unknown",
         statusClass(summary.overall),
       ),
       metric(
-        "OTP",
+        t("admin.status.otp_mode"),
         summary.otp || "unknown",
         summary.otp === "email" ? "ok" : "warn",
       ),
       metric(
-        "GAS 1 Active",
-        c.otp?.gas1Present ? "Yes" : "No",
+        t("admin.status.gas1"),
+        c.otp?.gas1Present ? t("admin.common.configured") : t("admin.common.not_configured"),
         c.otp?.gas1Present ? "ok" : "warn",
       ),
       metric(
-        "GAS 2 Active",
-        c.otp?.gas2Present ? "Yes" : "No",
+        t("admin.status.gas2"),
+        c.otp?.gas2Present ? t("admin.common.configured") : t("admin.common.not_configured"),
         c.otp?.gas2Present ? "ok" : "warn",
       ),
       metric(
-        "Brevo Active",
-        c.otp?.brevoApiKeyPresent ? "Yes" : "No",
+        t("admin.status.brevo"),
+        c.otp?.brevoApiKeyPresent ? t("admin.common.configured") : t("admin.common.not_configured"),
         c.otp?.brevoApiKeyPresent ? "ok" : "warn",
       ),
       metric(
-        "API Keep-Alive",
-        c.otp?.keepaliveConfigured ? "Yes" : "No",
+        t("admin.status.keepalive"),
+        c.otp?.keepaliveConfigured ? t("admin.common.configured") : t("admin.common.not_configured"),
         c.otp?.keepaliveConfigured ? "ok" : "warn",
       ),
       metric(
-        "PostgreSQL tables",
+        t("admin.status.psql_tables"),
         String(summary.activePsqlTables ?? 0),
         "ok",
       ),
       metric(
-        "Google Sheet tables",
+        t("admin.status.gsheet_tables"),
         String(summary.activeGsheetTables ?? 0),
         "ok",
       ),
       metric(
-        "User access 24h",
-        String(summary.userAccessLast24h ?? 0),
-        "ok",
+        t("admin.status.access_24h"),
+        summary.userAccessLast24h == null ? "—" : String(summary.userAccessLast24h),
+        summary.userAccessLast24h == null ? "warn" : "ok",
       ),
       metric(
-        "OTP sent 24h",
-        String(summary.otpEmailSentLast24h ?? 0),
-        "ok",
+        t("admin.status.otp_sent_24h"),
+        summary.otpEmailSentLast24h == null ? "—" : String(summary.otpEmailSentLast24h),
+        summary.otpEmailSentLast24h == null ? "warn" : "ok",
       ),
-      metric("OTP verify 24h", String(summary.otpVerifyLast24h ?? 0), "ok"),
-      metric("Admin auth", data.environment?.authMethod || "unknown", "ok"),
-      metric("Check mode", checkTypeLabel, "ok"),
-      metric("Generated (ICT)", vnTimeStr + (isStale ? " ⚠️ Stale" : ""), isStale ? "warn" : ""),
+      metric(
+        t("admin.status.otp_verify_24h"),
+        summary.otpVerifyLast24h == null ? "—" : String(summary.otpVerifyLast24h),
+        summary.otpVerifyLast24h == null ? "warn" : "ok",
+      ),
+      metric(t("admin.status.auth_method"), data.environment?.authMethod || "unknown", "ok"),
+      metric(t("admin.status.check_mode"), checkTypeLabel, "ok"),
+      metric(t("admin.status.generated_ict"), vnTimeStr + (isStale ? " ⚠️ Stale" : ""), isStale ? "warn" : ""),
     ].join("");
   }
 
   const detEl = document.getElementById("details");
   if (detEl) {
-    detEl.innerHTML = [
-      component("Google Sheets", c.googleSheets),
-      component("OTP Email", c.otp),
-      component("PostgreSQL / Hyperdrive", c.postgres),
-      component("Active Sources", c.sources),
-    ].join("");
+    const cards = [
+      component(t("admin.status.card_gsheets"), c.googleSheets),
+      component(t("admin.status.card_otp"), c.otp),
+      component(t("admin.status.card_postgres"), c.postgres),
+      component(t("admin.status.card_sources"), c.sources),
+    ];
+    if (data.deepChecks) {
+      cards.unshift(component(t("admin.status.card_deep"), data.deepChecks));
+    }
+    detEl.innerHTML = cards.join("");
   }
   renderTables(data.tables || []);
   renderLogs(data.logs || data.components?.logs || {});
@@ -1695,11 +1743,24 @@ function component(title, obj) {
         ? '<span class="pill" style="background:#ecfdf5;color:#047857;padding:3px 8px;border-radius:12px;font-size:12px;"><i class="fas fa-check-circle me-1"></i>Active</span>' 
         : '<span class="pill" style="background:#fff1f2;color:#be123c;padding:3px 8px;border-radius:12px;font-size:12px;"><i class="fas fa-times-circle me-1"></i>Disabled</span>';
     } else if (typeof val === "number" || typeof val === "string") {
-      badge = `<span class="pill" style="background:#f1f5f9;color:#334155;padding:3px 8px;border-radius:12px;font-size:12px;">${escapeHtml(String(val))}</span>`;
+      const strVal = String(val).trim();
+      badge = strVal
+        ? `<span class="pill" style="background:#f1f5f9;color:#334155;padding:3px 8px;border-radius:12px;font-size:12px;">${escapeHtml(strVal)}</span>`
+        : '<span class="pill" style="background:#f1f5f9;color:#94a3b8;padding:3px 8px;border-radius:12px;font-size:12px;">None</span>';
     } else if (val === null || val === undefined) {
       badge = '<span class="pill" style="background:#f1f5f9;color:#94a3b8;padding:3px 8px;border-radius:12px;font-size:12px;">None</span>';
+    } else if (Array.isArray(val)) {
+      const label = val.length === 0 ? "None" : (val.length <= 5 ? val.map(v => escapeHtml(String(v))).join(", ") : `${val.length} items`);
+      badge = `<span class="pill" style="background:#f8fafc;color:#475569;padding:3px 8px;border-radius:12px;font-size:12px;max-width:60%;text-align:right;">${label}</span>`;
+    } else if (typeof val === "object" && "ok" in val) {
+      const okBadge = val.ok === true
+        ? `<span class="pill" style="background:#ecfdf5;color:#047857;padding:3px 8px;border-radius:12px;font-size:12px;">OK${val.durationMs != null ? ` (${val.durationMs}ms)` : ""}</span>`
+        : val.skipped
+          ? `<span class="pill" style="background:#f1f5f9;color:#64748b;padding:3px 8px;border-radius:12px;font-size:12px;">Skipped</span>`
+          : `<span class="pill" style="background:#fff1f2;color:#be123c;padding:3px 8px;border-radius:12px;font-size:12px;">Failed: ${escapeHtml(val.error || "error")}</span>`;
+      badge = okBadge;
     } else {
-      badge = `<span class="pill" style="background:#f8fafc;color:#475569;padding:3px 8px;border-radius:12px;font-size:12px;">[${Array.isArray(val) ? val.length + ' items' : 'Object'}]</span>`;
+      badge = `<span class="pill" style="background:#f8fafc;color:#475569;padding:3px 8px;border-radius:12px;font-size:12px;">[Object]</span>`;
     }
     return `<div style="display:flex; justify-content:space-between; align-items:center; padding:6px 0; border-bottom:1px solid rgba(0,0,0,0.05); font-size:13px;">
       <span style="font-weight:500;">${escapeHtml(key)}</span>
@@ -1861,11 +1922,11 @@ function renderTables(tables) {
   const rows = tables
     .map(
       (t) =>
-        `<tr><td><b>${escapeHtml(t.tableKey)}</b></td><td>${escapeHtml(t.source)}</td><td>${escapeHtml(t.gsheetName)}</td><td>${escapeHtml(t.psqlName)}</td></tr>`,
+        `<tr><td><b>${escapeHtml(t.tableKey)}</b></td><td>${escapeHtml(t.source)}</td><td>${escapeHtml(t.gsheetName || "—")}</td><td>${escapeHtml(t.psqlName || "—")}</td></tr>`,
     )
     .join("");
   tablesEl.innerHTML =
-    `<h2>Table sources</h2><table><thead><tr><th>Key</th><th>Source</th><th>GSheet</th><th>PSQL</th></tr></thead><tbody>${rows}</tbody></table>`;
+    `<h2>${escapeHtml(t("admin.status.table_sources"))}</h2><div style="overflow-x:auto;"><table><thead><tr><th>Key</th><th>Source</th><th>GSheet</th><th>PSQL</th></tr></thead><tbody>${rows}</tbody></table></div>`;
 }
 function statusClass(v) {
   return v === "ok" ? "ok" : v === "degraded" ? "warn" : "bad";
@@ -1924,16 +1985,27 @@ function switchPendingOrgsView(view) {
   const btnQueue = document.getElementById("btnViewPendingQueue");
   const btnAll = document.getElementById("btnViewAllTraineeOrgs");
   const searchBox = document.getElementById("usedOrgSearchBox");
+  const sortBar = document.getElementById("pendingOrgsSortBar");
 
   if (view === "pending") {
     if (btnQueue) { btnQueue.className = "primary"; }
     if (btnAll) { btnAll.className = "light"; }
     if (searchBox) { searchBox.classList.add("hidden"); }
+    if (sortBar) { sortBar.classList.remove("hidden"); }
     loadPendingOrgs();
   } else {
     if (btnQueue) { btnQueue.className = "light"; }
     if (btnAll) { btnAll.className = "primary"; }
     if (searchBox) { searchBox.classList.remove("hidden"); }
+    if (sortBar) { sortBar.classList.add("hidden"); }
+    loadAllUsedTraineeOrgs();
+  }
+}
+
+function refreshCurrentPendingView() {
+  if (currentPendingView === "pending") {
+    loadPendingOrgs();
+  } else {
     loadAllUsedTraineeOrgs();
   }
 }
@@ -1960,7 +2032,6 @@ function debounceTraineeUsedOrgSearch() {
 
 async function loadAllUsedTraineeOrgs() {
   const token = getAdminToken();
-  if (!token) return;
 
   const tableEl   = document.getElementById("pendingOrgsTable");
   const summaryEl = document.getElementById("pendingOrgsSummary");
@@ -2045,7 +2116,6 @@ async function loadAllUsedTraineeOrgs() {
 
 async function loadPendingOrgs() {
   const token = getAdminToken();
-  if (!token) return;
 
   const tableEl   = document.getElementById("pendingOrgsTable");
   const summaryEl = document.getElementById("pendingOrgsSummary");
@@ -2107,11 +2177,6 @@ async function loadPendingOrgs() {
     const bodyRows = rows.map((r, i) => {
       const statusBadge = renderPendingOrgStatus(r.resolved_status);
       let actionHtml = "";
-      const safePdId = escapeHtml(r.pd_id).replace(/'/g, "\\'");
-      const safeName = escapeHtml(r.name || "").replace(/'/g, "\\'");
-      const safeNameEn = escapeHtml(r.name_en || "").replace(/'/g, "\\'");
-      const safeStatus = escapeHtml(r.status || "pending").replace(/'/g, "\\'");
-
       if (r.resolved_status === "OCE List Updated") {
         actionHtml = `<span class="badge bg-light text-muted" title="Linked to OCE list"><i class="fas fa-lock me-1"></i>Locked</span>`;
       } else {
@@ -2120,7 +2185,11 @@ async function loadPendingOrgs() {
             <button class="primary" style="padding: 3px 8px; font-size: 11px; border-radius: 4px;" onclick="openBatchReassignModal(${i}, 'pending')" title="Reassign all trainees to official company">
               <i class="fas fa-exchange-alt me-1"></i>Reassign (${r.trainee_count || 0})
             </button>
-            <button class="light" style="padding: 3px 8px; font-size: 11px; border-radius: 4px;" onclick="openEditPendingOrg('${safePdId}', '${safeName}', '${safeNameEn}', '${safeStatus}')">
+            <button class="light btn-edit-pending-org" style="padding: 3px 8px; font-size: 11px; border-radius: 4px;"
+              data-pd-id="${escapeHtml(r.pd_id)}"
+              data-name-vn="${escapeHtml(r.name || "")}"
+              data-name-en="${escapeHtml(r.name_en || "")}"
+              data-status="${escapeHtml(r.status || "pending")}">
               <i class="fas fa-edit me-1"></i>Edit
             </button>
           </div>
@@ -2241,7 +2310,6 @@ function searchTargetCompanyDebounced(query) {
 
   searchTargetCompanyTimer = setTimeout(async () => {
     const token = getAdminToken();
-    if (!token) return;
     try {
       resultsEl.innerHTML = '<div style="padding:8px; font-size:12px; color:#64748b;"><i class="fas fa-spinner fa-spin me-1"></i>Searching official OCE list...</div>';
       resultsEl.style.display = "block";
@@ -2254,9 +2322,9 @@ function searchTargetCompanyDebounced(query) {
       }
 
       resultsEl.innerHTML = items.map(c => `
-        <div style="padding: 8px 10px; border-bottom: 1px solid #f1f5f9; cursor: pointer; font-size: 12px;"
+        <div class="target-company-option" style="padding: 8px 10px; border-bottom: 1px solid #f1f5f9; cursor: pointer; font-size: 12px;"
              onmouseover="this.style.background='#f8fafc'" onmouseout="this.style.background='#fff'"
-             onclick="selectTargetCompany('${escapeHtml(c.company_id).replace(/'/g, "\\'")}', '${escapeHtml(c.company_name_vn || c.company_name_en).replace(/'/g, "\\'")}')">
+             data-company-id="${escapeHtml(c.company_id)}" data-company-name="${escapeHtml(c.company_name_vn || c.company_name_en || c.company_id)}">
           <div style="font-weight:600; color:#003087;">[${escapeHtml(c.company_id)}] ${escapeHtml(c.company_name_vn)}</div>
           ${c.company_name_en ? `<div style="font-size:11px; color:#64748b;">${escapeHtml(c.company_name_en)}</div>` : ''}
           ${c.tax_code ? `<div style="font-size:11px; color:#94a3b8;">Tax code: ${escapeHtml(c.tax_code)}</div>` : ''}
@@ -2312,7 +2380,6 @@ async function executeBatchReassignment() {
   }
 
   const token = getAdminToken();
-  if (!token) return;
 
   const btn = document.getElementById("btnExecuteBatchReassign");
   btn.disabled = true;
@@ -2330,8 +2397,8 @@ async function executeBatchReassignment() {
     };
 
     const res = await apiBearerPost("/api/admin/pending-orgs", token, payload);
-    alert(res.message || "Cập nhật thành công!");
     closeBatchReassignModal();
+    showMessage(res.message || "Cập nhật thành công!", "ok");
 
     if (currentPendingView === "pending") {
       loadPendingOrgs();
@@ -2387,7 +2454,6 @@ function closeEditPendingOrg() {
 
 async function submitEditPendingOrg() {
   const token = getAdminToken();
-  if (!token) return;
 
   const pd_id = document.getElementById("editPendingOrgId").value.trim();
   const name = document.getElementById("editPendingOrgNameVn").value.trim();
@@ -2425,10 +2491,10 @@ async function submitEditPendingOrg() {
 
 // ---- RBAC Permissions Tab ----
 const RBAC_CAPABILITY_LABELS = [
-  { key: "classroom_view_export", label: "Classroom View & Report Export/Print" },
-  { key: "classroom_profile_register", label: "Create/Edit Trainee Profile & Register on Behalf" },
-  { key: "classroom_checkin_reminder", label: "Assisted Check-in & Feedback Reminder Emails" },
-  { key: "assign_business_roles", label: "Assign Business Roles (client, report_viewer only)" },
+  { key: "classroom_view_export", i18nKey: "admin.rbac.cap_view_export" },
+  { key: "classroom_profile_register", i18nKey: "admin.rbac.cap_profile_register" },
+  { key: "classroom_checkin_reminder", i18nKey: "admin.rbac.cap_checkin_reminder" },
+  { key: "assign_business_roles", i18nKey: "admin.rbac.cap_assign_roles" },
 ];
 
 async function loadRbacPolicy() {
@@ -2457,11 +2523,11 @@ async function loadRbacPolicy() {
 
       return `<tr style="border-bottom: 1px solid #e2e8f0;">
         <td style="padding: 10px 12px;">
-          <div style="font-weight: 600; color: #0f172a;">${escapeHtml(cap.label)}</div>
+          <div style="font-weight: 600; color: #0f172a;">${escapeHtml(t(cap.i18nKey))}</div>
           <div class="small muted"><code>${escapeHtml(cap.key)}</code></div>
         </td>
         <td style="padding: 10px 12px; text-align: center;">
-          <span class="pill" style="background:#dcfce7;color:#166534;">🔒 Always Enabled</span>
+          <span class="pill" style="background:#dcfce7;color:#166534;">${escapeHtml(t("admin.rbac.always_on"))}</span>
         </td>
         ${cells}
       </tr>`;
@@ -2530,8 +2596,63 @@ if (document.readyState === "loading") {
 setupModalEscape(document.getElementById("editUserRoleModal"), closeEditUserModal);
 setupModalEscape(document.getElementById("batchReassignOrgModal"), closeBatchReassignModal);
 setupModalEscape(document.getElementById("editPendingOrgModal"), closeEditPendingOrg);
+setupModalEscape(document.getElementById("setupPinModal"), () => {
+  document.getElementById("setupPinModal")?.classList.add("hidden");
+});
+
+// Delegated click handlers (ADM-15: avoids broken inline onclick apostrophe escaping)
+document.getElementById("rolesList")?.addEventListener("click", (e) => {
+  const editBtn = e.target.closest(".btn-edit-user-role");
+  if (editBtn) {
+    let roles = [];
+    let scope = null;
+    try { roles = JSON.parse(editBtn.dataset.roles || "[]"); } catch (_) {}
+    try { scope = JSON.parse(editBtn.dataset.clientScope || "null"); } catch (_) {}
+    openEditUserModal(
+      editBtn.dataset.email || "",
+      roles,
+      editBtn.dataset.companyId || "",
+      scope,
+      editBtn.dataset.companyName || ""
+    );
+    return;
+  }
+  const delBtn = e.target.closest(".btn-remove-user-role");
+  if (delBtn && !delBtn.disabled) {
+    removeRole(delBtn.dataset.email || "", delBtn);
+  }
+});
+document.getElementById("roleClientCompanyResults")?.addEventListener("click", (e) => {
+  const opt = e.target.closest(".role-company-option");
+  if (opt) setRoleCompanyQuick(opt.dataset.companyId || "", opt.dataset.companyName || "");
+});
+document.getElementById("modalRoleClientCompanyResults")?.addEventListener("click", (e) => {
+  const opt = e.target.closest(".modal-role-company-option");
+  if (opt) setModalRoleCompanyQuick(opt.dataset.companyId || "", opt.dataset.companyName || "");
+});
+document.getElementById("pendingOrgsTable")?.addEventListener("click", (e) => {
+  const editBtn = e.target.closest(".btn-edit-pending-org");
+  if (editBtn) {
+    openEditPendingOrg(
+      editBtn.dataset.pdId || "",
+      editBtn.dataset.nameVn || "",
+      editBtn.dataset.nameEn || "",
+      editBtn.dataset.status || "pending"
+    );
+  }
+});
+document.getElementById("targetCompanySearchResults")?.addEventListener("click", (e) => {
+  const opt = e.target.closest(".target-company-option");
+  if (opt) selectTargetCompany(opt.dataset.companyId || "", opt.dataset.companyName || "");
+});
 sendAccessLog({ page: "admin", scope: "admin", emailKeys: ["pdhub_admin_email"] });
 initScrollReveal();
+onLangChange(() => {
+  if (lastStatus) render(lastStatus);
+  if (document.getElementById("panelRbac")?.classList.contains("active")) {
+    loadRbacPolicy();
+  }
+});
 
 Object.assign(window, {
   logoutAdmin,
@@ -2575,6 +2696,7 @@ Object.assign(window, {
   setPendingOrgsSort,
   debounceTraineeUsedOrgSearch,
   loadPendingOrgs,
+  refreshCurrentPendingView,
   loadRbacPolicy,
   saveRbacPolicyAdmin,
   openBatchReassignModal,

@@ -248,8 +248,8 @@ export async function getTraineeHistoryPsql(env, email, options = {}) {
 
   const [secRes, planRes, logRes, sfRes] = await Promise.all([
     queryPostgres(env, `SELECT * FROM ${secTable} WHERE "section id" = ANY($1::text[])`, [sectionIds]),
-    queryPostgres(env, `SELECT "section id", "checkin date", "checkin valid to" FROM ${planTable} WHERE "section id" = ANY($1::text[])`, [sectionIds]),
-    queryPostgres(env, `SELECT "section id" FROM ${logTable} WHERE LOWER(TRIM("trainee id")) = $1 AND "section id" = ANY($2::text[])`, [clean, sectionIds]),
+    queryPostgres(env, `SELECT "section id", "checkin slot id", "checkin date", "checkin valid to" FROM ${planTable} WHERE "section id" = ANY($1::text[])`, [sectionIds]),
+    queryPostgres(env, `SELECT DISTINCT cl."section id", cl."checkin slot id" FROM ${logTable} cl INNER JOIN ${planTable} cp ON cp."section id" = cl."section id" AND cp."checkin slot id" = cl."checkin slot id" WHERE LOWER(TRIM(cl."trainee id")) = $1 AND cl."section id" = ANY($2::text[])`, [clean, sectionIds]),
     queryPostgres(env, `SELECT * FROM ${sfTable} WHERE "section id" = ANY($1::text[])`, [sectionIds])
   ]);
 
@@ -355,8 +355,13 @@ export async function getTraineeHistoryPsql(env, email, options = {}) {
     const regDateStr = reg["registered at"] || reg["registered datetime"] || reg["registered_at"] || "";
     let registeredAt = "N/A";
     if (regDateStr) {
-      const regDate = new Date(regDateStr);
-      registeredAt = formatVietnamDateTime(regDate);
+      const parsedDate = parsePsqlVietnamDate(regDateStr, "", false);
+      if (parsedDate && !Number.isNaN(parsedDate.getTime())) {
+        registeredAt = formatVietnamDateTime(parsedDate);
+      } else {
+        const fallbackDate = new Date(regDateStr);
+        registeredAt = Number.isNaN(fallbackDate.getTime()) ? String(regDateStr) : formatVietnamDateTime(fallbackDate);
+      }
     }
 
     data.push({

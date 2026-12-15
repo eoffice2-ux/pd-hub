@@ -14,7 +14,13 @@ import { sendEmail } from "./email-sender.js";
  * @param {string} params.sectionId - The ID of the section registered
  * @param {Object} [params.sectionRow] - Optional section row to avoid refetching
  */
-export async function sendRegistrationConfirmation(env, { traineeEmail, sectionId, sectionRow }) {
+export async function sendRegistrationConfirmation(env, { traineeEmail, email, sectionId, sectionRow }) {
+  const targetEmail = String(traineeEmail || email || "").trim();
+  if (!targetEmail || !targetEmail.includes("@")) {
+    console.error(`[Mailer] Missing or invalid traineeEmail for section ${sectionId}`);
+    return { sent: false, reason: "invalid_email" };
+  }
+  traineeEmail = targetEmail;
   try {
     // 1. Fetch section details if not provided fully
     const details = await getSectionDetailsPsql(env, sectionId);
@@ -55,7 +61,7 @@ export async function sendRegistrationConfirmation(env, { traineeEmail, sectionI
       `Venue: ${venueName}\n` +
       `BD In-charge: ${bdIncharge}\n\n` +
       `Attendee ID: ${attendeeId}\n\n` +
-      `Manage registration:\nhttps://pd-onestop.pages.dev/trainee`;
+      `Manage registration:\nhttps://pd-onestop.centralhub.io.vn/trainee`;
 
     // 6. Build ICS Base64 Payload (only when valid date slots exist)
     const icsBase64 = slots.length > 0 ? buildIcsBase64({

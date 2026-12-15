@@ -4,6 +4,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Báo cáo Lớp học - PD Hub</title>
+    <script>document.documentElement.classList.add("auth-checking");</script>
     <link
       href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css"
       rel="stylesheet"
@@ -34,45 +35,43 @@
             class="pd-oce-logo"
           />
         </a>
-        <div class="pd-oce-dept">OCE · Phòng Kết Nối Cộng Đồng</div>
+        <div class="pd-oce-dept" data-i18n="header.dept">OCE · Phòng Kết Nối Cộng Đồng</div>
       </div>
     </nav>
 
-    <nav class="pd-local-tabs">
-      <div
-        class="container pd-app-nav-inner"
-        style="
-          display: flex;
-          justify-content: space-between;
-          align-items: center;
-          width: 100%;
-        "
-      >
+    <nav id="reportTopNav" class="pd-local-tabs hidden">
+      <div class="container pd-app-nav-inner">
         <div class="pd-page-title me-auto">
-          <h2 style="margin: 0; color: var(--c-deep-navy)">
-            <i class="fas fa-chalkboard-teacher me-2"></i>Classroom Management
+          <h2>
+            <i class="fas fa-chalkboard-teacher me-2"></i><span data-i18n="report.title">Quản lý Lớp học</span>
           </h2>
-          <span class="text-muted small"
+          <span class="text-muted small" data-i18n="report.subtitle"
             >Thống kê chỉ số đăng ký, điểm danh (check-in) và khảo sát.</span
           >
         </div>
         <div class="pd-app-tabs">
-          <a class="nav-link fw-bold" href="/"
-            ><i class="fas fa-home me-2"></i>Home</a
+          <button
+            type="button"
+            id="btnShowCheckinQr"
+            class="btn btn-outline-primary btn-sm fw-semibold hidden"
+            onclick="openCheckinQrModal()"
           >
+            <i class="fas fa-qrcode me-1"></i><span data-i18n="report.btn.checkin_link">Liên kết Điểm danh</span>
+          </button>
+          <button
+            type="button"
+            id="btnOpenBusinessRoles"
+            class="btn btn-outline-secondary btn-sm fw-semibold hidden"
+            onclick="openBusinessRolesModal()"
+          >
+            <i class="fas fa-user-tag me-1"></i><span data-i18n="report.btn.roles">Phân quyền</span>
+          </button>
           <a
             id="profileBtn"
             class="nav-link fw-bold hidden"
             style="cursor: pointer"
             onclick="toggleReportProfile()"
-            ><i class="fas fa-user-cog me-2"></i>Profile</a
-          >
-          <a
-            id="logoutBtn"
-            class="nav-link text-danger fw-bold hidden"
-            style="cursor: pointer"
-            onclick="logoutReport()"
-            ><i class="fas fa-sign-out-alt me-2"></i>Logout</a
+            ><i class="fas fa-user-cog me-2"></i><span data-i18n="common.profile">Hồ sơ</span></a
           >
         </div>
       </div>
@@ -85,25 +84,18 @@
           <div class="row align-items-center justify-content-center g-5">
             <div class="col-lg-6 col-md-12">
               <div class="pe-lg-4">
-                <h3 class="fw-bold text-primary mb-2">
+                <h3 class="fw-bold text-primary mb-2" data-i18n="report.hero.title">
                   Trung Tâm Báo Cáo & Thống Kê
                 </h3>
-                <h6 class="text-light-muted mb-4" style="font-style: italic">
+                <h6 class="text-light-muted mb-4" style="font-style: italic" data-i18n="report.hero.subtitle">
                   PD Hub Report & Monitoring Dashboard
                 </h6>
 
-                <p class="mb-5" style="line-height: 1.6">
+                <p class="mb-5" style="line-height: 1.6" data-i18n="report.hero.desc">
                   Hệ thống báo cáo tổng quan dành cho quản trị viên và điều phối
                   viên đào tạo. Theo dõi chỉ số đăng ký, tỷ lệ điểm danh thực tế
                   (check-in) và kết quả khảo sát đánh giá chất lượng các lớp học
                   theo thời gian thực.
-                  <br /><br />
-                  <span class="text-muted small" style="font-style: italic">
-                    Real-time analytics and monitoring dashboard for
-                    administrators and training coordinators. Track enrollment
-                    rates, check-in attendance, and course satisfaction surveys
-                    across all training programs.
-                  </span>
                 </p>
 
                 <div class="d-flex mb-4">
@@ -111,10 +103,10 @@
                     <i class="fas fa-chart-pie fa-2x"></i>
                   </div>
                   <div>
-                    <h6 class="fw-bold mb-1">
-                      1. Chỉ số đăng ký / Registrations
+                    <h6 class="fw-bold mb-1" data-i18n="report.feat.1.title">
+                      1. Chỉ số đăng ký
                     </h6>
-                    <p class="small text-muted mb-0">
+                    <p class="small text-muted mb-0" data-i18n="report.feat.1.desc">
                       Theo dõi số lượng học viên đăng ký theo từng chuyên đề và
                       ngày đào tạo.
                     </p>
@@ -126,10 +118,10 @@
                     <i class="fas fa-user-check fa-2x"></i>
                   </div>
                   <div>
-                    <h6 class="fw-bold mb-1">
-                      2. Điểm danh thực tế / Check-in Rate
+                    <h6 class="fw-bold mb-1" data-i18n="report.feat.2.title">
+                      2. Điểm danh thực tế
                     </h6>
-                    <p class="small text-muted mb-0">
+                    <p class="small text-muted mb-0" data-i18n="report.feat.2.desc">
                       Thống kê tỷ lệ học viên có mặt thực tế và đối soát danh
                       sách tham dự.
                     </p>
@@ -141,10 +133,10 @@
                     <i class="fas fa-poll-h fa-2x"></i>
                   </div>
                   <div>
-                    <h6 class="fw-bold mb-1">
-                      3. Khảo sát & Đánh giá / Feedback & CSAT
+                    <h6 class="fw-bold mb-1" data-i18n="report.feat.3.title">
+                      3. Khảo sát & Đánh giá
                     </h6>
-                    <p class="small text-muted mb-0">
+                    <p class="small text-muted mb-0" data-i18n="report.feat.3.desc">
                       Tổng hợp ý kiến phản hồi và mức độ hài lòng về giảng viên
                       và nội dung.
                     </p>
@@ -171,7 +163,7 @@
                   >
                     <i class="fas fa-chart-line fa-2x"></i>
                   </div>
-                  <h4 class="fw-bold mb-1" style="color: var(--pd-indigo)">
+                  <h4 class="fw-bold mb-1">
                     Admin Authentication
                   </h4>
                   <small class="text-muted italic"
@@ -201,7 +193,7 @@
 
                   <div class="d-flex align-items-center my-3">
                     <hr class="flex-grow-1 my-0 text-muted" style="opacity:0.2;">
-                    <span class="px-2 small text-muted" style="font-size:12px;">hoặc / or</span>
+                    <span class="px-2 small text-muted" style="font-size:12px;" data-i18n="common.or">hoặc</span>
                     <hr class="flex-grow-1 my-0 text-muted" style="opacity:0.2;">
                   </div>
 
@@ -368,34 +360,6 @@
 
       <!-- REPORT VIEW -->
       <section id="reportApp" class="hidden">
-        <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-3">
-          <div>
-            <h2 class="h4 fw-bold mb-0" style="color: var(--pd-indigo);">
-              <i class="fas fa-chalkboard-teacher me-2"></i>Section Dashboard
-            </h2>
-            <p class="small text-muted mb-0">
-              Quản lý lớp học, điểm danh và khảo sát / <span class="en">Manage classes, check-in, and feedback</span>
-            </p>
-          </div>
-          <div class="d-flex flex-wrap gap-2 align-items-center">
-            <button
-              type="button"
-              id="btnShowCheckinQr"
-              class="btn btn-outline-primary btn-sm fw-semibold"
-              onclick="openCheckinQrModal()"
-            >
-              <i class="fas fa-qrcode me-1"></i>Check-in Link
-            </button>
-            <button
-              type="button"
-              id="btnOpenBusinessRoles"
-              class="btn btn-outline-secondary btn-sm fw-semibold hidden"
-              onclick="openBusinessRolesModal()"
-            >
-              <i class="fas fa-user-tag me-1"></i>Role Assignment / Phân quyền người dùng
-            </button>
-          </div>
-        </div>
         <!-- Filters and Summary -->
         <div class="filters-bar">
           <div class="d-flex flex-wrap gap-3 align-items-center">
@@ -560,90 +524,12 @@
       <span id="loadingText">Đang xử lý dữ liệu...</span>
     </div>
 
-    <!-- STAFF PROFILE & REGISTER ON BEHALF MODAL -->
-    <div class="modal fade" id="staffRegisterModal" tabindex="-1" aria-hidden="true">
-      <div class="modal-dialog modal-dialog-centered">
-        <div class="modal-content">
-          <div class="modal-header">
-            <h5 class="modal-title"><i class="fas fa-user-plus me-2"></i>Profile &amp; Register on Behalf</h5>
-            <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
-          </div>
-          <div class="modal-body p-4">
-            <div id="staffRegMsg" class="alert d-none small py-2 px-3 mb-3"></div>
-            <div class="mb-3">
-              <label for="staffRegEmail" class="form-label small fw-bold">Trainee Email</label>
-              <div class="input-group input-group-sm">
-                <input type="email" id="staffRegEmail" class="form-control" placeholder="trainee@eiu.edu.vn" />
-                <button type="button" class="btn btn-outline-secondary" onclick="lookupStaffTraineeProfile()">Lookup</button>
-              </div>
-            </div>
-            <div class="row g-2 mb-3">
-              <div class="col-md-6">
-                <label for="staffRegName" class="form-label small fw-bold">Full Name</label>
-                <input type="text" id="staffRegName" class="form-control form-control-sm" />
-              </div>
-              <div class="col-md-6">
-                <label for="staffRegPhone" class="form-label small fw-bold">Phone</label>
-                <input type="text" id="staffRegPhone" class="form-control form-control-sm" />
-              </div>
-              <div class="col-md-4">
-                <label for="staffRegGender" class="form-label small fw-bold">Gender</label>
-                <select id="staffRegGender" class="form-select form-select-sm">
-                  <option value="Male">Male</option>
-                  <option value="Female">Female</option>
-                  <option value="Other">Other</option>
-                </select>
-              </div>
-              <div class="col-md-4">
-                <label for="staffRegOrg" class="form-label small fw-bold">Organization</label>
-                <input type="text" id="staffRegOrg" class="form-control form-control-sm" placeholder="EIU" />
-              </div>
-              <div class="col-md-4">
-                <label for="staffRegPosition" class="form-label small fw-bold">Position</label>
-                <input type="text" id="staffRegPosition" class="form-control form-control-sm" />
-              </div>
-            </div>
-            <div class="d-flex gap-2 justify-content-end">
-              <button type="button" class="btn btn-sm btn-outline-primary fw-semibold" onclick="saveStaffTraineeProfile(this)">Save Profile</button>
-              <button type="button" class="btn btn-sm btn-primary fw-semibold" onclick="submitRegisterOnBehalf(this)">Register on Behalf</button>
-            </div>
-          </div>
-        </div>
-      </div>
-    </div>
-
-    <!-- ASSISTED CHECK-IN MODAL -->
-    <div class="modal fade" id="assistedCheckinModal" tabindex="-1" aria-hidden="true">
-      <div class="modal-dialog modal-dialog-centered">
-        <div class="modal-content">
-          <div class="modal-header">
-            <h5 class="modal-title"><i class="fas fa-user-check me-2"></i>Assisted Check-in</h5>
-            <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
-          </div>
-          <div class="modal-body p-4">
-            <div id="assistedCheckinMsg" class="alert d-none small py-2 px-3 mb-3"></div>
-            <div class="mb-3">
-              <label for="assistedCheckinEmail" class="form-label small fw-bold">Registered Trainee Email</label>
-              <input type="email" id="assistedCheckinEmail" class="form-control form-control-sm" placeholder="trainee@eiu.edu.vn" />
-            </div>
-            <div class="mb-3">
-              <label for="assistedCheckinSlot" class="form-label small fw-bold">Check-in Slot</label>
-              <select id="assistedCheckinSlot" class="form-select form-select-sm"></select>
-            </div>
-            <button type="button" class="btn btn-success btn-sm w-100 fw-bold" onclick="submitAssistedCheckin(this)">
-              Record Assisted Check-in
-            </button>
-          </div>
-        </div>
-      </div>
-    </div>
-
     <!-- BUSINESS ROLE ASSIGNMENT MODAL -->
     <div class="modal fade" id="businessRolesModal" tabindex="-1" aria-hidden="true">
       <div class="modal-dialog modal-lg modal-dialog-centered">
         <div class="modal-content">
           <div class="modal-header">
-            <h5 class="modal-title"><i class="fas fa-user-tag me-2"></i>Role Assignment / Phân quyền người dùng</h5>
+            <h5 class="modal-title"><i class="fas fa-user-tag me-2"></i><span data-i18n="report.modal.roles_title">Phân quyền người dùng</span></h5>
             <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
           </div>
           <div class="modal-body p-4">
@@ -720,9 +606,10 @@
                 class="btn btn-sm btn-light text-dark border-0 me-2"
                 onclick="exportModalCsv()"
                 style="border-radius: 8px; font-weight: bold"
+                data-i18n-title="report.modal.btn_export_csv_title"
                 title="Tải danh sách hiện tại dưới dạng file CSV"
               >
-                <i class="fas fa-file-csv me-1 text-primary"></i>Export CSV
+                <i class="fas fa-file-csv me-1 text-primary"></i><span data-i18n="report.modal.btn_export_csv">Xuất CSV</span>
               </button>
               <button
                 type="button"
@@ -730,7 +617,7 @@
                 onclick="refreshClassDetail(this)"
                 style="border-radius: 8px; font-weight: bold"
               >
-                <i class="fas fa-sync-alt me-1"></i>Refresh Data
+                <i class="fas fa-sync-alt me-1"></i><span data-i18n="report.modal.btn_refresh_data">Làm mới dữ liệu</span>
               </button>
               <button
                 type="button"
@@ -745,13 +632,14 @@
             <!-- Staff Classroom Operations Toolbar (RBAC-Gated) -->
             <div id="staffOpsToolbar" class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3 p-2 px-3 bg-light border rounded-3 hidden">
               <div class="d-flex flex-wrap gap-2 align-items-center">
+                <span class="small text-muted fw-semibold me-1"><i class="fas fa-tools me-1"></i><span data-i18n="report.modal.actions_lbl">Thao tác lớp:</span></span>
                 <button
                   type="button"
                   id="btnStaffProfileReg"
                   class="btn btn-sm btn-primary fw-semibold hidden"
                   onclick="openStaffRegisterModal()"
                 >
-                  <i class="fas fa-user-plus me-1"></i>Profile &amp; Register on Behalf
+                  <i class="fas fa-user-plus me-1"></i><span data-i18n="report.modal.btn_profile_reg">Hồ sơ &amp; Đăng ký hộ</span>
                 </button>
                 <button
                   type="button"
@@ -759,7 +647,7 @@
                   class="btn btn-sm btn-success fw-semibold hidden"
                   onclick="openAssistedCheckinModal()"
                 >
-                  <i class="fas fa-user-check me-1"></i>Assisted Check-in
+                  <i class="fas fa-user-check me-1"></i><span data-i18n="report.modal.btn_assisted_checkin">Điểm danh hỗ trợ</span>
                 </button>
                 <button
                   type="button"
@@ -767,7 +655,7 @@
                   class="btn btn-sm btn-warning text-dark fw-semibold hidden"
                   onclick="sendSectionFeedbackReminder(this)"
                 >
-                  <i class="fas fa-bell me-1"></i>Send Feedback Reminder
+                  <i class="fas fa-bell me-1"></i><span data-i18n="report.modal.btn_feedback_reminder">Gửi nhắc nhở khảo sát</span>
                 </button>
               </div>
               <span id="modalLastRemindedBadge" class="small text-muted fw-semibold hidden"></span>
@@ -776,21 +664,20 @@
             <div class="row g-3 mb-4 p-3 bg-white border rounded-4 shadow-sm">
               <div class="col-md-7">
                 <h6 class="fw-bold text-dark text-uppercase small mb-2">
-                  <i class="fas fa-info-circle me-1 text-primary"></i>Mục tiêu
-                  đào tạo / Objectives
+                  <i class="fas fa-info-circle me-1 text-primary"></i><span data-i18n="report.modal.objectives">Mục tiêu đào tạo</span>
                 </h6>
                 <p
                   class="small text-muted mb-0"
                   id="modalClassObjectives"
                   style="white-space: pre-line; line-height: 1.6"
+                  data-i18n="report.modal.objectives_empty"
                 >
                   Nội dung/Mục tiêu chưa được cập nhật.
                 </p>
               </div>
               <div class="col-md-5 border-start ps-4">
                 <h6 class="fw-bold text-dark text-uppercase small mb-2">
-                  <i class="fas fa-map-marker-alt me-1 text-primary"></i>Thông
-                  tin lớp
+                  <i class="fas fa-map-marker-alt me-1 text-primary"></i><span data-i18n="report.modal.class_info">Thông tin lớp</span>
                 </h6>
                 <div class="small text-dark mb-1">
                   <b>ID Lớp:</b> <span id="modalClassId"></span>
@@ -820,8 +707,9 @@
                   data-bs-target="#tabReg"
                   type="button"
                   role="tab"
+                  data-i18n="report.modal.tab_reg"
                 >
-                  Registered Trainees
+                  Học viên đăng ký
                 </button>
               </li>
               <li class="nav-item" role="presentation">
@@ -832,8 +720,9 @@
                   data-bs-target="#tabCheckin"
                   type="button"
                   role="tab"
+                  data-i18n="report.modal.tab_checkin"
                 >
-                  Attendance Details
+                  Chi tiết điểm danh
                 </button>
               </li>
               <li class="nav-item" role="presentation">
@@ -844,8 +733,9 @@
                   data-bs-target="#tabFeedback"
                   type="button"
                   role="tab"
+                  data-i18n="report.modal.tab_feedback"
                 >
-                  Feedback Details
+                  Chi tiết khảo sát
                 </button>
               </li>
               <li class="nav-item" role="presentation">
@@ -857,7 +747,7 @@
                   type="button"
                   role="tab"
                 >
-                  <i class="fas fa-chart-pie me-1"></i> Report
+                  <i class="fas fa-chart-pie me-1"></i> <span data-i18n="report.modal.tab_report">Báo cáo</span>
                 </button>
               </li>
             </ul>
@@ -873,8 +763,8 @@
                   <table class="table mb-0">
                     <thead>
                       <tr id="tableRegHeader">
-                        <th>Học viên / Trainee</th>
-                        <th>Thời gian đăng ký / Registered At</th>
+                        <th data-i18n="report.tbl.trainee">Học viên</th>
+                        <th data-i18n="report.tbl.registered_at">Thời gian đăng ký</th>
                       </tr>
                     </thead>
                     <tbody id="tableRegBody">
@@ -917,7 +807,7 @@
                 <div class="rpt-toolbar d-flex align-items-center justify-content-between flex-wrap gap-2 mb-3 p-3 bg-white rounded-4 border rpt-no-print">
                   <div class="d-flex align-items-center gap-2 flex-wrap">
                     <label class="form-label mb-0 fw-semibold small text-secondary" for="reportRoundSelect">
-                      <i class="fas fa-filter me-1 text-primary"></i> Đợt khảo sát / Round:
+                      <i class="fas fa-filter me-1 text-primary"></i> <span data-i18n="report.fb.round">Đợt khảo sát:</span>
                     </label>
                     <select
                       id="reportRoundSelect"
@@ -938,13 +828,13 @@
                         onchange="onReportToggleEmail(this.checked)"
                       />
                       <label class="form-check-label small user-select-none" for="reportShowEmail">
-                        Hiện email học viên / Show email
+                        <span data-i18n="report.fb.show_email">Hiện email học viên</span>
                       </label>
                     </div>
                     <button class="btn btn-sm btn-outline-primary" onclick="printClassReport()">
-                      <i class="fas fa-print me-1"></i> In báo cáo / Print
+                      <i class="fas fa-print me-1"></i> <span data-i18n="report.fb.print">In báo cáo</span>
                     </button>
-                    <button class="btn btn-sm btn-outline-secondary" title="Tải lại khảo sát / Refresh" onclick="loadReportFeedbackSummary(true)">
+                    <button class="btn btn-sm btn-outline-secondary" data-i18n-title="report.fb.refresh" title="Tải lại khảo sát" onclick="loadReportFeedbackSummary(true)">
                       <i class="fas fa-sync-alt"></i>
                     </button>
                   </div>
@@ -960,6 +850,183 @@
       </div>
     </div>
 
+    <!-- STAFF PROFILE & REGISTER ON BEHALF MODAL (Stacked above #classDetailModal) -->
+    <div class="modal fade" id="staffRegisterModal" tabindex="-1" aria-hidden="true">
+      <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable">
+        <div class="modal-content">
+          <div class="modal-header">
+            <h5 class="modal-title"><i class="fas fa-user-plus me-2"></i><span data-i18n="report.modal.btn_profile_reg">Hồ sơ &amp; Đăng ký hộ</span></h5>
+            <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+          </div>
+          <div class="modal-body p-4">
+            <ul class="nav nav-tabs mb-3" id="staffRegModeTabs" role="tablist">
+              <li class="nav-item" role="presentation">
+                <button class="nav-link active" id="tabStaffSingleBtn" data-bs-toggle="tab" data-bs-target="#tabStaffSingle" type="button" role="tab" data-i18n="report.staff.tab_single">Đăng ký 1 học viên</button>
+              </li>
+              <li class="nav-item" role="presentation">
+                <button class="nav-link" id="tabStaffExcelBtn" data-bs-toggle="tab" data-bs-target="#tabStaffExcel" type="button" role="tab" data-i18n="report.staff.tab_excel">Tải lên Excel (Hàng loạt)</button>
+              </li>
+            </ul>
+
+            <div class="tab-content">
+              <!-- TAB 1: Single Trainee -->
+              <div class="tab-pane fade show active" id="tabStaffSingle" role="tabpanel">
+                <div id="staffRegMsg" class="alert d-none small py-2 px-3 mb-3"></div>
+                <div class="mb-3">
+                  <label for="staffRegEmail" class="form-label small fw-bold"><span data-i18n="report.staff.email_lbl">Email học viên</span> <span class="text-danger">*</span></label>
+                  <div class="input-group input-group-sm">
+                    <input type="email" id="staffRegEmail" class="form-control" placeholder="trainee@eiu.edu.vn" oninput="onStaffRegEmailInput()" />
+                    <button type="button" id="btnStaffLookup" class="btn btn-outline-primary fw-semibold" onclick="lookupStaffTraineeProfile()" data-i18n="report.staff.lookup">Kiểm tra (Lookup)</button>
+                  </div>
+                </div>
+                <fieldset id="staffRegFields" disabled>
+                  <div class="row g-2 mb-3">
+                    <div class="col-md-6">
+                      <label for="staffRegName" class="form-label small fw-bold"><span data-i18n="report.staff.fullname">Họ và tên</span> <span class="text-danger">*</span></label>
+                      <input type="text" id="staffRegName" class="form-control form-control-sm" />
+                    </div>
+                    <div class="col-md-6">
+                      <label for="staffRegPhone" class="form-label small fw-bold" data-i18n="report.staff.phone_opt">Số điện thoại (Tùy chọn)</label>
+                      <input type="text" id="staffRegPhone" class="form-control form-control-sm" />
+                    </div>
+                    <div class="col-md-4">
+                      <label for="staffRegGender" class="form-label small fw-bold"><span data-i18n="report.staff.gender">Giới tính</span> <span class="text-danger">*</span></label>
+                      <select id="staffRegGender" class="form-select form-select-sm">
+                        <option value="Male">Male</option>
+                        <option value="Female">Female</option>
+                        <option value="Other">Other</option>
+                      </select>
+                    </div>
+                    <div class="col-md-4 position-relative">
+                      <label for="staffRegOrg" class="form-label small fw-bold"><span data-i18n="report.staff.org">Tổ chức / Công ty</span> <span class="text-danger">*</span></label>
+                      <input type="text" id="staffRegOrg" class="form-control form-control-sm" autocomplete="off" data-i18n-placeholder="report.staff.org_ph" placeholder="Gõ tên tổ chức để tìm..." oninput="searchStaffOrganizations(this.value)" />
+                      <input type="hidden" id="staffRegOrgId" />
+                      <div id="staffRegOrgResults" class="list-group position-absolute w-100 shadow-sm d-none" style="z-index: 1080; max-height: 200px; overflow-y: auto;"></div>
+                    </div>
+                    <div class="col-md-4">
+                      <label for="staffRegPosition" class="form-label small fw-bold"><span data-i18n="report.staff.position">Chức vụ / Vị trí</span> <span class="text-danger">*</span></label>
+                      <input type="text" id="staffRegPosition" class="form-control form-control-sm" />
+                    </div>
+                  </div>
+                </fieldset>
+                <div class="d-flex gap-2 justify-content-end">
+                  <button type="button" id="btnStaffSaveAndRegister" class="btn btn-sm btn-primary fw-semibold" disabled onclick="submitSaveAndRegisterOnBehalf(this)">
+                    <i class="fas fa-check-circle me-1"></i><span data-i18n="report.staff.save_register">Lưu &amp; Đăng ký</span>
+                  </button>
+                </div>
+              </div>
+
+              <!-- TAB 2: Excel Mass Register -->
+              <div class="tab-pane fade" id="tabStaffExcel" role="tabpanel">
+                <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
+                  <div class="small text-muted" data-i18n="report.staff.upload_hint">
+                    Chọn file .xlsx, .xls hoặc .csv (tối đa 100 dòng). Cột SĐT (phone) là tùy chọn, các cột khác bắt buộc.
+                  </div>
+                  <button type="button" class="btn btn-sm btn-outline-primary fw-semibold" onclick="downloadMassRegisterTemplate()">
+                    <i class="fas fa-file-excel me-1"></i><span data-i18n="report.staff.dl_template">Tải mẫu Excel (.xlsx)</span>
+                  </button>
+                </div>
+                <div class="mb-3">
+                  <input type="file" id="massRegFileInput" class="form-control form-control-sm" accept=".xlsx,.xls,.csv" onchange="handleMassRegisterFile(this)" />
+                </div>
+                <div id="massRegMsg" class="alert d-none small py-2 px-3 mb-3"></div>
+                <div id="massRegPreviewBox" class="d-none">
+                  <div id="massRegSummaryBadges" class="d-flex flex-wrap gap-2 mb-2"></div>
+                  <div class="table-responsive border rounded-3 mb-3" style="max-height: 320px; overflow-y: auto;">
+                    <table class="table table-sm align-middle mb-0" style="font-size: 12.5px;">
+                      <thead class="table-light sticky-top">
+                        <tr>
+                          <th>#</th>
+                          <th>Email</th>
+                          <th>Name</th>
+                          <th>Gender</th>
+                          <th>Position</th>
+                          <th>Status</th>
+                          <th style="min-width: 220px;">Organization</th>
+                        </tr>
+                      </thead>
+                      <tbody id="massRegPreviewBody"></tbody>
+                    </table>
+                  </div>
+                  <div class="d-flex justify-content-end">
+                    <button type="button" id="btnMassRegCommit" class="btn btn-sm btn-primary fw-semibold" onclick="submitMassRegister(this)">
+                      <i class="fas fa-users me-1"></i><span data-i18n="report.staff.mass_commit">Xác nhận &amp; Đăng ký hàng loạt</span>
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ASSISTED CHECK-IN MODAL (Stacked above #classDetailModal) -->
+    <div class="modal fade" id="assistedCheckinModal" tabindex="-1" aria-hidden="true">
+      <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content">
+          <div class="modal-header">
+            <h5 class="modal-title"><i class="fas fa-user-check me-2"></i><span data-i18n="report.modal.btn_assisted_checkin">Điểm danh hỗ trợ</span></h5>
+            <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+          </div>
+          <div class="modal-body p-4">
+            <div id="assistedCheckinMsg" class="alert d-none small py-2 px-3 mb-3"></div>
+            <div class="mb-3">
+              <label for="assistedCheckinSlot" class="form-label small fw-bold" data-i18n="report.checkin.slot_lbl">Ca điểm danh</label>
+              <select id="assistedCheckinSlot" class="form-select form-select-sm" onchange="populateAssistedCheckinTrainees()"></select>
+            </div>
+            <div class="mb-3">
+              <label for="assistedCheckinEmail" class="form-label small fw-bold" data-i18n="report.checkin.trainee_lbl">Học viên chưa điểm danh</label>
+              <select id="assistedCheckinEmail" class="form-select form-select-sm"></select>
+            </div>
+            <button type="button" id="btnAssistedCheckinSubmit" class="btn btn-success btn-sm w-100 fw-bold" onclick="submitAssistedCheckin(this)" data-i18n="report.checkin.submit">
+              Ghi nhận điểm danh hỗ trợ
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- FEEDBACK REMINDER RECIPIENT MODAL (Stacked above #classDetailModal) -->
+    <div class="modal fade" id="feedbackReminderModal" tabindex="-1" aria-hidden="true">
+      <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
+        <div class="modal-content">
+          <div class="modal-header">
+            <h5 class="modal-title"><i class="fas fa-bell me-2"></i><span data-i18n="report.fbrem.title">Gửi nhắc nhở khảo sát</span></h5>
+            <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+          </div>
+          <div class="modal-body p-4">
+            <div id="fbRemMsg" class="alert d-none small py-2 px-3 mb-3"></div>
+            <div class="d-flex align-items-center justify-content-between mb-2">
+              <div class="form-check">
+                <input class="form-check-input" type="checkbox" id="fbRemSelectAll" checked onchange="toggleAllFeedbackReminderRows(this.checked)" />
+                <label class="form-check-label small fw-bold" for="fbRemSelectAll" data-i18n="report.fbrem.select_all">Chọn tất cả</label>
+              </div>
+              <span id="fbRemSelectedCount" class="badge bg-info">0</span>
+            </div>
+            <div id="fbRemList" class="border rounded-3 p-2 mb-3 bg-white" style="max-height: 300px; overflow-y: auto;"></div>
+
+            <div id="fbRemConfirmBox" class="alert alert-warning d-none small py-2 px-3 mb-3">
+              <div id="fbRemConfirmText" class="fw-semibold mb-2"></div>
+              <div class="d-flex gap-2 justify-content-end">
+                <button type="button" class="btn btn-sm btn-outline-secondary" onclick="cancelFeedbackReminderConfirm()" data-i18n="common.cancel">Hủy</button>
+                <button type="button" id="btnFbRemConfirmSend" class="btn btn-sm btn-warning text-dark fw-bold" onclick="confirmSendFeedbackReminder(this)">
+                  <i class="fas fa-paper-plane me-1"></i><span data-i18n="report.fbrem.confirm_btn">Xác nhận gửi</span>
+                </button>
+              </div>
+            </div>
+
+            <div class="d-flex justify-content-end">
+              <button type="button" id="btnFbRemOpenConfirm" class="btn btn-sm btn-primary fw-semibold" onclick="requestFeedbackReminderConfirm()">
+                <i class="fas fa-bell me-1"></i><span data-i18n="report.fbrem.send_btn">Gửi nhắc nhở</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js" defer></script>
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script><div
       class="modal fade"
       id="setupPinModal"
@@ -1012,26 +1079,20 @@
       <div class="pd-oce-footer-container">
         <div class="pd-oce-footer-grid">
           <div class="pd-oce-footer-col">
-            <img
-              src="https://i.postimg.cc/Jn6DPbFK/Logo-white-02.png"
-              alt="EIU Logo"
-              class="pd-oce-footer-logo"
-            />
-            <p class="pd-oce-footer-text mt-3">
-              Eastern International University<br />Office of Community
-              Engagement
+            <p class="pd-oce-footer-text" data-i18n-html="footer.org">
+              Trường Đại học Quốc tế Miền Đông (EIU)<br />Phòng Kết Nối Cộng Đồng (OCE)
             </p>
           </div>
           <div class="pd-oce-footer-col text-md-end">
-            <p class="pd-oce-footer-text">
-              Contact us for any training inquiries or support.
+            <p class="pd-oce-footer-text" data-i18n="footer.contact">
+              Liên hệ nếu cần hỗ trợ hoặc tư vấn đào tạo.
             </p>
-            <p class="pd-oce-footer-text">Email: engagement@eiu.edu.vn</p>
+            <p class="pd-oce-footer-text" data-i18n="footer.email">Email: engagement@eiu.edu.vn</p>
           </div>
         </div>
         <div class="pd-oce-footer-bottom">
           <div>&copy; 2026 Eastern International University.</div>
-          <div>All rights reserved.</div>
+          <div data-i18n="footer.rights">Bảo lưu mọi quyền.</div>
         </div>
       </div>
     </footer>

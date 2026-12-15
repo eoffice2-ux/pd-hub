@@ -1,23 +1,4 @@
-/* PD Hub — Report Dashboard · Page-specific overrides on top of oce-theme.css */
-body {
-  letter-spacing: 0.005em;
-  background:
-    radial-gradient(
-      circle at top left,
-      rgba(79, 70, 229, 0.05),
-      transparent 34%
-    ),
-    radial-gradient(
-      circle at bottom right,
-      rgba(22, 163, 199, 0.04),
-      transparent 36%
-    ),
-    var(--pd-bg) !important;
-  color: var(--pd-text);
-  min-height: 100vh;
-  margin: 0;
-}
-
+/* PD Hub — Report Dashboard · Page-specific styles on top of oce-theme.css */
 h1,
 h2,
 h3,
@@ -30,7 +11,6 @@ h6,
 .card-title,
 .section-title {
   font-weight: 700 !important;
-  letter-spacing: -0.01em;
 }
 
 h1 {
@@ -43,82 +23,33 @@ h1 {
   font-size: 14px;
 }
 
-.btn {
-  border-radius: 12px !important;
-  font-weight: 700;
-  box-shadow: 0 6px 14px rgba(49, 46, 129, 0.1);
-  transition: all 0.2s ease;
-  border: 0;
-}
-.btn:hover {
-  transform: translateY(-1px);
-  box-shadow: 0 10px 18px rgba(0, 26, 78, 0.18);
-}
-.btn-light {
-  background: #f0f4ff;
-  color: var(--c-navy);
-}
-.btn-secondary {
-  background: #344054;
-  color: white;
-}
-/* .btn-primary inherits gold brand color from oce-theme.css */
-
 main {
-  padding: 30px 0 50px;
+  padding: 24px 0 50px;
 }
 
 .card {
-  border: 1px solid var(--pd-card-line) !important;
-  background: linear-gradient(
-    180deg,
-    #ffffff 0%,
-    var(--pd-card-tint) 100%
-  ) !important;
-  box-shadow:
-    0 4px 20px rgba(15, 23, 42, 0.03),
-    0 10px 30px rgba(49, 46, 129, 0.06) !important;
-  border-radius: 20px !important;
   padding: 20px;
   margin-bottom: 20px;
-  transition:
-    transform 0.25s cubic-bezier(0.4, 0, 0.2, 1),
-    box-shadow 0.25s cubic-bezier(0.4, 0, 0.2, 1) !important;
 }
 
 .class-card {
   cursor: pointer;
-  border-top: 4px solid var(--pd-indigo) !important;
   position: relative;
   overflow: hidden;
   height: 100%;
 }
 
-.class-card:hover {
-  transform: translateY(-4px) scale(1.01) !important;
-  box-shadow:
-    0 12px 28px rgba(15, 23, 42, 0.06),
-    0 18px 45px rgba(49, 46, 129, 0.12) !important;
-}
-
-.class-card::after {
+.class-card::before {
   content: "";
   position: absolute;
-  top: 0;
-  right: 0;
-  width: 70px;
-  height: 70px;
-  background: radial-gradient(
-    circle,
-    rgba(79, 70, 229, 0.1),
-    transparent 65%
-  );
-  pointer-events: none;
+  inset: 0 0 auto 0;
+  height: 4px;
+  background: linear-gradient(90deg, var(--c-navy), var(--c-cyan-accent));
 }
 
 .class-title {
   font-size: 1.25rem;
-  color: var(--pd-indigo);
+  color: var(--c-deep-navy);
   margin-bottom: 12px;
   font-weight: 700;
   line-height: 1.35;
@@ -137,25 +68,6 @@ main {
   color: var(--c-navy);
   width: 16px;
   text-align: center;
-}
-
-.badge {
-  border-radius: 20px !important;
-  padding: 6px 12px !important;
-  font-size: 11px !important;
-  font-weight: 700 !important;
-  letter-spacing: 0.02em;
-}
-
-.badge-open {
-  background-color: #ecfdf5 !important;
-  color: #047857 !important;
-  border: 1px solid rgba(16, 185, 129, 0.15) !important;
-}
-.badge-closed {
-  background-color: #fff1f2 !important;
-  color: #be123c !important;
-  border: 1px solid rgba(244, 63, 94, 0.15) !important;
 }
 
 .rate-section {
@@ -195,62 +107,34 @@ main {
 .login-shell {
   max-width: 520px;
   margin: 50px auto 0;
-  border-top: 5px solid var(--c-navy) !important;
-  background: #ffffff !important;
-}
-
-input {
-  width: 100%;
-  padding: 12px 14px;
-  border: 1px solid #dbe3ee;
-  border-radius: 12px;
-  font-size: 14px;
-  transition:
-    border-color 0.2s ease,
-    box-shadow 0.2s ease !important;
-}
-
-input:focus {
-  border-color: rgba(79, 70, 229, 0.55) !important;
-  box-shadow: 0 0 0 4px rgba(79, 70, 229, 0.15) !important;
-  outline: none;
-}
-
-.empty {
-  border: 1px dashed #cbd5e1;
-  border-radius: 14px;
-  padding: 16px;
-  color: var(--pd-muted);
-  background: #fff;
-  margin-bottom: 16px;
-  text-align: center;
-  font-size: 14px;
-}
-.empty.ok {
-  color: #047857;
-  background: #ecfdf5;
-  border-color: rgba(16, 185, 129, 0.3);
-}
-.empty.warn {
-  color: #b45309;
-  background: #fffbeb;
-  border-color: rgba(245, 158, 11, 0.3);
-}
-.empty.bad {
-  color: #be123c;
-  background: #fff1f2;
-  border-color: rgba(244, 63, 94, 0.3);
+  background: var(--c-white) !important;
 }
 
 .hidden {
   display: none !important;
 }
 
+/* Stacked child modals opened from inside #classDetailModal */
+#staffRegisterModal,
+#assistedCheckinModal,
+#feedbackReminderModal {
+  z-index: 1065;
+}
+
 .modal-content {
+  background: #ffffff !important;
+  opacity: 1 !important;
   border-radius: 24px !important;
   border: 0 !important;
   box-shadow: 0 24px 70px rgba(15, 23, 42, 0.18) !important;
   overflow: hidden;
+}
+
+#sortSections {
+  height: 42px !important;
+  padding-top: 6px !important;
+  padding-bottom: 6px !important;
+  white-space: nowrap;
 }
 
 .modal-header {
@@ -264,9 +148,8 @@ input:focus {
   padding: 22px 26px !important;
 }
 
-.modal-title {
-  font-size: 20px;
-  font-weight: 700;
+.modal-header .modal-title {
+  color: var(--c-white) !important;
 }
 
 .modal-body {
@@ -339,13 +222,13 @@ tr:hover td {
 }
 
 .text-success {
-  color: #10b981 !important;
+  color: var(--st-success-fg) !important;
 }
 .text-danger {
-  color: #f43f5e !important;
+  color: var(--st-danger-fg) !important;
 }
 .star-indicator .text-muted {
-  color: #cbd5e1 !important;
+  color: var(--pd-border-strong) !important;
 }
 
 .filters-bar {
@@ -460,30 +343,30 @@ tr:hover td {
 .rpt-kpi-val {
   font-size: 1.45rem;
   font-weight: 700;
-  color: #1e293b;
+  color: var(--c-text-primary);
   line-height: 1.2;
 }
 .rpt-kpi-lbl {
   font-size: 0.75rem;
-  color: #64748b;
+  color: var(--c-text-muted);
   text-transform: uppercase;
   letter-spacing: 0.03em;
   font-weight: 600;
   margin-top: 4px;
 }
 .rpt-quote {
-  border-left: 3px solid #6366f1;
-  background: #f8fafc;
+  border-left: 3px solid var(--c-navy);
+  background: var(--pd-card-tint);
   padding: 10px 14px;
   border-radius: 8px;
   margin-bottom: 8px;
   font-size: 13px;
   line-height: 1.5;
-  color: #334155;
+  color: var(--c-text-secondary);
 }
 .rpt-email {
   font-size: 11px;
-  color: #64748b;
+  color: var(--c-text-muted);
   font-weight: 600;
   margin-left: 6px;
 }

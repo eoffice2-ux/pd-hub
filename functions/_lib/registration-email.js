@@ -17,7 +17,7 @@ export function buildRegistrationEmailHtml(data) {
     hasCalendarAttachment,
   } = data;
 
-  const url = "https://pd-onestop.pages.dev/trainee";
+  const url = "https://pd-onestop.centralhub.io.vn/trainee";
 
   // Build JSON-LD (simplified without dates since we don't have start/end easily here anymore)
   let jsonLd = "";
@@ -34,7 +34,7 @@ export function buildRegistrationEmailHtml(data) {
       "organizer": {
         "@type": "Organization",
         "name": "EIU Professional Development",
-        "url": "https://pd-onestop.pages.dev"
+        "url": "https://pd-onestop.centralhub.io.vn"
       },
       "description": `Section ${sectionNumber} | BD In-charge: ${bdIncharge}`,
       "eventAttendanceMode": "https://schema.org/OfflineEventAttendanceMode",
@@ -67,7 +67,7 @@ export function buildRegistrationEmailHtml(data) {
   <div class="container">
     <div class="header">
       <h2>EIU Professional Development</h2>
-      <a href="https://pd-onestop.pages.dev">pd-onestop.pages.dev</a>
+      <a href="https://pd-onestop.centralhub.io.vn">pd-onestop.centralhub.io.vn</a>
     </div>
     
     <div class="content">
@@ -92,7 +92,7 @@ export function buildRegistrationEmailHtml(data) {
       <p>A calendar file (event.ics) is attached to this email. Open it to automatically add this event to Google Calendar, Apple Calendar, or Outlook.</p>
       ` : ""}
       
-      <p>➡ Or visit <a href="${url}">pd-onestop.pages.dev/trainee</a> to view your registration details.</p>
+      <p>➡ Or visit <a href="${url}">pd-onestop.centralhub.io.vn/trainee</a> to view your registration details.</p>
     </div>
     
     <div class="footer">
@@ -137,7 +137,7 @@ export function buildRegistrationEmailText(data) {
     text += `A calendar file (event.ics) is attached. Open it to add this event to your calendar.\n\n`;
   }
   
-  text += `Manage your registration: https://pd-onestop.pages.dev/trainee\n\n`;
+  text += `Manage your registration: https://pd-onestop.centralhub.io.vn/trainee\n\n`;
   text += `---\nEIU Professional Development | eoffice2@eiu.edu.vn`;
 
   return text;

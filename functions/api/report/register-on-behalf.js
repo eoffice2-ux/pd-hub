@@ -1,5 +1,6 @@
 import { jsonResponse, normalizeEmail, readJson, requirePermission } from "../../_lib/security.js";
 import { registerTraineeForSectionPsql } from "../../_lib/repos/registration-repo.js";
+import { isSectionEndedPsql } from "../../_lib/repos/section-repo.js";
 import { sendRegistrationConfirmation } from "../../_lib/registration-mailer.js";
 import { appendAppLog } from "../../_lib/app-logs.js";
 
@@ -30,6 +31,9 @@ export async function onRequestPost(context) {
   });
 
   const ok = Boolean(result?.registered);
+  const sectionEnded = ok ? await isSectionEndedPsql(env, result?.section) : false;
+  const shouldSendEmail = ok && !result?.duplicate && !sectionEnded;
+
   await appendAppLog(env, {
     event: "staff_register_on_behalf",
     scope: "pdadmin",
@@ -40,14 +44,22 @@ export async function onRequestPost(context) {
       sectionId,
       overrideCapacity,
       overrideWindow,
-      status: result?.status
+      status: result?.status,
+      emailSent: shouldSendEmail,
+      emailSkippedReason: sectionEnded ? "section_ended" : (result?.duplicate ? "duplicate" : null)
     }),
     request: context.request
   });
 
-  if (ok && !result?.duplicate && typeof context.waitUntil === "function") {
+  if (shouldSendEmail && typeof context.waitUntil === "function") {
     context.waitUntil(
-      sendRegistrationConfirmation(env, { email: traineeEmail, sectionId }).catch(() => {})
+      sendRegistrationConfirmation(env, {
+        traineeEmail,
+        sectionId,
+        sectionRow: result.section
+      }).catch((err) => {
+        console.error("[register-on-behalf] email failed:", err?.message || err);
+      })
     );
   }
 
@@ -58,6 +70,10 @@ export async function onRequestPost(context) {
 
   return jsonResponse({
     success: true,
-    data: result
+    data: {
+      ...result,
+      emailSent: shouldSendEmail,
+      emailSkippedReason: sectionEnded ? "section_ended" : (result?.duplicate ? "duplicate" : null)
+    }
   });
 }

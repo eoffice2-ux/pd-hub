@@ -46,19 +46,27 @@ export async function onRequestGet(context) {
   const portal = String(url.searchParams.get("portal") || "trainee").toLowerCase().trim();
   const nextPath = sanitizeNextPath(url.searchParams.get("next") || "");
 
-  const settings = await getOAuthSettings(env);
-  const redirectUri = resolveOAuthRedirectUri(request, env);
-
-  // Generate random nonce and HMAC-signed state
+  let settings;
+  let stateStr;
   const nonce = crypto.randomUUID().replace(/-/g, "");
   const allowedOrigin = resolveAllowedOAuthOrigin(request, env);
-  const stateStr = await signHmacPayload({
-    nonce,
-    portal,
-    provider,
-    origin: allowedOrigin,
-    next: nextPath
-  }, env, 600);
+  const redirectUri = resolveOAuthRedirectUri(request, env);
+
+  try {
+    settings = await getOAuthSettings(env);
+    stateStr = await signHmacPayload({
+      nonce,
+      portal,
+      provider,
+      origin: allowedOrigin,
+      next: nextPath
+    }, env, 600);
+  } catch (err) {
+    return jsonResponse({
+      success: false,
+      error: err?.message || "OAuth initialization failed."
+    }, 500);
+  }
   const secureFlag = url.protocol === "https:" ? "; Secure" : "";
   const nonceCookie = `pd_oauth_nonce=${encodeURIComponent(nonce)}; Path=/api/auth/oauth; HttpOnly; SameSite=Lax; Max-Age=600${secureFlag}`;
 

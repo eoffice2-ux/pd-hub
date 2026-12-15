@@ -1,16 +1,16 @@
 # Project Progress
-- **Goal:** Unified Hub Login, Dynamic RBAC, Classroom Staff Operations & Production Deploy (M7–M8).
-- **Last Updated:** 2026-12-15 10:28
+- **Goal:** M10 Admin Portal Audit & Remediation (`M10.5a` + `M10.5b` complete on Preview `dev`).
+- **Last Updated:** 2026-12-15 14:58
 
 ## Completed
-- [x] M0–M6: Root cleanup, M1–M4 audits, M5 modularization/fixes, live DB indexes (`010_add_performance_indexes.sql`), `HttpOnly` logout (`20dd63b`)
-- [x] M7.1: Unified home login (`public/index.html`, `public/js/home/main.js`), `GET /api/auth/me`, `?next=` SSO redirects, flush footer (`public/oce-theme.css`)
-- [x] M7.2: Dynamic RBAC (`functions/api/admin/rbac.js`), `PDAdmin` role, `public/js/shared/qr.js`, Section Dashboard, 4 staff ops + business-roles endpoints
-- [x] M8: All 10 UAT suites + Independent QA/Browser QA passed; merged `feat/unified-hub-and-classroom-ops` into `main` (`d07eefc`)
-- [x] Production Deploy: Deployed to `https://pd-onestop.pages.dev` (`https://f7845bfe.pd-onestop.pages.dev`); verified `/api/health`, `/api/auth/me`, `/api/auth/access-type`, and all 5 portals (`200`)
+- [x] M0–M9: Full audits, modularization, RBAC/SSO/QR, UI/UX unification, `VI / EN` i18n, M9 logic fixes (`dev` preview)
+- [x] M10.1–M10.4: Read-only Admin Portal Audit (`ADMIN_AUDIT_REPORT.md` — 27 findings `P1`–`P3`)
+- [x] M10.5a (Batch 1): Fixed `P1` (`ADM-01`–`ADM-08`), `P2` (`ADM-10`–`ADM-21`), `P3` (`ADM-24`, `ADM-26`, `ADM-27`) + Independent QA (`https://dev.pd-onestop.pages.dev`)
+- [x] M10.5b (Batch 2): Full `/admin/` `VI / EN` i18n (`ADM-22`) + `/docs/*.md` refresh (`ADM-09`, `ADM-23`) + Preview deploy (`--branch dev`)
 
 ## In Progress / Stopped At
-- None (M0–M8 complete)
+- None (`M10.5a` & `M10.5b` complete on `feat/unified-hub-and-classroom-ops` and live on `dev` preview)
 
 ## Next Steps
-1. Optional: `git push origin main` if syncing local `main` to GitHub remote.
+1. Final user review of `https://dev.pd-onestop.pages.dev/admin/` (`VI / EN` & `/docs/*.md`).
+2. When approved, merge `feat/unified-hub-and-classroom-ops` into `main` and deploy to `--branch production`.

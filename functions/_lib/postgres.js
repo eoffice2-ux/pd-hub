@@ -147,14 +147,12 @@ export async function queryPostgres(env, text, values = []) {
 
 export async function testPostgresConnection(env) {
   const startedAt = Date.now();
-  return withPostgresClient(env, async (client) => {
-    const result = await client.query("SELECT now() AS server_time, current_database() AS database_name, current_schema() AS schema_name");
-    return {
-      ok: true,
-      durationMs: Date.now() - startedAt,
-      row: result.rows?.[0] || null
-    };
-  });
+  const result = await queryPostgres(env, "SELECT now() AS server_time, current_database() AS database_name, current_schema() AS schema_name");
+  return {
+    ok: true,
+    durationMs: Date.now() - startedAt,
+    row: result.rows?.[0] || null
+  };
 }
 
 export function quotePsqlTableName(tableName) {

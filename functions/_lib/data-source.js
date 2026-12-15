@@ -141,6 +141,12 @@ export const TABLES = Object.freeze({
     defaultSource: "psql",
     gsheetName: "",
     psqlName: "public.pdc_pending_organizations"
+  },
+  SYSTEM_SETTINGS: {
+    envKey: "SYSTEM_SETTINGS",
+    defaultSource: "psql",
+    gsheetName: "",
+    psqlName: "public.pdc_system_settings"
   }
 });
 

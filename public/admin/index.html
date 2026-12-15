@@ -4,6 +4,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>PD Hub Admin</title>
+    <script>document.documentElement.classList.add("auth-checking");</script>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
@@ -29,45 +30,30 @@
             class="pd-oce-logo"
           />
         </a>
-        <div class="pd-oce-dept">OCE · Phòng Kết Nối Cộng Đồng</div>
+        <div class="pd-oce-dept" data-i18n="header.dept">OCE · Phòng Kết Nối Cộng Đồng</div>
       </div>
     </nav>
 
     <nav id="adminTopNav" class="pd-local-tabs">
-      <div
-        class="container pd-app-nav-inner"
-        style="
-          display: flex;
-          justify-content: space-between;
-          align-items: center;
-          width: 100%;
-        "
-      >
+      <div class="container pd-app-nav-inner">
         <div class="pd-page-title me-auto">
-          <h2 style="margin: 0; color: var(--c-deep-navy)">
-            <i class="fas fa-tools me-2"></i>PD Hub Admin
+          <h2>
+            <i class="fas fa-tools me-2"></i><span data-i18n="admin.title">PD Hub Admin</span>
           </h2>
-          <span class="text-muted small"
-            >Monitoring, documentation, and operational checks.</span
+          <span class="text-muted small" data-i18n="admin.subtitle"
+            >Giám sát, tài liệu kỹ thuật và kiểm tra vận hành.</span
           >
         </div>
         <div id="adminNavActions" class="pd-app-tabs">
           <a class="nav-link fw-bold" href="/" style="cursor: pointer"
-            ><i class="fas fa-home me-2"></i>Home</a
+            ><i class="fas fa-home me-2"></i><span data-i18n="common.home">Trang chủ</span></a
           >
           <a
             id="profileBtn"
             class="nav-link fw-bold hidden"
             style="cursor: pointer"
             onclick="toggleAdminProfile()"
-            ><i class="fas fa-user-cog me-2"></i>Profile</a
-          >
-          <a
-            id="logoutBtn"
-            class="nav-link text-danger fw-bold hidden"
-            style="cursor: pointer"
-            onclick="logoutAdmin()"
-            ><i class="fas fa-sign-out-alt me-2"></i>Logout</a
+            ><i class="fas fa-user-cog me-2"></i><span data-i18n="common.profile">Hồ sơ</span></a
           >
         </div>
       </div>
@@ -75,13 +61,13 @@
 
     <main class="container">
       <section id="loginCard" class="card login-shell">
-        <h2>Admin Login</h2>
-        <p class="small muted">
-          Use an authorized admin email. The admin page does not remember
-          DEBUG_TOKEN. Session expires automatically based on token expiration.
+        <h2 data-i18n="admin.login.title">Đăng nhập Quản trị</h2>
+        <p class="small muted" data-i18n="admin.login.desc">
+          Sử dụng email quản trị viên được cấp quyền. Trang quản trị không lưu
+          DEBUG_TOKEN. Phiên làm việc tự động hết hạn theo thời gian token.
         </p>
         <div id="adminStepEmail">
-          <label class="small muted"><b>Admin email</b></label>
+          <label class="small muted"><b data-i18n="admin.login.email_label">Email quản trị</b></label>
           <input
             id="adminEmail"
             type="email"
@@ -89,44 +75,42 @@
             autocomplete="email"
           />
           <div class="toolbar" style="margin-top: 12px">
-            <button onclick="sendAdminOtp(this)">Continue</button>
-            <a class="btn light" href="/">Back to home</a>
+            <button onclick="sendAdminOtp(this)" data-i18n="common.continue">Tiếp tục</button>
+            <a class="btn light" href="/" data-i18n="admin.login.back_home">Về trang chủ</a>
           </div>
 
-          <div style="display:flex; align-items:center; margin: 16px 0;">
-            <hr style="flex-grow:1; margin:0; border:none; border-top:1px solid #e2e8f0;">
-            <span style="padding: 0 10px; font-size:12px; color:#64748b;">hoặc / or</span>
-            <hr style="flex-grow:1; margin:0; border:none; border-top:1px solid #e2e8f0;">
+          <div class="pd-divider">
+            <span data-i18n="common.or">hoặc</span>
           </div>
 
           <div style="display:flex; flex-direction:column; gap:8px;">
-            <a href="/api/auth/oauth/login?provider=google&portal=admin" style="display:flex; align-items:center; justify-content:center; gap:8px; padding:10px 14px; border:1px solid #cbd5e1; border-radius:8px; background:#fff; text-decoration:none; color:#1e293b; font-size:14px; font-weight:600;">
+            <a href="/api/auth/oauth/login?provider=google&portal=admin" class="btn-oauth">
               <svg width="18" height="18" viewBox="0 0 24 24"><path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"/><path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"/><path fill="#FBBC05" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.06H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.94l2.85-2.22.81-.63z"/><path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.06l3.66 2.84c.87-2.6 3.3-4.52 6.16-4.52z"/></svg>
-              <span>Sign in with Google</span>
+              <span data-i18n="common.sign_in_google">Đăng nhập với Google</span>
             </a>
-            <a href="/api/auth/oauth/login?provider=microsoft&portal=admin" style="display:flex; align-items:center; justify-content:center; gap:8px; padding:10px 14px; border:1px solid #cbd5e1; border-radius:8px; background:#fff; text-decoration:none; color:#1e293b; font-size:14px; font-weight:600;">
+            <a href="/api/auth/oauth/login?provider=microsoft&portal=admin" class="btn-oauth">
               <svg width="18" height="18" viewBox="0 0 23 23"><path fill="#f35325" d="M1 1h10v10H1z"/><path fill="#81bc06" d="M12 1h10v10H12z"/><path fill="#05a6f0" d="M1 12h10v10H1z"/><path fill="#ffba08" d="M12 12h10v10H12z"/></svg>
-              <span>Sign in with Microsoft</span>
+              <span data-i18n="common.sign_in_ms">Đăng nhập với Microsoft</span>
             </a>
           </div>
         </div>
 
         <div id="adminStepChoice" class="hidden">
-          <p class="small muted">
-            Vui lòng chọn phương thức đăng nhập / <i>Choose a method</i>
+          <p class="small muted" data-i18n="admin.login.choose_method">
+            Vui lòng chọn phương thức đăng nhập
           </p>
           <div class="toolbar" style="margin-top: 12px">
-            <button onclick="showAdminPinEntry()">Use Personal PIN</button>
-            <button class="light" onclick="requestAdminOtp()">
-              Receive Email OTP
+            <button onclick="showAdminPinEntry()" data-i18n="admin.login.use_pin">Dùng mã PIN cá nhân</button>
+            <button class="light" onclick="requestAdminOtp()" data-i18n="admin.login.use_otp">
+              Nhận mã OTP qua Email
             </button>
-            <button class="secondary" onclick="backToEmail()">Back</button>
+            <button class="secondary" onclick="backToEmail()" data-i18n="common.back">Quay lại</button>
           </div>
         </div>
 
         <div id="adminStepPin" class="hidden">
           <label class="small muted"
-            ><b>Nhập mã PIN 4 số của bạn / <i>Enter 4-digit PIN</i></b></label
+            ><b data-i18n="admin.login.pin_label">Nhập mã PIN 4 số của bạn</b></label
           >
           <input
             id="adminPin"
@@ -136,13 +120,13 @@
             placeholder="••••"
           />
           <div class="toolbar" style="margin-top: 12px">
-            <button onclick="submitAdminPin(this)">Verify PIN</button>
-            <button class="light" onclick="backToChoice()">Back</button>
+            <button onclick="submitAdminPin(this)" data-i18n="common.verify_pin">Xác nhận PIN</button>
+            <button class="light" onclick="backToChoice()" data-i18n="common.back">Quay lại</button>
           </div>
         </div>
 
         <div id="adminStepOtp" class="hidden">
-          <label class="small muted"><b>OTP code</b></label>
+          <label class="small muted"><b data-i18n="admin.login.otp_label">Mã OTP</b></label>
           <input
             id="adminOtp"
             type="text"
@@ -154,8 +138,8 @@
             onkeydown="if(event.key === 'Enter') { const b = document.querySelector('#adminStepOtp button'); if (b) verifyAdminOtp(b); }"
           />
           <div class="toolbar" style="margin-top: 12px">
-            <button onclick="verifyAdminOtp(this)">Verify & open admin</button>
-            <button class="light" onclick="backToChoice()">Back</button>
+            <button onclick="verifyAdminOtp(this)" data-i18n="admin.login.verify_open">Xác nhận & mở Admin</button>
+            <button class="light" onclick="backToChoice()" data-i18n="common.back">Quay lại</button>
             <button
               id="adminResendOtpBtn"
               class="light"
@@ -190,57 +174,54 @@
             </button>
           </details>
         </div>
-        <div id="loginMessage" class="empty" style="margin-top: 14px">
-          Enter admin email to receive OTP.
+        <div id="loginMessage" class="empty" style="margin-top: 14px" data-i18n="admin.login.default_msg">
+          Nhập email quản trị để nhận mã OTP.
         </div>
       </section>
 
       <section id="adminApp" class="hidden">
-        <div id="message" class="empty">
-          Admin session active. Use the tabs below to check status, read
-          documentation, or review version changes.
+        <div id="message" class="empty" data-i18n="admin.session_active">
+          Phiên quản trị đang hoạt động. Chọn các thẻ bên dưới để kiểm tra trạng thái, phân quyền hoặc xem tài liệu.
         </div>
         <div class="tabs admin-nav">
           <button class="tab active" id="tabStatus" onclick="showTab('status')">
-            <i class="fas fa-chart-line me-2"></i>Status
+            <i class="fas fa-chart-line me-2"></i><span data-i18n="admin.tab.status">Trạng thái</span>
           </button>
           <button class="tab" id="tabRoles" onclick="showTab('roles')">
-            <i class="fas fa-user-shield me-2"></i>Roles
+            <i class="fas fa-user-shield me-2"></i><span data-i18n="admin.tab.roles">Phân quyền</span>
           </button>
           <button class="tab" id="tabOauth" onclick="showTab('oauth')">
-            <i class="fas fa-key me-2"></i>OAuth Settings
+            <i class="fas fa-key me-2"></i><span data-i18n="admin.tab.oauth">Cài đặt OAuth</span>
           </button>
           <button class="tab" id="tabDocs" onclick="showTab('docs')">
-            <i class="fas fa-book me-2"></i>Developer Docs
+            <i class="fas fa-book me-2"></i><span data-i18n="admin.tab.docs">Tài liệu Dev</span>
           </button>
           <button class="tab" id="tabLogs" onclick="showTab('logs')">
-            <i class="fas fa-list me-2"></i>Access & Email Logs
+            <i class="fas fa-list me-2"></i><span data-i18n="admin.tab.logs">Nhật ký & OTP</span>
           </button>
           <button class="tab" id="tabVersions" onclick="showTab('versions')">
-            <i class="fas fa-code-branch me-2"></i>Version changes
+            <i class="fas fa-code-branch me-2"></i><span data-i18n="admin.tab.versions">Lịch sử thay đổi</span>
           </button>
           <button class="tab" id="tabPendingOrgs" onclick="showTab('pendingOrgs')">
-            <i class="fas fa-building me-2"></i>Pending Orgs
+            <i class="fas fa-building me-2"></i><span data-i18n="admin.tab.pending_orgs">Tổ chức chờ duyệt</span>
           </button>
           <button class="tab" id="tabRbac" onclick="showTab('rbac')">
-            <i class="fas fa-sliders-h me-2"></i>RBAC
+            <i class="fas fa-sliders-h me-2"></i><span data-i18n="admin.tab.rbac">Ma trận RBAC</span>
           </button>
         </div>
 
         <section id="panelStatus" class="panel active">
           <div class="card status-actions">
             <div>
-              <h2>Operational status</h2>
-              <p class="small muted">
-                <b>Check status</b> loads configuration, active sources, and
-                recent log summaries. <b>Deep check</b> additionally runs live PostgreSQL
-                and Google Sheet metadata checks, so it is slower but stronger for go-live verification.
+              <h2 data-i18n="admin.status.title">Trạng thái vận hành</h2>
+              <p class="small muted" data-i18n="admin.status.desc">
+                Kiểm tra nhanh tải cấu hình, nguồn dữ liệu và nhật ký gần đây. Kiểm tra sâu chạy thêm kiểm tra kết nối PostgreSQL và Google Sheets trực tiếp.
               </p>
             </div>
             <div class="toolbar action-toolbar">
-              <button onclick="loadStatus(false)">Check status</button>
-              <button class="secondary" onclick="loadStatus(true)">
-                Deep check
+              <button onclick="loadStatus(false)" data-i18n="admin.status.check">Kiểm tra nhanh</button>
+              <button class="secondary" onclick="loadStatus(true)" data-i18n="admin.status.deep_check">
+                Kiểm tra sâu
               </button>
             </div>
           </div>
@@ -254,15 +235,13 @@
           <div class="card">
             <div class="status-actions">
               <div>
-                <h2>&#128274; User Permissions</h2>
-                <p class="small muted">
-                  Assign <b>admin</b> or <b>report_viewer</b>. If the email is
-                  not listed here, users in <code>ADMIN_EMAILS</code> still have
-                  default access.
+                <h2>&#128274; <span data-i18n="admin.roles.title">Phân quyền người dùng</span></h2>
+                <p class="small muted" data-i18n="admin.roles.desc">
+                  Gán vai trò trainee, client, report_viewer, pdadmin, admin hoặc super_user. Tài khoản trong ADMIN_EMAILS vẫn giữ quyền mặc định.
                 </p>
               </div>
               <div class="toolbar action-toolbar">
-                <button onclick="loadRoles()">&#8635; Refresh</button>
+                <button onclick="loadRoles()" data-i18n="admin.common.refresh">&#8635; Làm mới</button>
               </div>
             </div>
 
@@ -273,7 +252,7 @@
                 background: rgba(79, 70, 229, 0.03) !important;
               "
             >
-              <h3 style="margin-top: 0"><i class="fas fa-user-plus me-2 text-primary"></i>Thêm Người Dùng & Phân Quyền / Add New User</h3>
+              <h3 style="margin-top: 0"><i class="fas fa-user-plus me-2 text-primary"></i><span data-i18n="admin.roles.add_user">Thêm người dùng & phân quyền</span></h3>
               <div
                 style="
                   display: flex;
@@ -283,7 +262,7 @@
                 "
               >
                 <div style="flex: 1; min-width: 240px">
-                  <label class="small muted"><b>Email người dùng</b></label>
+                  <label class="small muted"><b data-i18n="admin.roles.email_label">Email người dùng</b></label>
                   <input
                     id="roleEmail"
                     type="email"
@@ -292,25 +271,25 @@
                     oninput="checkRoleEmailDomain(this)"
                   />
                   <div id="roleEmailWarn" class="small hidden" style="color: #d97706; margin-top: 4px; font-weight: 500;">
-                    <i class="fas fa-exclamation-triangle me-1"></i>Lưu ý: Email không thuộc miền @eiu.edu.vn
+                    <i class="fas fa-exclamation-triangle me-1"></i><span data-i18n="admin.roles.email_warn">Lưu ý: Email không thuộc miền @eiu.edu.vn</span>
                   </div>
                 </div>
-                <div style="flex: 2; min-width: 300px">
-                  <label class="small muted"><b>Chọn vai trò (Multiple Roles)</b></label>
+                <div style="flex: 2; min-width: 0; width: 100%;">
+                  <label class="small muted"><b data-i18n="admin.roles.select_roles">Chọn vai trò (Nhiều vai trò)</b></label>
                   <div style="display:flex; gap:12px; flex-wrap:wrap; margin-top:8px; padding:10px 14px; background:#fff; border:1px solid #e2e8f0; border-radius:10px;">
-                    <label style="display:flex; align-items:center; gap:5px; font-size:13px; cursor:pointer;">
+                    <label class="admin-check-row">
                       <input type="checkbox" id="chkRoleTrainee" value="trainee" checked> 🎓 Trainee
                     </label>
-                    <label style="display:flex; align-items:center; gap:5px; font-size:13px; cursor:pointer;">
+                    <label class="admin-check-row">
                       <input type="checkbox" id="chkRoleClient" value="client" onchange="toggleClientOrgField(this.checked)"> 🏢 Client
                     </label>
-                    <label style="display:flex; align-items:center; gap:5px; font-size:13px; cursor:pointer;">
+                    <label class="admin-check-row">
                       <input type="checkbox" id="chkRoleReport" value="report_viewer"> 📊 Report Viewer
                     </label>
-                    <label style="display:flex; align-items:center; gap:5px; font-size:13px; cursor:pointer;">
+                    <label class="admin-check-row">
                       <input type="checkbox" id="chkRolePdadmin" value="pdadmin"> 📋 PDAdmin
                     </label>
-                    <label style="display:flex; align-items:center; gap:5px; font-size:13px; cursor:pointer;">
+                    <label class="admin-check-row">
                       <input type="checkbox" id="chkRoleAdmin" value="admin"> 🛡️ Admin
                     </label>
                     <label style="display:flex; align-items:center; gap:5px; font-size:13px; cursor:pointer; color:#b91c1c; font-weight:600;">
@@ -318,33 +297,33 @@
                     </label>
                   </div>
                 </div>
-                <button onclick="assignRoles(this)" style="white-space: nowrap; padding: 12px 20px; font-weight:600;">
-                  Save Roles
+                <button onclick="assignRoles(this)" style="white-space: nowrap; padding: 12px 20px; font-weight:600;" data-i18n="admin.roles.save_roles">
+                  Lưu vai trò
                 </button>
               </div>
 
               <!-- Client Organization & Scope Box (Revealed when Client role is selected) -->
               <div id="clientOrgConfigBox" class="hidden" style="margin-top: 14px; padding: 14px; background: #fff; border: 1px solid #cbd5e1; border-radius: 10px;">
                 <div style="font-weight: 700; color: #003087; margin-bottom: 4px; font-size: 13px; display: flex; align-items: center; gap: 6px;">
-                  <i class="fas fa-chart-pie text-primary"></i> Phạm vi Báo cáo Client / Client Reporting Scope (Dùng cho trang /client)
+                  <i class="fas fa-chart-pie text-primary"></i> <span data-i18n="admin.roles.scope_title">Phạm vi Báo cáo Client</span> <span data-i18n="admin.roles.scope_subtitle">(Dùng cho trang /client)</span>
                 </div>
-                <div class="small text-muted" style="margin-bottom: 12px; font-size: 11.5px;">
-                  Các trường này xác định học viên, khoa/phòng ban và chỉ số KPI hiển thị trong Cổng Khách hàng (Client Portal).
+                <div class="small text-muted" style="margin-bottom: 12px; font-size: 11.5px;" data-i18n="admin.roles.scope_desc">
+                  Các trường này xác định học viên, khoa/phòng ban và chỉ số KPI hiển thị trong Cổng Khách hàng.
                 </div>
-                <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px;">
+                <div class="admin-two-col">
                   <div style="position: relative;">
-                    <label class="small muted"><b>Tên Tổ chức / Công ty (Company Name)</b></label>
-                    <input type="text" id="roleClientCompany" placeholder="Nhập tên hoặc mã công ty (vd: EIU hoặc OCE...)" style="margin-top:4px;" oninput="searchRoleClientCompanyDebounced(this.value)" autocomplete="off" />
+                    <label class="small muted"><b data-i18n="admin.roles.company_name">Tên Tổ chức / Công ty</b></label>
+                    <input type="text" id="roleClientCompany" data-i18n-placeholder="admin.roles.company_ph" placeholder="Nhập tên hoặc mã công ty (vd: EIU hoặc OCE...)" style="margin-top:4px;" oninput="searchRoleClientCompanyDebounced(this.value)" autocomplete="off" />
                     <div id="roleClientCompanyResults" style="display:none; position:absolute; top:100%; left:0; right:0; background:#fff; border:1px solid #cbd5e1; border-radius:6px; max-height:180px; overflow-y:auto; z-index:100; box-shadow:0 10px 15px -3px rgba(0,0,0,0.1);"></div>
                     <div style="display:flex; justify-content:space-between; align-items:center; margin-top: 4px;">
-                      <small class="muted" style="font-size: 11px;">Gõ để tìm kiếm công ty từ OCE list.</small>
-                      <button type="button" class="light" style="font-size:10px; padding:2px 6px; border-radius:4px;" onclick="setRoleCompanyQuick('EIU', 'Eastern International University')">Chọn nhanh EIU</button>
+                      <small class="muted" style="font-size: 11px;" data-i18n="admin.roles.company_hint">Gõ để tìm kiếm công ty từ danh sách OCE.</small>
+                      <button type="button" class="light" style="font-size:10px; padding:2px 6px; border-radius:4px;" onclick="setRoleCompanyQuick('EIU', 'Eastern International University')" data-i18n="admin.roles.quick_eiu">Chọn nhanh EIU</button>
                     </div>
                     <div id="roleClientCompanyPreview" class="hidden small" style="margin-top:4px; padding:4px 8px; background:#ecfdf5; color:#047857; border-radius:4px; font-weight:600;"></div>
                   </div>
                   <div>
-                    <label class="small muted"><b>Phạm vi Đối tượng (Type: Industry / Staff / Student)</b></label>
-                    <div id="roleClientTypeCheckboxes" style="display:flex; flex-wrap:wrap; gap:8px; margin-top:6px;">
+                    <label class="small muted"><b data-i18n="admin.roles.user_types">Phạm vi Đối tượng (Industry / Staff / Student)</b></label>
+                    <div id="roleClientTypeCheckboxes" class="admin-pill-row">
                       <label class="dept-pill-checkbox">
                         <input type="checkbox" id="roleTypeIndustry" value="Industry" checked>
                         <span>Khối Doanh nghiệp (Industry)</span>
@@ -370,7 +349,7 @@
                       <a href="javascript:void(0)" onclick="toggleAllDepts('roleClientDeptsContainer', false)">Bỏ chọn</a>
                     </span>
                   </label>
-                  <div id="roleClientDeptsContainer" style="display:flex; flex-wrap:wrap; gap:8px; margin-top:6px;">
+                  <div id="roleClientDeptsContainer" class="admin-pill-row">
                     <!-- Rendered dynamically -->
                   </div>
                 </div>
@@ -398,7 +377,7 @@
               <div class="role-modal-content">
                 <div style="display:flex; justify-content:space-between; align-items:center; border-bottom:1px solid #e2e8f0; padding-bottom:12px; margin-bottom:16px;">
                   <h3 style="margin:0; color:#003087; font-size:1.15rem; display:flex; align-items:center; gap:8px;">
-                    <i class="fas fa-user-edit text-primary"></i> Chỉnh sửa Quyền & Phạm vi Báo cáo / Edit User Roles
+                    <i class="fas fa-user-edit text-primary"></i> <span data-i18n="admin.roles.edit_title">Chỉnh sửa Quyền & Phạm vi Báo cáo</span>
                   </h3>
                   <button type="button" class="close-btn" aria-label="Close" onclick="closeEditUserModal()" style="background:transparent; border:none; font-size:24px; cursor:pointer; color:#64748b; line-height:1;">&times;</button>
                 </div>
@@ -409,19 +388,19 @@
                 <div style="margin-bottom:14px;">
                   <label class="small muted"><b>Chọn vai trò (Multiple Roles)</b></label>
                   <div style="display:flex; gap:10px; flex-wrap:wrap; margin-top:6px; padding:10px 14px; background:#f8fafc; border:1px solid #e2e8f0; border-radius:10px;">
-                    <label style="display:flex; align-items:center; gap:5px; font-size:13px; cursor:pointer;">
+                    <label class="admin-check-row">
                       <input type="checkbox" id="modalChkRoleTrainee" value="trainee"> 🎓 Trainee
                     </label>
-                    <label style="display:flex; align-items:center; gap:5px; font-size:13px; cursor:pointer;">
+                    <label class="admin-check-row">
                       <input type="checkbox" id="modalChkRoleClient" value="client" onchange="toggleModalClientOrg(this.checked)"> 🏢 Client
                     </label>
-                    <label style="display:flex; align-items:center; gap:5px; font-size:13px; cursor:pointer;">
+                    <label class="admin-check-row">
                       <input type="checkbox" id="modalChkRoleReport" value="report_viewer"> 📊 Report Viewer
                     </label>
-                    <label style="display:flex; align-items:center; gap:5px; font-size:13px; cursor:pointer;">
+                    <label class="admin-check-row">
                       <input type="checkbox" id="modalChkRolePdadmin" value="pdadmin"> 📋 PDAdmin
                     </label>
-                    <label style="display:flex; align-items:center; gap:5px; font-size:13px; cursor:pointer;">
+                    <label class="admin-check-row">
                       <input type="checkbox" id="modalChkRoleAdmin" value="admin"> 🛡️ Admin
                     </label>
                     <label style="display:flex; align-items:center; gap:5px; font-size:13px; cursor:pointer; color:#b91c1c; font-weight:600;">
@@ -433,15 +412,15 @@
                 <!-- Modal Client Organization & Scope Box -->
                 <div id="modalClientOrgConfigBox" class="hidden" style="margin-bottom:16px; padding:14px; background:#fff; border:1px solid #cbd5e1; border-radius:10px;">
                   <div style="font-weight:700; color:#003087; margin-bottom:4px; font-size:13px; display:flex; align-items:center; gap:6px;">
-                    <i class="fas fa-chart-pie text-primary"></i> Phạm vi Báo cáo Client / Client Reporting Scope (Dùng cho trang /client)
+                    <i class="fas fa-chart-pie text-primary"></i> <span data-i18n="admin.roles.scope_title">Phạm vi Báo cáo Client</span> (Dùng cho trang /client)
                   </div>
                   <div class="small text-muted" style="margin-bottom:12px; font-size:11.5px;">
                     Các trường này xác định học viên, khoa/phòng ban và chỉ số KPI hiển thị trong Cổng Khách hàng (Client Portal).
                   </div>
 
-                  <div style="display:grid; grid-template-columns:1fr 1fr; gap:12px;">
+                  <div class="admin-two-col">
                     <div style="position:relative;">
-                      <label class="small muted"><b>Tên Tổ chức / Công ty (Company Name)</b></label>
+                      <label class="small muted"><b data-i18n="admin.roles.company_name">Tên Tổ chức / Công ty</b></label>
                       <input type="text" id="modalRoleClientCompany" placeholder="vd: EIU hoặc OCE..." style="margin-top:4px;" oninput="searchModalRoleClientCompanyDebounced(this.value)" autocomplete="off" />
                       <div id="modalRoleClientCompanyResults" style="display:none; position:absolute; top:100%; left:0; right:0; background:#fff; border:1px solid #cbd5e1; border-radius:6px; max-height:180px; overflow-y:auto; z-index:100; box-shadow:0 10px 15px -3px rgba(0,0,0,0.1);"></div>
                       <div style="display:flex; justify-content:space-between; align-items:center; margin-top:4px;">
@@ -451,8 +430,8 @@
                       <div id="modalRoleClientCompanyPreview" class="hidden small" style="margin-top:4px; padding:4px 8px; background:#ecfdf5; color:#047857; border-radius:4px; font-weight:600;"></div>
                     </div>
                     <div>
-                      <label class="small muted"><b>Phạm vi Đối tượng (Type: Industry / Staff / Student)</b></label>
-                      <div id="modalRoleClientTypeCheckboxes" style="display:flex; flex-wrap:wrap; gap:8px; margin-top:6px;">
+                      <label class="small muted"><b data-i18n="admin.roles.user_types">Phạm vi Đối tượng (Industry / Staff / Student)</b></label>
+                      <div id="modalRoleClientTypeCheckboxes" class="admin-pill-row">
                         <label class="dept-pill-checkbox">
                           <input type="checkbox" id="modalRoleTypeIndustry" value="Industry" checked>
                           <span>Khối Doanh nghiệp (Industry)</span>
@@ -478,7 +457,7 @@
                         <a href="javascript:void(0)" onclick="toggleAllDepts('modalRoleClientDeptsContainer', false)">Bỏ chọn</a>
                       </span>
                     </label>
-                    <div id="modalRoleClientDeptsContainer" style="display:flex; flex-wrap:wrap; gap:8px; margin-top:6px;">
+                    <div id="modalRoleClientDeptsContainer" class="admin-pill-row">
                       <!-- Rendered dynamically -->
                     </div>
                   </div>
@@ -487,9 +466,9 @@
                 <div id="modalRoleMsg" class="empty hidden" style="margin-bottom:12px;"></div>
 
                 <div style="display:flex; justify-content:flex-end; gap:10px; border-top:1px solid #e2e8f0; padding-top:14px;">
-                  <button type="button" class="secondary" onclick="closeEditUserModal()">Hủy / Cancel</button>
+                  <button type="button" class="secondary" onclick="closeEditUserModal()" data-i18n="common.cancel">Hủy</button>
                   <button type="button" class="primary" onclick="saveModalUserRoles(this)" style="font-weight:600; padding:8px 18px;">
-                    <i class="fas fa-save me-1"></i> Lưu thay đổi / Save
+                    <i class="fas fa-save me-1"></i> <span data-i18n="admin.roles.save_changes">Lưu thay đổi</span>
                   </button>
                 </div>
               </div>
@@ -503,25 +482,25 @@
             <div class="status-actions">
               <div>
                 <h2><i class="fas fa-key me-2 text-primary"></i>OAuth App Registration Settings</h2>
-                <p class="small muted">
-                  Configure Google and Microsoft OAuth credentials directly. Credentials are stored securely in PostgreSQL (<code>pdc_system_settings</code>).
+                <p class="small muted" data-i18n="admin.oauth.desc">
+                  Quản lý thông tin xác thực Google và Microsoft 365 (Entra ID) cho toàn bộ 4 cổng.
                 </p>
               </div>
               <div class="toolbar action-toolbar">
-                <button onclick="loadOAuthSettings()">&#8635; Refresh</button>
+                <button onclick="loadOAuthSettings()" data-i18n="admin.common.refresh">&#8635; Làm mới</button>
               </div>
             </div>
 
             <!-- DUAL-DOMAIN QUICK COPY GUIDE -->
             <div class="card" style="margin-top: 16px; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 14px; padding: 20px;">
               <h4 style="margin: 0 0 6px 0; color: #003087; font-size: 15px; font-weight: 700; display:flex; align-items:center; gap:8px;">
-                <i class="fas fa-globe"></i>Multi-Domain App Registration Guide
+                <i class="fas fa-globe"></i><span data-i18n="admin.oauth.guide_title">Hướng dẫn cấu hình Redirect URI (Bắt buộc)</span>
               </h4>
-              <p class="small text-muted" style="margin-bottom: 16px; font-size: 13px; line-height:1.5;">
-                Copy and paste the exact redirect URIs below into your Google Cloud Console and Microsoft Azure App Registrations:
+              <p class="small text-muted" style="margin-bottom: 16px; font-size: 13px; line-height:1.5;" data-i18n="admin.oauth.guide_desc">
+                Sao chép chính xác các đường dẫn bên dưới vào Google Cloud Console và Microsoft Azure App Registrations:
               </p>
 
-              <div style="display:grid; grid-template-columns: 1fr 1fr; gap: 16px;">
+              <div class="admin-two-col">
                 <div style="background:#fff; padding:16px; border-radius:12px; border:1px solid #e2e8f0; box-shadow:0 1px 3px rgba(0,0,0,0.03);">
                   <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:10px;">
                     <span class="badge bg-primary">Domain 1 (Custom Domain)</span>
@@ -559,7 +538,7 @@
             </div>
 
             <!-- OAUTH CREDENTIALS FORM -->
-            <div style="display:grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-top: 18px;">
+            <div class="admin-two-col" style="margin-top: 18px;">
               <!-- Google Box -->
               <div class="card" style="border: 1px solid #e2e8f0; border-radius: 14px; padding: 20px; background:#fff; box-shadow:0 1px 3px rgba(0,0,0,0.04);">
                 <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:14px;">
@@ -569,11 +548,11 @@
                   <span id="googleOauthStatus" class="badge bg-secondary">Checking...</span>
                 </div>
                 <div style="margin-bottom:14px;">
-                  <label class="small muted" style="font-weight:600; display:block; margin-bottom:6px;">Client / App ID</label>
+                  <label class="small muted admin-field-label">Client / App ID</label>
                   <input id="googleClientId" type="text" placeholder="xxxx.apps.googleusercontent.com" style="width:100%; font-family:ui-monospace,SFMono-Regular,Consolas,monospace; font-size:13px; padding:9px 12px; border-radius:8px; border:1px solid #cbd5e1; box-sizing:border-box;" />
                 </div>
                 <div>
-                  <label class="small muted" style="font-weight:600; display:block; margin-bottom:6px;">Client Secret</label>
+                  <label class="small muted admin-field-label">Client Secret</label>
                   <input id="googleClientSecret" type="password" placeholder="••••••••••••" style="width:100%; font-family:ui-monospace,SFMono-Regular,Consolas,monospace; font-size:13px; padding:9px 12px; border-radius:8px; border:1px solid #cbd5e1; box-sizing:border-box;" />
                 </div>
               </div>
@@ -587,11 +566,11 @@
                   <span id="msOauthStatus" class="badge bg-secondary">Checking...</span>
                 </div>
                 <div style="margin-bottom:14px;">
-                  <label class="small muted" style="font-weight:600; display:block; margin-bottom:6px;">Application (Client) ID</label>
+                  <label class="small muted admin-field-label">Application (Client) ID</label>
                   <input id="msClientId" type="text" placeholder="00000000-0000-0000-0000-000000000000" style="width:100%; font-family:ui-monospace,SFMono-Regular,Consolas,monospace; font-size:13px; padding:9px 12px; border-radius:8px; border:1px solid #cbd5e1; box-sizing:border-box;" />
                 </div>
                 <div>
-                  <label class="small muted" style="font-weight:600; display:block; margin-bottom:6px;">Client Secret (Value)</label>
+                  <label class="small muted admin-field-label">Client Secret (Value)</label>
                   <input id="msClientSecret" type="password" placeholder="••••••••••••" style="width:100%; font-family:ui-monospace,SFMono-Regular,Consolas,monospace; font-size:13px; padding:9px 12px; border-radius:8px; border:1px solid #cbd5e1; box-sizing:border-box;" />
                 </div>
               </div>
@@ -610,39 +589,38 @@
           <div class="card">
             <div class="status-actions">
               <div>
-                <h2>Access & Email Logs</h2>
-                <p class="small muted">
-                  Operational log summary for user page access, OTP email sending,
-                  OTP verification, and admin login. Logs are stored in Google Sheets (<code>TAB_APP_LOG_GSHEET</code>) and PostgreSQL.
+                <h2 data-i18n="admin.logs.title">Nhật ký truy cập & Email OTP</h2>
+                <p class="small muted" data-i18n="admin.logs.desc">
+                  Tổng hợp nhật ký truy cập cổng, gửi OTP, xác thực OTP và đăng nhập quản trị từ PostgreSQL.
                 </p>
               </div>
               <div class="toolbar action-toolbar">
-                <button onclick="loadStatus(false); showTab('logs');">&#8635; Refresh Logs</button>
+                <button onclick="loadStatus(false); showTab('logs');" data-i18n="admin.logs.refresh">&#8635; Tải lại nhật ký</button>
               </div>
             </div>
             <div id="logsEmptyNotice" class="empty hidden" style="margin-top: 14px">
-              <p>Chưa có dữ liệu nhật ký / Logs not loaded yet.</p>
-              <button onclick="loadStatus(false); showTab('logs');" style="margin-top: 8px;">Run Status Check to Load Logs</button>
+              <p data-i18n="admin.logs.not_loaded">Chưa có dữ liệu nhật ký.</p>
+              <button onclick="loadStatus(false); showTab('logs');" style="margin-top: 8px;" data-i18n="admin.logs.run_check">Chạy kiểm tra trạng thái để tải nhật ký</button>
             </div>
             <div id="logSummary" class="grid"></div>
-            <h3 style="margin-top: 24px;"><i class="fas fa-chart-bar me-2 text-primary"></i>Top access pages, last 7 days</h3>
+            <h3 style="margin-top: 24px;"><i class="fas fa-chart-bar me-2 text-primary"></i><span data-i18n="admin.logs.top_pages">Trang truy cập nhiều nhất (7 ngày qua)</span></h3>
             <div id="logPages" class="card"></div>
             <div style="display: flex; justify-content: space-between; align-items: center; margin-top: 28px; margin-bottom: 10px; flex-wrap: wrap; gap: 10px;">
-              <h3 style="margin: 0;"><i class="fas fa-table me-2 text-primary"></i>Recent Operational Logs (PostgreSQL)</h3>
+              <h3 style="margin: 0;"><i class="fas fa-table me-2 text-primary"></i><span data-i18n="admin.logs.recent_ops">Recent Operational Logs (PostgreSQL)</span></h3>
               <div style="display: flex; gap: 8px; align-items: center; flex-wrap: wrap;">
                 <select id="logScopeFilter" onchange="filterAndRenderRecentLogs()" style="padding: 6px 10px; border-radius: 6px; border: 1px solid #cbd5e1; font-size: 13px; background: #fff;">
-                  <option value="">All Event Groups</option>
-                  <option value="auth">Auth & Security (auth)</option>
-                  <option value="trainee">Trainee Actions (trainee)</option>
-                  <option value="client">Client Actions (client)</option>
-                  <option value="admin">Admin Actions (admin)</option>
-                  <option value="system">System / Access (system)</option>
+                  <option value="" data-i18n="admin.logs.all_scopes">Tất cả nhóm sự kiện</option>
+                  <option value="auth" data-i18n="admin.logs.auth_scope">Xác thực & Bảo mật (auth)</option>
+                  <option value="trainee" data-i18n="admin.logs.trainee_scope">Thao tác Học viên (trainee)</option>
+                  <option value="client" data-i18n="admin.logs.client_scope">Thao tác Khách hàng (client)</option>
+                  <option value="admin" data-i18n="admin.logs.admin_scope">Thao tác Quản trị (admin)</option>
+                  <option value="system" data-i18n="admin.logs.sys_access">Hệ thống / Truy cập (system)</option>
                 </select>
-                <input type="text" id="logSearchInput" oninput="filterAndRenderRecentLogs()" placeholder="Search email, event, IP..." style="padding: 6px 10px; border-radius: 6px; border: 1px solid #cbd5e1; font-size: 13px; width: 220px; background: #fff;" />
+                <input type="text" id="logSearchInput" oninput="filterAndRenderRecentLogs()" data-i18n-placeholder="admin.logs.search_ph" placeholder="Tìm email, sự kiện, IP..." style="padding: 6px 10px; border-radius: 6px; border: 1px solid #cbd5e1; font-size: 13px; width: 220px; background: #fff;" />
               </div>
             </div>
             <div id="logRecent" class="card"></div>
-            <h3 style="margin-top: 24px;"><i class="fas fa-envelope-open-text me-2 text-primary"></i>Recent Email OTP logs (PostgreSQL)</h3>
+            <h3 style="margin-top: 24px;"><i class="fas fa-envelope-open-text me-2 text-primary"></i><span data-i18n="admin.logs.recent_otp">Nhật ký gửi Email OTP gần đây (PostgreSQL)</span></h3>
             <div id="logEmailOtp" class="card"></div>
           </div>
         </section>
@@ -727,7 +705,7 @@
           <div class="card">
             <div class="status-actions" style="margin-bottom: 12px;">
               <div>
-                <h2>Version changes / Change log</h2>
+                <h2 data-i18n="admin.versions.title">Lịch sử phiên bản & Thay đổi</h2>
                 <p class="small muted">Nội dung tự động cập nhật từ <code>/docs/CHANGELOG.md</code>.</p>
               </div>
               <div class="toolbar action-toolbar">
@@ -744,144 +722,144 @@
           <div class="card">
             <div class="status-actions">
               <div>
-                <h2><i class="fas fa-building me-2"></i>Pending Organizations</h2>
-                <p class="small muted">
-                  Organizations submitted by trainees that could not be found in the official OCE list.
-                  <b>OCE List Updated</b> = this <code>pd_*</code> ID now exists in <code>oce_industry_list</code>.
+                <h2><i class="fas fa-building me-2"></i><span data-i18n="admin.orgs.title">Quản lý tổ chức chờ duyệt & danh sách công ty</span></h2>
+                <p class="small muted" data-i18n="admin.orgs.desc">
+                  Duyệt tổ chức tự khai báo hoặc gộp hàng loạt học viên về công ty chính thức trong danh sách OCE.
                 </p>
               </div>
-              <div class="toolbar action-toolbar">
-                <button onclick="loadPendingOrgs()">&#8635; Refresh</button>
-              </div>
-            </div>
-
-            <!-- View Mode Switcher -->
-            <div style="display:flex; justify-content:space-between; align-items:center; margin-top: 14px; flex-wrap: wrap; gap: 8px;">
-              <div class="toolbar" style="gap: 8px;">
-                <button id="btnViewPendingQueue" class="primary" onclick="switchPendingOrgsView('pending')">
-                  <i class="fas fa-list me-1"></i> 1. Pending Orgs Queue (pdc_pending_organizations)
-                </button>
-                <button id="btnViewAllTraineeOrgs" class="light" onclick="switchPendingOrgsView('all_trainees')">
-                  <i class="fas fa-users-cog me-1"></i> 2. All Orgs Used by Trainees (Find Wrong Company)
-                </button>
-              </div>
-              <div id="usedOrgSearchBox" class="hidden" style="display:flex; gap:6px;">
-                <input type="text" id="traineeUsedOrgSearchInput" placeholder="Filter company ID / name..." style="padding:6px 10px; font-size:12px; border:1px solid #cbd5e1; border-radius:6px;" oninput="debounceTraineeUsedOrgSearch()" />
-              </div>
-            </div>
-
-            <!-- Summary metrics -->
-            <div id="pendingOrgsSummary" class="grid" style="margin-top: 14px;"></div>
-
-            <!-- Sort toolbar -->
-            <div class="toolbar" style="margin-top: 14px; gap: 8px;">
-              <span class="small muted"><b>Sort by:</b></span>
-              <button class="light" id="sortPendingOrgs_name"
-                onclick="setPendingOrgsSort('name')">Company VN</button>
-              <button class="light" id="sortPendingOrgs_created_at"
-                onclick="setPendingOrgsSort('created_at')">Date Submitted</button>
-              <button class="light" id="sortPendingOrgs_status"
-                onclick="setPendingOrgsSort('status')">Status</button>
-            </div>
-
-            <!-- Table -->
-            <div id="pendingOrgsTable" style="margin-top: 14px;">
-              <div class="empty muted">Click Refresh to load.</div>
+            <div class="toolbar action-toolbar">
+              <button onclick="refreshCurrentPendingView()" data-i18n="admin.common.refresh">&#8635; Làm mới</button>
             </div>
           </div>
-        </section>
 
-        <section id="panelProfile" class="panel">
-          <div class="card" style="max-width: 500px; margin: 0 auto">
-            <h2>Admin Profile</h2>
-            <div
-              style="
-                margin-bottom: 20px;
-                border-bottom: 1px solid var(--line);
-                padding-bottom: 15px;
-              "
-            >
-              <div
-                style="
-                  display: flex;
-                  justify-content: space-between;
-                  margin-bottom: 10px;
-                "
-              >
-                <span class="muted small"><b>Logged in as:</b></span>
-                <span id="profileEmail" class="fw-bold"></span>
-              </div>
-              <div style="display: flex; justify-content: space-between">
-                <span class="muted small"><b>Role:</b></span>
-                <span id="profileRole" class="fw-bold"></span>
-              </div>
+          <!-- View Mode Switcher -->
+          <div style="display:flex; justify-content:space-between; align-items:center; margin-top: 14px; flex-wrap: wrap; gap: 8px;">
+            <div class="toolbar" style="gap: 8px;">
+              <button id="btnViewPendingQueue" class="primary" onclick="switchPendingOrgsView('pending')">
+                <i class="fas fa-list me-1"></i> <span data-i18n="admin.orgs.tab_pending">1. Tổ chức chờ duyệt (pdc_pending_organizations)</span>
+              </button>
+              <button id="btnViewAllTraineeOrgs" class="light" onclick="switchPendingOrgsView('all_trainees')">
+                <i class="fas fa-users-cog me-1"></i> <span data-i18n="admin.orgs.tab_all">2. Tất cả tổ chức học viên đang dùng</span>
+              </button>
             </div>
+            <div id="usedOrgSearchBox" class="hidden" style="display:flex; gap:6px;">
+              <input type="text" id="traineeUsedOrgSearchInput" data-i18n-placeholder="admin.orgs.search_ph" placeholder="Lọc mã / tên công ty..." style="padding:6px 10px; font-size:12px; border:1px solid #cbd5e1; border-radius:6px;" oninput="debounceTraineeUsedOrgSearch()" />
+            </div>
+          </div>
 
-            <h3>Change PIN</h3>
-            <p class="small muted">Vui lòng nhập mã PIN mới gồm 4 chữ số và xác nhận lại.</p>
+          <!-- Summary metrics -->
+          <div id="pendingOrgsSummary" class="grid" style="margin-top: 14px;"></div>
+
+          <!-- Sort toolbar -->
+          <div id="pendingOrgsSortBar" class="toolbar" style="margin-top: 14px; gap: 8px;">
+            <span class="small muted"><b data-i18n="admin.orgs.sort_by">Sắp xếp:</b></span>
+            <button class="light" id="sortPendingOrgs_name"
+              onclick="setPendingOrgsSort('name')" data-i18n="admin.orgs.sort_name">Tên công ty VN</button>
+            <button class="light" id="sortPendingOrgs_created_at"
+              onclick="setPendingOrgsSort('created_at')" data-i18n="admin.orgs.sort_date">Ngày gửi</button>
+            <button class="light" id="sortPendingOrgs_status"
+              onclick="setPendingOrgsSort('status')" data-i18n="admin.orgs.sort_status">Trạng thái</button>
+          </div>
+
+          <!-- Table -->
+          <div id="pendingOrgsTable" style="margin-top: 14px;">
+            <div class="empty muted" data-i18n="admin.orgs.click_refresh">Nhấn Làm mới để tải dữ liệu.</div>
+          </div>
+        </div>
+      </section>
+
+      <section id="panelProfile" class="panel">
+        <div class="card" style="max-width: 500px; margin: 0 auto">
+          <h2 data-i18n="admin.profile.title">Hồ sơ Quản trị viên</h2>
+          <div
+            style="
+              margin-bottom: 20px;
+              border-bottom: 1px solid var(--pd-border);
+              padding-bottom: 15px;
+            "
+          >
             <div
               style="
                 display: flex;
-                gap: 10px;
-                flex-wrap: wrap;
-                margin-top: 10px;
+                justify-content: space-between;
+                margin-bottom: 10px;
               "
             >
-              <input
-                type="password"
-                id="changePinInput"
-                placeholder="New 4-digit PIN"
-                maxlength="4"
-                style="
-                  flex: 1;
-                  min-width: 140px;
-                  text-align: center;
-                  font-size: 16px;
-                  letter-spacing: 5px;
-                "
-              />
-              <input
-                type="password"
-                id="confirmChangePinInput"
-                placeholder="Confirm PIN"
-                maxlength="4"
-                style="
-                  flex: 1;
-                  min-width: 140px;
-                  text-align: center;
-                  font-size: 16px;
-                  letter-spacing: 5px;
-                "
-              />
-              <button onclick="updateAdminPin(this)">Save PIN</button>
+              <span class="muted small"><b data-i18n="admin.profile.logged_as">Đang đăng nhập:</b></span>
+              <span id="profileEmail" class="fw-bold"></span>
             </div>
-            <div id="changePinMsg" class="empty hidden" style="margin-top: 10px; width: 100%;"></div>
+            <div style="display: flex; justify-content: space-between">
+              <span class="muted small"><b data-i18n="admin.profile.role">Vai trò:</b></span>
+              <span id="profileRole" class="fw-bold"></span>
+            </div>
           </div>
-        </section>
 
-        <section id="panelRbac" class="panel">
-          <div class="card">
-            <div class="status-actions">
-              <div>
-                <h2><i class="fas fa-sliders-h me-2"></i>Dynamic RBAC Permissions</h2>
-                <p class="small muted">
-                  Configure operational capabilities for business roles (<code>pdadmin</code>, <code>report_viewer</code>, <code>client</code>).
-                  <code>super_user</code> and <code>admin</code> are locked <b>enabled</b> to prevent accidental lockout.
-                </p>
-              </div>
-              <div class="toolbar action-toolbar">
-                <button onclick="loadRbacPolicy()">&#8635; Refresh</button>
-                <button id="rbacSaveBtn" class="primary" onclick="saveRbacPolicyAdmin(this)">
-                  <i class="fas fa-save me-1"></i> Save RBAC Policy
-                </button>
-              </div>
+          <h3 data-i18n="admin.profile.change_pin">Đổi mã PIN</h3>
+          <p class="small muted" data-i18n="admin.profile.change_pin_desc">Vui lòng nhập mã PIN mới gồm 4 chữ số và xác nhận lại.</p>
+          <div
+            style="
+              display: flex;
+              gap: 10px;
+              flex-wrap: wrap;
+              margin-top: 10px;
+            "
+          >
+            <input
+              type="password"
+              id="changePinInput"
+              data-i18n-placeholder="admin.profile.new_pin_ph"
+              placeholder="PIN mới (4 số)"
+              maxlength="4"
+              style="
+                flex: 1;
+                min-width: 140px;
+                text-align: center;
+                font-size: 16px;
+                letter-spacing: 5px;
+              "
+            />
+            <input
+              type="password"
+              id="confirmChangePinInput"
+              data-i18n-placeholder="admin.profile.confirm_pin_ph"
+              placeholder="Xác nhận PIN"
+              maxlength="4"
+              style="
+                flex: 1;
+                min-width: 140px;
+                text-align: center;
+                font-size: 16px;
+                letter-spacing: 5px;
+              "
+            />
+            <button onclick="updateAdminPin(this)" data-i18n="admin.profile.save_pin">Lưu mã PIN</button>
+          </div>
+          <div id="changePinMsg" class="empty hidden" style="margin-top: 10px; width: 100%;"></div>
+        </div>
+      </section>
+
+      <section id="panelRbac" class="panel">
+        <div class="card">
+          <div class="status-actions">
+            <div>
+              <h2><i class="fas fa-sliders-h me-2"></i><span data-i18n="admin.rbac.title">Ma trận phân quyền động (RBAC)</span></h2>
+              <p class="small muted" data-i18n="admin.rbac.desc">
+                Cấu hình quyền thao tác cho các vai trò nghiệp vụ (pdadmin, report_viewer, client). super_user và admin luôn được khóa bật để tránh tự khóa.
+              </p>
             </div>
-            <div id="rbacStatusMsg" class="empty hidden" style="margin-top: 12px;"></div>
-            <div style="overflow-x: auto; margin-top: 16px;">
-              <table style="width: 100%; border-collapse: collapse; font-size: 13px;">
-                <thead>
-                  <tr style="background: #f8fafc; border-bottom: 2px solid #e2e8f0; text-align: left;">
-                    <th style="padding: 10px 12px;">Capability</th>
+            <div class="toolbar action-toolbar">
+              <button onclick="loadRbacPolicy()" data-i18n="admin.common.refresh">&#8635; Làm mới</button>
+              <button id="rbacSaveBtn" class="primary" onclick="saveRbacPolicyAdmin(this)">
+                <i class="fas fa-save me-1"></i> <span data-i18n="admin.rbac.save_btn">Lưu chính sách RBAC</span>
+              </button>
+            </div>
+          </div>
+          <div id="rbacStatusMsg" class="empty hidden" style="margin-top: 12px;"></div>
+          <div style="overflow-x: auto; margin-top: 16px;">
+            <table style="width: 100%; border-collapse: collapse; font-size: 13px;">
+              <thead>
+                <tr style="background: #f8fafc; border-bottom: 2px solid #e2e8f0; text-align: left;">
+                  <th style="padding: 10px 12px;" data-i18n="admin.rbac.col_cap">Quyền chức năng</th>
                     <th style="padding: 10px 12px; text-align: center;">⚡ Super User / 🛡️ Admin</th>
                     <th style="padding: 10px 12px; text-align: center;">📋 PDAdmin</th>
                     <th style="padding: 10px 12px; text-align: center;">📊 Report Viewer</th>
@@ -913,7 +891,7 @@
         display: flex;
         align-items: center;
         justify-content: center;
-        z-index: 9999;
+        z-index: 10075;
       "
     >
       <div
@@ -932,14 +910,14 @@
       >
         <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom: 14px;">
           <h3 style="margin:0; font-family: var(--pd-heading-font); font-size: 18px; font-weight: 700; color: var(--c-navy);">
-            <i class="fas fa-exchange-alt me-2"></i>Batch Reassign Trainees to Correct Company
+            <i class="fas fa-exchange-alt me-2"></i><span data-i18n="admin.orgs.batch_title">Gộp học viên về công ty chính thức</span>
           </h3>
           <button type="button" class="light close-btn" aria-label="Close" style="border:none; background:none; cursor:pointer; font-size:22px; line-height:1; color:#64748b;" onclick="closeBatchReassignModal()">&times;</button>
         </div>
 
         <!-- Current Source Company Box -->
         <div style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 12px; margin-bottom: 14px;">
-          <div class="small muted fw-bold">Hiện tại (Wrong / Pending Company):</div>
+          <div class="small muted fw-bold" data-i18n="admin.orgs.current_wrong">Hiện tại (Công ty tạm / sai):</div>
           <div style="display: flex; justify-content: space-between; align-items: center; margin-top: 4px;">
             <div>
               <span id="reassignSourceOrgId" class="badge bg-secondary" style="font-family: monospace;"></span>
@@ -956,7 +934,7 @@
               <input type="checkbox" id="reassignSelectAllTrainees" checked onchange="toggleSelectAllReassignTrainees(this.checked)" />
               Danh sách học viên bị ảnh hưởng / Affected Trainees (<span id="reassignSelectedCount">0</span> selected)
             </label>
-            <span class="muted small" style="font-size:11px;">Tất cả học viên chọn sẽ được cập nhật sang công ty mới</span>
+            <span class="muted small" style="font-size:11px;" data-i18n="admin.orgs.batch_hint">Tất cả học viên được chọn sẽ cập nhật sang công ty mới</span>
           </div>
           <div id="reassignTraineesList" style="max-height: 180px; overflow-y: auto; border: 1px solid #cbd5e1; border-radius: 8px; padding: 6px; background: #fff;"></div>
         </div>
@@ -964,10 +942,10 @@
         <!-- Target Company Picker Section -->
         <div style="margin-bottom: 16px;">
           <label class="small fw-bold" style="display:block; margin-bottom:4px;">
-            Chọn Công ty Đúng (Target Company from OCE List) <span style="color:red">*</span>
+            <span data-i18n="admin.orgs.target_label">Chọn công ty đúng (Từ danh sách OCE)</span> <span style="color:red">*</span>
           </label>
           <div style="position: relative;">
-            <input type="text" id="targetCompanySearchInput" placeholder="Gõ tên công ty, mã OCE... hoặc mã số thuế để tìm kiếm..." style="width:100%; padding: 8px 12px; border:1px solid #cbd5e1; border-radius:6px;" oninput="searchTargetCompanyDebounced(this.value)" autocomplete="off" />
+            <input type="text" id="targetCompanySearchInput" data-i18n-placeholder="admin.orgs.target_ph" placeholder="Gõ tên công ty, mã OCE hoặc mã số thuế..." style="width:100%; padding: 8px 12px; border:1px solid #cbd5e1; border-radius:6px;" oninput="searchTargetCompanyDebounced(this.value)" autocomplete="off" />
             <div id="targetCompanySearchResults" style="display:none; position:absolute; top:100%; left:0; right:0; background:#fff; border:1px solid #cbd5e1; border-radius:6px; max-height:200px; overflow-y:auto; z-index:100; box-shadow:0 10px 15px -3px rgba(0,0,0,0.1);"></div>
           </div>
 
@@ -987,7 +965,7 @@
         <div style="display:flex; justify-content:flex-end; gap:8px;">
           <button class="light" onclick="closeBatchReassignModal()" style="padding: 8px 16px; border-radius:6px;">Cancel</button>
           <button id="btnExecuteBatchReassign" onclick="executeBatchReassignment()" style="background: var(--c-navy); color:#fff; border:none; padding:8px 20px; border-radius:6px; font-weight:700;">
-            <i class="fas fa-check-circle me-1"></i> Cập Nhật Hàng Loạt / Batch Update
+            <i class="fas fa-check-circle me-1"></i> <span data-i18n="admin.orgs.batch_update">Cập nhật hàng loạt</span>
           </button>
         </div>
       </div>
@@ -1010,7 +988,7 @@
         display: flex;
         align-items: center;
         justify-content: center;
-        z-index: 9999;
+        z-index: 10075;
       "
     >
       <div
@@ -1027,7 +1005,7 @@
       >
         <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom: 16px;">
           <h3 style="margin:0; font-family: var(--pd-heading-font); font-size: 18px; font-weight: 700;">
-            <i class="fas fa-building me-2"></i>Edit Organization
+            <i class="fas fa-building me-2"></i><span data-i18n="admin.orgs.edit_title">Chỉnh sửa tổ chức</span>
           </h3>
           <button type="button" class="light close-btn" aria-label="Close" style="border:none; background:none; cursor:pointer; font-size:20px; line-height:1; color:#64748b;" onclick="closeEditPendingOrg()">&times;</button>
         </div>
@@ -1061,8 +1039,8 @@
         <div id="editPendingOrgError" class="small bad" style="margin-bottom: 12px; display: none; padding: 6px 10px; background: #fee2e2; color: #b91c1c; border-radius: 6px;"></div>
 
         <div style="display: flex; gap: 8px; justify-content: flex-end; margin-top: 8px;">
-          <button class="light" style="padding: 6px 14px; border-radius: 6px;" onclick="closeEditPendingOrg()">Cancel</button>
-          <button id="savePendingOrgBtn" onclick="submitEditPendingOrg()" style="background: var(--pd-indigo); color: #fff; border:none; padding: 6px 16px; border-radius: 6px; font-weight: 600;">Save Changes</button>
+          <button class="light" style="padding: 6px 14px; border-radius: 6px;" onclick="closeEditPendingOrg()" data-i18n="common.cancel">Hủy</button>
+          <button id="savePendingOrgBtn" onclick="submitEditPendingOrg()" style="background: var(--pd-indigo); color: #fff; border:none; padding: 6px 16px; border-radius: 6px; font-weight: 600;" data-i18n="admin.roles.save_changes">Lưu thay đổi</button>
         </div>
       </div>
     </div>
@@ -1083,13 +1061,14 @@
         display: flex;
         align-items: center;
         justify-content: center;
-        z-index: 9999;
+        z-index: 10075;
       "
     >
       <div
         class="card"
         style="
           width: 340px;
+          max-width: 92vw;
           text-align: center;
           padding: 24px;
           border-top: 4px solid var(--pd-indigo) !important;
@@ -1102,11 +1081,12 @@
             font-weight: 700;
             margin-bottom: 8px;
           "
+          data-i18n="admin.profile.setup_title"
         >
-          Secure Your Account
+          Bảo mật tài khoản
         </h3>
-        <p class="small muted" style="margin-bottom: 16px">
-          Set a 4-digit PIN for future logins.
+        <p class="small muted" style="margin-bottom: 16px" data-i18n="admin.profile.setup_desc">
+          Thiết lập mã PIN 4 số cho các lần đăng nhập sau.
         </p>
         <input
           type="password"
@@ -1134,8 +1114,8 @@
         />
         <div id="setupPinMsg" class="empty hidden" style="margin-bottom: 12px; font-size: 13px;"></div>
         <div class="toolbar" style="margin-top: 12px; justify-content: center">
-          <button class="primary" onclick="processAdminPinFirst(this)">
-            Create PIN
+          <button class="primary" onclick="processAdminPinFirst(this)" data-i18n="admin.profile.create_pin">
+            Tạo mã PIN
           </button>
         </div>
       </div>
@@ -1145,26 +1125,20 @@
       <div class="pd-oce-footer-container">
         <div class="pd-oce-footer-grid">
           <div class="pd-oce-footer-col">
-            <img
-              src="https://i.postimg.cc/Jn6DPbFK/Logo-white-02.png"
-              alt="EIU Logo"
-              class="pd-oce-footer-logo"
-            />
-            <p class="pd-oce-footer-text mt-3">
-              Eastern International University<br />Office of Community
-              Engagement
+            <p class="pd-oce-footer-text" data-i18n-html="footer.org">
+              Trường Đại học Quốc tế Miền Đông (EIU)<br />Phòng Kết Nối Cộng Đồng (OCE)
             </p>
           </div>
           <div class="pd-oce-footer-col text-md-end">
-            <p class="pd-oce-footer-text">
-              Contact us for any training inquiries or support.
+            <p class="pd-oce-footer-text" data-i18n="footer.contact">
+              Liên hệ nếu cần hỗ trợ hoặc tư vấn đào tạo.
             </p>
-            <p class="pd-oce-footer-text">Email: engagement@eiu.edu.vn</p>
+            <p class="pd-oce-footer-text" data-i18n="footer.email">Email: engagement@eiu.edu.vn</p>
           </div>
         </div>
         <div class="pd-oce-footer-bottom">
           <div>&copy; 2026 Eastern International University.</div>
-          <div>All rights reserved.</div>
+          <div data-i18n="footer.rights">Bảo lưu mọi quyền.</div>
         </div>
       </div>
     </footer>

@@ -1,6 +1,10 @@
 import { escapeHtml, safeHttpUrl, setupModalEscape } from "/js/shared/dom.js";
 import { initScrollReveal, observeFadeUps } from "/js/shared/scroll-reveal.js";
 import { sendAccessLog } from "/js/shared/access-log.js";
+import { t, applyI18n } from "/js/shared/i18n.js";
+import "/js/shared/i18n-trainee.js";
+
+applyI18n();
 
 function backToStep1() {
   document.getElementById("loginStepChoice").style.display = "none";
@@ -126,7 +130,7 @@ async function pdcFetch(path, options = {}) {
         showLoader(false);
         showLoading(false);
         showAlert(
-          "Phiên làm việc đã hết hạn. Vui lòng đăng nhập lại. / Session expired. Please login again.",
+          t("trainee.err.session_expired"),
           "Session Expired",
         );
         setTimeout(() => {
@@ -232,7 +236,7 @@ async function callCloudflareAction(action, args) {
         return res.data || [];
       } catch (err) {
         window.__lastOrgSearchWarning =
-          "Không thể tải danh sách tổ chức lúc này. Vui lòng thử lại sau. / Organization search is temporarily unavailable.";
+          t("trainee.err.org_unavailable");
         return { error: window.__lastOrgSearchWarning };
       }
     }
@@ -676,6 +680,7 @@ function updatePin() {
 }
 
 function initApp() {
+  document.documentElement.classList.remove("auth-checking");
   document.getElementById("viewLogin").classList.remove("active");
   document.getElementById("mainNav").style.display = "flex";
 
@@ -685,6 +690,10 @@ function initApp() {
     .withSuccessHandler((p) => {
       showLoader(false); // Hide loader when done
       cachedProfile = p;
+      if (p?.fullName) {
+        localStorage.setItem("pdc_name", p.fullName);
+        if (window.initUserMenu) window.initUserMenu();
+      }
       fillProfile();
 
       const pinSection = document.getElementById("pinChangeSection");
@@ -719,6 +728,12 @@ function initApp() {
         } else if (deepAction === "feedback" && deepSectionId) {
           showActiveSectionDetails(deepSectionId);
           setTimeout(() => viewActiveForms(deepSectionId), 250);
+        } else if (targetView === "profile") {
+          targetView = "";
+          switchView("viewProfile", document.getElementById("navProfile"));
+        } else if (targetView === "history") {
+          targetView = "";
+          switchView("viewHistory", document.getElementById("navHistory"));
         } else if (targetView === "active") {
           // 1. If they clicked the ?view=active link
           targetView = ""; // Clear it so it doesn't loop
@@ -1031,7 +1046,7 @@ function initSearch(inputID, resultsID) {
               h += `<div class="result-item text-primary fw-semibold" id="useThisNameBtn"
                       onclick="submitCustomOrg('${inputID}','${resultsID}','${safeVal}')"
                       style="cursor:pointer; border-top:1px solid #eee; margin-top:4px; padding-top:8px;">
-                      <i class="fas fa-plus-circle me-1"></i> Dùng tên này / Use "<b>${escapeHtml(val)}</b>"
+                      <i class="fas fa-plus-circle me-1"></i> ${t("trainee.disambig.use_name")} "<b>${escapeHtml(val)}</b>"
                     </div>`;
             }
 
@@ -1052,7 +1067,7 @@ async function submitCustomOrg(inpID, resID, name) {
   const btn = document.getElementById("useThisNameBtn");
   if (btn) {
     btn.style.pointerEvents = "none";
-    btn.innerHTML = '<i class="fas fa-spinner fa-spin me-1"></i> Đang đăng ký / Registering...';
+    btn.innerHTML = `<i class="fas fa-spinner fa-spin me-1"></i> ${t("trainee.disambig.registering")}`;
   }
 
   try {
@@ -1064,7 +1079,7 @@ async function submitCustomOrg(inpID, resID, name) {
       selectOrg(inpID, resID, res.name || name, res.pd_id);
       return { success: true, pd_id: res.pd_id, name: res.name || name };
     } else {
-      const err = res?.error || "Không thể đăng ký tổ chức mới / Could not register new organization.";
+      const err = res?.error || t("trainee.disambig.err");
       if (btn) {
         btn.style.pointerEvents = "auto";
         btn.innerHTML = `<span class="text-danger small"><i class="fas fa-exclamation-circle me-1"></i>${escapeHtml(err)}</span>`;
@@ -1104,7 +1119,7 @@ async function openOrgDisambiguationModal(rawName) {
   const confirmBtn = document.getElementById("disambigConfirmBtn");
   if (confirmBtn) {
     confirmBtn.disabled = true;
-    confirmBtn.innerHTML = `<i class="fas fa-check-circle me-1"></i> Xác nhận & Hoàn tất / Confirm`;
+    confirmBtn.innerHTML = `<i class="fas fa-check-circle me-1"></i> ${t("trainee.disambig.confirm")}`;
   }
 
   const modalEl = document.getElementById("orgDisambiguationModal");
@@ -1816,46 +1831,52 @@ function cancelProfileEdit() {
   }
 }
 
+function renderHistoryList(data) {
+  const historyEl = document.getElementById("historyList");
+  if (!historyEl) return;
+  if (Array.isArray(data)) {
+    data.sort((a, b) => {
+      const aVal = Number(a.checkinEndTimestamp) || parseDateString(a.dateStart || a.sectionDate || a.registeredAt);
+      const bVal = Number(b.checkinEndTimestamp) || parseDateString(b.dateStart || b.sectionDate || b.registeredAt);
+      return bVal - aVal;
+    });
+  }
+  cachedHistory = Array.isArray(data) ? data : [];
+  let h = "";
+  cachedHistory.forEach((i) => {
+    const sectionId = i.sectionId || i.id || "";
+    const certBadge =
+      i.certIssued && i.certIssued.toString().trim() !== ""
+        ? `<span class="badge bg-warning text-dark float-end"><i class="fas fa-certificate"></i> Certified</span>`
+        : "";
+    h += `<div class="card p-3 mb-3 shadow-sm border-0 section-card" style="border-left: 5px solid #0056b3; cursor: pointer;" onclick="openHistoryDetail('${escapeHtml(sectionId)}')">
+      ${certBadge}
+      <div class="fw-bold text-dark mb-2 pe-5">${escapeHtml(i.sectionNameEn)}</div>
+      <div class="text-muted small mb-2" style="white-space: pre-line;">
+        <i class="far fa-calendar-alt me-2 text-primary"></i>${escapeHtml(i.sectionDate)}
+      </div>
+      <div class="text-muted small">
+        <i class="fas fa-user-check me-2 text-success"></i>Check-in: <span class="fw-bold">${escapeHtml(i.checkin)}</span>
+      </div>
+    </div>`;
+  });
+  historyEl.innerHTML = h || '<div class="text-center text-muted py-4">No records.</div>';
+  observeFadeUps(historyEl);
+}
+
 function loadHistory() {
   const historyEl = document.getElementById("historyList");
-  if (historyEl && !historyEl.children.length) {
+  if (Array.isArray(cachedHistory) && cachedHistory.length > 0) {
+    renderHistoryList(cachedHistory);
+  } else if (historyEl && !historyEl.children.length) {
     historyEl.innerHTML = '<div class="text-center text-muted py-5"><div class="spinner-border spinner-border-sm text-primary me-2" role="status"></div>Loading history...</div>';
   }
   api.run
     .withSuccessHandler((data) => {
-      if (Array.isArray(data)) {
-        data.sort((a, b) => {
-          const aVal = Number(a.checkinEndTimestamp) || parseDateString(a.dateStart || a.sectionDate || a.registeredAt);
-          const bVal = Number(b.checkinEndTimestamp) || parseDateString(b.dateStart || b.sectionDate || b.registeredAt);
-          return bVal - aVal;
-        });
-      }
-      cachedHistory = Array.isArray(data) ? data : [];
-      let h = "";
-      cachedHistory.forEach((i) => {
-        const sectionId = i.sectionId || i.id || "";
-        const certBadge =
-          i.certIssued && i.certIssued.toString().trim() !== ""
-            ? `<span class="badge bg-warning text-dark float-end"><i class="fas fa-certificate"></i> Certified</span>`
-            : "";
-        h += `<div class="card p-3 mb-3 shadow-sm border-0 section-card" style="border-left: 5px solid #0056b3; cursor: pointer;" onclick="openHistoryDetail('${escapeHtml(sectionId)}')">
-          ${certBadge}
-          <div class="fw-bold text-dark mb-2 pe-5">${escapeHtml(i.sectionNameEn)}</div>
-          <div class="text-muted small mb-2" style="white-space: pre-line;">
-            <i class="far fa-calendar-alt me-2 text-primary"></i>${escapeHtml(i.sectionDate)}
-          </div>
-          <div class="text-muted small">
-            <i class="fas fa-user-check me-2 text-success"></i>Check-in: <span class="fw-bold">${escapeHtml(i.checkin)}</span>
-          </div>
-        </div>`;
-      });
-      if (historyEl) {
-        historyEl.innerHTML = h || '<div class="text-center text-muted py-4">No records.</div>';
-        observeFadeUps(historyEl);
-      }
+      renderHistoryList(data);
     })
     .withFailureHandler((err) => {
-      if (historyEl) {
+      if (historyEl && (!Array.isArray(cachedHistory) || cachedHistory.length === 0)) {
         historyEl.innerHTML = `<div class="alert alert-danger d-flex justify-content-between align-items-center"><span>Failed to load history: ${escapeHtml(err?.message || "Please try again.")}</span><button type="button" class="btn btn-sm btn-outline-danger" onclick="loadHistory()">Retry</button></div>`;
       }
     })
@@ -1955,7 +1976,7 @@ function handleUniversalCheckinAction() {
   const container = document.getElementById("activeList");
   if (container) {
     container.innerHTML =
-      '<div class="col-12 text-center text-muted py-4"><i class="fas fa-spinner fa-spin me-2"></i>Đang kiểm tra lớp học đang hoạt động / Checking active registered classes...</div>';
+      `<div class="col-12 text-center text-muted py-4"><i class="fas fa-spinner fa-spin me-2"></i>${t("trainee.checkin.checking")}</div>`;
   }
   api.run
     .withSuccessHandler((sections) => {
@@ -1971,7 +1992,7 @@ function handleUniversalCheckinAction() {
           const banner = document.createElement("div");
           banner.className = "col-12";
           banner.innerHTML = `<div class="alert alert-info mb-2">
-            <strong>Chọn lớp học để điểm danh / Select a class to check in:</strong>
+            <strong>${t("trainee.checkin.select_class")}</strong>
             Bạn đang có ${cachedActiveSections.length} lớp học đang hoạt động bên dưới.
           </div>`;
           container.prepend(banner);
@@ -1981,17 +2002,17 @@ function handleUniversalCheckinAction() {
       if (container) {
         container.innerHTML = `<div class="col-12">
           <div class="card p-4 text-center border-0 shadow-sm">
-            <h5 class="fw-bold mb-2">Chưa có lớp học đang hoạt động / No Active Classes</h5>
+            <h5 class="fw-bold mb-2">${t("trainee.checkin.no_active")}</h5>
             <p class="small text-muted mb-3">
               Bạn chưa có lớp học nào đang mở điểm danh.<br />
               <span class="en">You currently have no active registered classes for check-in.</span>
             </p>
             <div class="d-flex justify-content-center gap-2 flex-wrap">
               <button type="button" class="btn btn-primary btn-sm" onclick="switchView('viewCatalog', document.getElementById('navCatalog'))">
-                <i class="fas fa-book-open me-1"></i>Catalog / Khóa học
+                <i class="fas fa-book-open me-1"></i>${t("trainee.checkin.go_catalog")}
               </button>
               <button type="button" class="btn btn-outline-secondary btn-sm" onclick="switchView('viewHistory', document.getElementById('navHistory'))">
-                <i class="fas fa-history me-1"></i>History / Lịch sử
+                <i class="fas fa-history me-1"></i>${t("trainee.checkin.go_history")}
               </button>
             </div>
           </div>

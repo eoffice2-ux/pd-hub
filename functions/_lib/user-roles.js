@@ -185,10 +185,8 @@ export async function getUserRoles(env, email) {
     } catch (_) {}
   }
 
-  // Trainee is default role for anyone who enters system or has profile
-  if (rolesSet.size === 0) {
-    rolesSet.add("trainee");
-  }
+  // Trainee is default role for every authenticated user
+  rolesSet.add("trainee");
 
   // If user does not yet have "client", check if registered in client profile or inquiries
   if (!rolesSet.has("client") && clean) {

@@ -3,6 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <title>PD One-Stop Hub | Trainee Portal</title>
+    <script>document.documentElement.classList.add("auth-checking");</script>
     <meta
       name="viewport"
       content="width=device-width, initial-scale=1, viewport-fit=cover"
@@ -36,7 +37,7 @@
             class="pd-oce-logo"
           />
         </a>
-        <div class="pd-oce-dept">OCE · Phòng Kết Nối Cộng Đồng</div>
+        <div class="pd-oce-dept" data-i18n="header.dept">OCE · Phòng Kết Nối Cộng Đồng</div>
       </div>
     </nav>
 
@@ -48,21 +49,18 @@
       style="z-index: 1055"
     >
       <div class="modal-dialog modal-dialog-centered modal-sm">
-        <div
-          class="modal-content border-0 shadow-lg"
-          style="border-radius: 16px"
-        >
+        <div class="modal-content border-0 shadow-lg">
           <div class="modal-body text-center p-4">
             <div class="mb-3 text-primary">
               <i class="fas fa-info-circle fa-3x"></i>
             </div>
-            <h5 class="fw-bold mb-2" id="customAlertTitle">Notice</h5>
+            <h5 class="fw-bold mb-2" id="customAlertTitle" data-i18n="common.notice">Thông báo</h5>
             <p id="customAlertMessage" class="text-muted small mb-4"></p>
             <button
               type="button"
               class="btn btn-primary w-100 fw-bold"
               data-bs-dismiss="modal"
-              style="border-radius: 8px"
+              data-i18n="common.ok"
             >
               OK
             </button>
@@ -71,73 +69,52 @@
       </div>
     </div>
 
-    <div
-      id="loadingOverlay"
-      style="
-        display: none;
-        position: fixed;
-        top: 0;
-        left: 0;
-        width: 100%;
-        height: 100%;
-        background: rgba(255, 255, 255, 0.8);
-        z-index: 10000;
-        flex-direction: column;
-        align-items: center;
-        justify-content: center;
-      "
-    >
+    <div id="loadingOverlay" class="pd-loading-overlay">
       <div
         class="spinner-border text-primary"
         role="status"
         style="width: 3rem; height: 3rem"
       ></div>
-      <p class="mt-3 fw-bold text-primary">Please wait...</p>
+      <p class="mt-3 fw-bold text-primary" data-i18n="common.please_wait">Vui lòng chờ...</p>
     </div>
 
     <nav id="mainNav" class="pd-local-tabs" style="display: none">
       <div class="container pd-app-nav-inner">
         <div class="pd-page-title me-auto d-none d-md-block">
-          <h2>Trainee Portal</h2>
-          <span class="text-muted small">Professional Development Hub</span>
+          <h2 data-i18n="trainee.title">Cổng Học viên</h2>
+          <span class="text-muted small" data-i18n="trainee.subtitle">Trung tâm Phát triển Chuyên môn</span>
         </div>
         <div id="navItems" class="navbar-nav pd-app-tabs">
           <a class="nav-link fw-bold" href="/" style="cursor: pointer"
-            ><i class="fas fa-home me-2"></i>Home</a
+            ><i class="fas fa-home me-2"></i><span data-i18n="common.home">Trang chủ</span></a
           >
           <a
             id="navCatalog"
             class="nav-link fw-bold"
             style="cursor: pointer"
             onclick="switchView('viewCatalog', this)"
-            ><i class="fas fa-book-open me-2"></i>Catalog</a
+            ><i class="fas fa-book-open me-2"></i><span data-i18n="trainee.nav.catalog">Khóa học</span></a
           >
           <a
             id="navActive"
             class="nav-link fw-bold"
             style="cursor: pointer"
             onclick="switchView('viewActive', this)"
-            ><i class="fas fa-calendar-check me-2"></i>Active</a
+            ><i class="fas fa-calendar-check me-2"></i><span data-i18n="trainee.nav.active">Đang học</span></a
           >
           <a
             id="navHistory"
             class="nav-link fw-bold"
             style="cursor: pointer"
             onclick="switchView('viewHistory', this)"
-            ><i class="fas fa-history me-2"></i>History</a
+            ><i class="fas fa-history me-2"></i><span data-i18n="trainee.nav.history">Lịch sử</span></a
           >
           <a
             id="navProfile"
             class="nav-link fw-bold"
             style="cursor: pointer"
             onclick="switchView('viewProfile', this)"
-            ><i class="fas fa-user-cog me-2"></i>Profile</a
-          >
-          <a
-            class="nav-link text-danger fw-bold"
-            style="cursor: pointer"
-            onclick="logout()"
-            ><i class="fas fa-sign-out-alt me-2"></i>Logout</a
+            ><i class="fas fa-user-cog me-2"></i><span data-i18n="trainee.nav.profile">Hồ sơ</span></a
           >
         </div>
       </div>
@@ -153,23 +130,17 @@
           <div class="row align-items-center justify-content-center g-5">
             <div class="col-lg-6 col-md-12">
               <div class="pe-lg-4">
-                <h3 class="fw-bold text-primary mb-2">
+                <h3 class="fw-bold text-primary mb-2" data-i18n="trainee.hero.title">
                   Cổng Thông Tin Đào Tạo
                 </h3>
-                <h6 class="text-light-muted mb-4" style="font-style: italic">
+                <h6 class="text-light-muted mb-4" style="font-style: italic" data-i18n="trainee.hero.subtitle">
                   PD Hub Training Portal
                 </h6>
 
-                <p class="mb-5" style="line-height: 1.6">
+                <p class="mb-5" style="line-height: 1.6" data-i18n="trainee.hero.desc">
                   Hệ thống này được thiết kế để giúp bạn dễ dàng theo dõi và
                   quản lý lộ trình học tập của mình. Vui lòng sử dụng email cá
                   nhân hoặc email nội bộ để truy cập các tiện ích dưới đây.
-                  <br /><br />
-                  <span class="text-muted small" style="font-style: italic">
-                    This system is designed to help you easily track and manage
-                    your learning journey. Please use your personal or internal
-                    email to access the features below.
-                  </span>
                 </p>
 
                 <div class="d-flex mb-4">
@@ -177,16 +148,11 @@
                     <i class="fas fa-search fa-2x"></i>
                   </div>
                   <div>
-                    <h6 class="fw-bold mb-1">
-                      1. Đăng ký khóa học / Course Registration
+                    <h6 class="fw-bold mb-1" data-i18n="trainee.feat.1.title">
+                      1. Đăng ký khóa học
                     </h6>
-                    <p class="small text-muted mb-0">
-                      Xem chi tiết danh sách các lớp đang mở và tiến hành đăng
-                      ký trực tuyến.<br />
-                      <i
-                        >Browse details of available courses and register
-                        online.</i
-                      >
+                    <p class="small text-muted mb-0" data-i18n="trainee.feat.1.desc">
+                      Xem chi tiết danh sách các lớp đang mở và tiến hành đăng ký trực tuyến.
                     </p>
                   </div>
                 </div>
@@ -196,16 +162,11 @@
                     <i class="fas fa-book-reader fa-2x"></i>
                   </div>
                   <div>
-                    <h6 class="fw-bold mb-1">
-                      2. Lớp học của tôi / Active Courses
+                    <h6 class="fw-bold mb-1" data-i18n="trainee.feat.2.title">
+                      2. Lớp học của tôi
                     </h6>
-                    <p class="small text-muted mb-0">
-                      Theo dõi thời gian, địa điểm, tiến độ học tập và xác nhận
-                      điểm danh.<br />
-                      <i
-                        >Track schedules, venues, learning progress, and
-                        check-in status.</i
-                      >
+                    <p class="small text-muted mb-0" data-i18n="trainee.feat.2.desc">
+                      Theo dõi thời gian, địa điểm, tiến độ học tập và xác nhận điểm danh.
                     </p>
                   </div>
                 </div>
@@ -215,16 +176,11 @@
                     <i class="fas fa-award fa-2x"></i>
                   </div>
                   <div>
-                    <h6 class="fw-bold mb-1">
-                      3. Lịch sử & Chứng chỉ / History & Certificates
+                    <h6 class="fw-bold mb-1" data-i18n="trainee.feat.3.title">
+                      3. Lịch sử & Chứng chỉ
                     </h6>
-                    <p class="small text-muted mb-0">
-                      Xem lại toàn bộ các khóa học đã hoàn thành và kiểm tra
-                      chứng nhận.<br />
-                      <i
-                        >Review all completed courses and check your
-                        certifications.</i
-                      >
+                    <p class="small text-muted mb-0" data-i18n="trainee.feat.3.desc">
+                      Xem lại toàn bộ các khóa học đã hoàn thành và kiểm tra chứng nhận.
                     </p>
                   </div>
                 </div>
@@ -248,13 +204,12 @@
                   >
                     <i class="fas fa-user-graduate fa-2x"></i>
                   </div>
-                  <h4 class="fw-bold mb-0">Đăng nhập</h4>
-                  <small class="text-muted italic">Learner Login</small>
+                  <h4 class="fw-bold mb-0" data-i18n="trainee.login.title">Đăng nhập</h4>
                 </div>
 
                 <div id="loginStep1">
                   <label class="form-label small fw-bold text-muted"
-                    >Email của bạn / Your Email
+                    ><span data-i18n="trainee.login.email_label">Email của bạn</span>
                     <span class="text-danger">*</span></label
                   >
                   <input
@@ -267,15 +222,12 @@
                   <button
                     class="btn btn-primary w-100 py-2 fw-bold"
                     onclick="handleLoginStep1(this)"
-                    style="border-radius: 8px"
                   >
-                    Continue <i class="fas fa-arrow-right ms-2"></i>
+                    <span data-i18n="common.continue">Tiếp tục</span> <i class="fas fa-arrow-right ms-2"></i>
                   </button>
 
-                  <div class="d-flex align-items-center my-3">
-                    <hr class="flex-grow-1 my-0 text-muted" style="opacity:0.2;">
-                    <span class="px-2 small text-muted" style="font-size:12px;">hoặc / or</span>
-                    <hr class="flex-grow-1 my-0 text-muted" style="opacity:0.2;">
+                  <div class="pd-divider">
+                    <span data-i18n="common.or">hoặc</span>
                   </div>
 
                   <a href="/api/auth/oauth/login?provider=google&portal=trainee" class="btn-oauth w-100 mb-2">
@@ -426,15 +378,15 @@
       </div>
 
       <div id="viewCatalog" class="view-pane">
-        <h5 class="fw-bold mb-4">
-          Khóa học đang mở / <span class="en">Available Courses</span>
+        <h5 class="fw-bold mb-4" data-i18n="trainee.catalog.title">
+          Khóa học đang mở
         </h5>
         <div id="catalogList" class="row g-4"></div>
       </div>
 
       <div id="viewActive" class="view-pane">
-        <h5 class="fw-bold mb-4">
-          Lớp học của tôi / <span class="en">Your Active Courses</span>
+        <h5 class="fw-bold mb-4" data-i18n="trainee.active.title">
+          Lớp học của tôi
         </h5>
         <div id="activeList" class="row g-4"></div>
       </div>
@@ -602,7 +554,7 @@
           style="max-width: 500px; border-radius: 12px"
         >
           <h5 class="fw-bold mb-3 text-primary">
-            Hồ sơ học viên / <span class="en">Trainee Profile</span>
+            <span data-i18n="trainee.profile.title">Hồ sơ học viên</span>
           </h5>
           <div id="profileNotice" class="alert alert-primary border-0 shadow-sm d-none mb-3" style="background: #eef4ff; border-radius: 12px;">
             <div class="d-flex gap-3 align-items-start">
@@ -849,12 +801,11 @@
               <i class="fas fa-building text-warning fs-5"></i>
             </div>
             <div>
-              <h6 id="orgDisambigModalTitle" class="fw-bold mb-0 text-white" style="font-size:1.05rem;">Xác nhận tổ chức của bạn</h6>
-              <span class="small text-white-50" style="font-size:11px;">Confirm your organization</span>
+              <h6 id="orgDisambigModalTitle" class="fw-bold mb-0 text-white" style="font-size:1.05rem;" data-i18n="trainee.disambig.title">Xác nhận tổ chức của bạn</h6>
             </div>
           </div>
           <div class="mt-3">
-            <div style="font-size:0.8rem; color:#cbd5e1;">Bạn đã nhập / You typed:</div>
+            <div style="font-size:0.8rem; color:#cbd5e1;" data-i18n="trainee.disambig.typed">Bạn đã nhập:</div>
             <div style="background:rgba(255,255,255,0.12); border:1px solid rgba(255,255,255,0.2); color:#f8fafc; padding:4px 12px; border-radius:9999px; font-weight:600; display:inline-flex; align-items:center; gap:6px; margin-top:4px; font-size:12px;">
               <i class="fas fa-pen text-warning"></i>
               <span id="disambigTypedText"></span>
@@ -864,18 +815,18 @@
 
         <div class="p-4" style="background:#ffffff;">
           <div class="small fw-semibold text-secondary mb-3 d-flex align-items-center gap-2" style="font-size:12px;">
-            <i class="fas fa-hand-pointer text-primary"></i> Có phải bạn thuộc một trong các tổ chức đã đăng ký sau đây?
+            <i class="fas fa-hand-pointer text-primary"></i> <span data-i18n="trainee.disambig.prompt">Có phải bạn thuộc một trong các tổ chức đã đăng ký sau đây?</span>
           </div>
 
           <!-- Dynamic Candidate Cards Container -->
           <div id="disambigCandidatesContainer" style="max-height:48vh; overflow-y:auto; padding-right:2px;"></div>
 
           <div class="mt-3 pt-2">
-            <button type="button" id="disambigConfirmBtn" class="btn btn-primary w-100 py-2 fw-semibold mb-2" style="background:#003087; border-radius:10px; font-size:13px;" disabled onclick="confirmDisambigChoice()">
-              <i class="fas fa-check-circle me-1"></i> Xác nhận & Hoàn tất / Confirm
+            <button type="button" id="disambigConfirmBtn" class="btn btn-primary w-100 py-2 fw-semibold mb-2" style="font-size:13px;" disabled onclick="confirmDisambigChoice()">
+              <i class="fas fa-check-circle me-1"></i> <span data-i18n="trainee.disambig.confirm">Xác nhận & Hoàn tất</span>
             </button>
             <button type="button" class="btn btn-link w-100 text-muted text-decoration-none small" style="font-size:12px;" onclick="closeOrgDisambiguationModal()">
-              <i class="fas fa-arrow-left me-1"></i> Quay lại sửa tên khác / Edit Name
+              <i class="fas fa-arrow-left me-1"></i> <span data-i18n="trainee.disambig.edit">Quay lại sửa tên khác</span>
             </button>
           </div>
         </div>
@@ -890,26 +841,20 @@
       <div class="pd-oce-footer-container">
         <div class="pd-oce-footer-grid">
           <div class="pd-oce-footer-col">
-            <img
-              src="https://i.postimg.cc/Jn6DPbFK/Logo-white-02.png"
-              alt="EIU Logo"
-              class="pd-oce-footer-logo"
-            />
-            <p class="pd-oce-footer-text mt-3">
-              Eastern International University<br />Office of Community
-              Engagement
+            <p class="pd-oce-footer-text" data-i18n-html="footer.org">
+              Trường Đại học Quốc tế Miền Đông (EIU)<br />Phòng Kết Nối Cộng Đồng (OCE)
             </p>
           </div>
           <div class="pd-oce-footer-col text-md-end">
-            <p class="pd-oce-footer-text">
-              Contact us for any training inquiries or support.
+            <p class="pd-oce-footer-text" data-i18n="footer.contact">
+              Liên hệ nếu cần hỗ trợ hoặc tư vấn đào tạo.
             </p>
-            <p class="pd-oce-footer-text">Email: engagement@eiu.edu.vn</p>
+            <p class="pd-oce-footer-text" data-i18n="footer.email">Email: engagement@eiu.edu.vn</p>
           </div>
         </div>
         <div class="pd-oce-footer-bottom">
           <div>&copy; 2026 Eastern International University.</div>
-          <div>All rights reserved.</div>
+          <div data-i18n="footer.rights">Bảo lưu mọi quyền.</div>
         </div>
       </div>
     </footer>

@@ -38,8 +38,10 @@ export async function onRequestPost(context) {
   }
 
   const existing = await getTraineeProfilePsql(env, email, { bypassCache: true });
+  const rawProfile = body.profile || body;
   const payload = {
-    ...(body.profile || body),
+    ...rawProfile,
+    phone: String(rawProfile.phone || "").trim() || (existing?.["trainee phone"] ? String(existing["trainee phone"]).trim() : "N/A"),
     "updated by": auth.email
   };
 

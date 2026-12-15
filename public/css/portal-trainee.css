@@ -1,19 +1,6 @@
-/* PD Hub — Trainee Portal · Page-specific overrides on top of oce-theme.css */
-body {
-  background:
-    radial-gradient(
-      circle at top left,
-      rgba(79, 70, 229, 0.05),
-      transparent 34%
-    ),
-    radial-gradient(
-      circle at bottom right,
-      rgba(22, 163, 199, 0.04),
-      transparent 36%
-    ),
-    var(--pd-bg) !important;
-  color: var(--pd-text);
-  min-height: 100vh;
+/* PD Hub — Trainee Portal · Page-specific styles on top of oce-theme.css */
+#navLogout {
+  display: none !important;
 }
 .view-pane {
   display: none;
@@ -113,38 +100,9 @@ small.italic {
 }
 #viewCatalog > h5,
 #viewActive > h5 {
-  color: var(--pd-indigo);
+  color: var(--c-deep-navy);
   font-weight: 800 !important;
   padding: 10px 0 2px;
-}
-
-/* Badges */
-.badge {
-  padding: 6px 12px;
-  border-radius: 999px !important;
-  font-size: 0.85rem;
-  font-weight: bold;
-  letter-spacing: 0.01em;
-}
-.badge-open {
-  background-color: #ecfdf5 !important;
-  color: #047857 !important;
-  border: 1px solid rgba(16, 185, 129, 0.15) !important;
-}
-.badge-missed {
-  background-color: #fff1f2 !important;
-  color: #be123c !important;
-  border: 1px solid rgba(244, 63, 94, 0.15) !important;
-}
-.badge-early {
-  background-color: #f1f5f9 !important;
-  color: #334155 !important;
-  border: 1px solid rgba(148, 163, 184, 0.15) !important;
-}
-.badge-reg {
-  background-color: #f0f4ff !important;
-  color: var(--c-navy) !important;
-  border: 1px solid rgba(0, 48, 135, 0.18) !important;
 }
 
 /* Search Autocomplete */
@@ -173,8 +131,8 @@ small.italic {
   transition: all 0.16s ease;
 }
 .result-item:hover {
-  background: #eef6ff;
-  color: #0056b3;
+  background: var(--st-info-bg);
+  color: var(--c-navy);
 }
 
 /* Static info cards (disable bubble hover) */
@@ -192,113 +150,34 @@ small.italic {
 /* Login Shell */
 #viewLogin .card {
   max-width: 470px !important;
-  border-top: 5px solid var(--c-navy) !important;
   border-radius: 18px !important;
-  background: #ffffff !important;
+  background: var(--c-white) !important;
   box-shadow: var(--pd-card-shadow-strong) !important;
 }
 #viewLogin h3 {
   letter-spacing: -0.25px;
-  color: var(--pd-indigo);
+  color: var(--c-deep-navy);
 }
 #viewLogin .fa-2x {
-  filter: drop-shadow(0 4px 9px rgba(13, 110, 253, 0.12));
+  filter: drop-shadow(0 4px 9px rgba(0, 48, 135, 0.12));
 }
 
-/* Forms & Controls */
-.form-control,
-.form-select {
-  border-radius: 10px;
-  border-color: #dbe3ee;
-  min-height: 42px;
-}
-.form-control:focus,
-.form-select:focus {
-  border-color: rgba(79, 70, 229, 0.55);
-  box-shadow: 0 0 0 4px rgba(79, 70, 229, 0.15);
-}
-.btn {
-  border-radius: 10px !important;
-  font-weight: 700;
-}
 .btn-register {
-  background-color: var(--pd-indigo);
-  color: white;
+  background-color: var(--c-navy);
+  color: var(--c-white);
   border: none;
   padding: 8px 16px;
-  border-radius: 6px;
+  border-radius: 10px;
   cursor: pointer;
-  font-weight: bold;
+  font-weight: 600;
 }
 .btn-register:hover {
-  opacity: 0.9;
+  background-color: var(--c-deep-navy);
 }
 .btn-register:disabled {
-  background-color: #cccccc;
+  background-color: #cbd5e1;
+  color: #64748b;
   cursor: not-allowed;
-}
-
-/* Toast Notification System */
-.pd-toast-container {
-  position: fixed;
-  bottom: 24px;
-  right: 24px;
-  z-index: 1055;
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
-.pd-toast {
-  background: white;
-  border-radius: 12px;
-  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.15);
-  padding: 14px 18px;
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  transform: translateY(100px);
-  opacity: 0;
-  transition: all 0.3s cubic-bezier(0.68, -0.55, 0.265, 1.55);
-  pointer-events: none;
-  border-left: 4px solid #6c757d;
-}
-.pd-toast.show {
-  transform: translateY(0);
-  opacity: 1;
-}
-.pd-toast.success {
-  border-left-color: #198754;
-}
-.pd-toast.success i {
-  color: #198754;
-}
-.pd-toast.error {
-  border-left-color: #dc3545;
-}
-.pd-toast.error i {
-  color: #dc3545;
-}
-.pd-toast.info {
-  border-left-color: var(--pd-indigo);
-}
-.pd-toast.info i {
-  color: var(--pd-indigo);
-}
-.pd-toast-icon {
-  font-size: 1.25rem;
-}
-.pd-toast-content {
-  flex: 1;
-}
-.pd-toast-title {
-  font-weight: bold;
-  font-size: 0.95rem;
-  margin-bottom: 2px;
-}
-.pd-toast-msg {
-  font-size: 0.85rem;
-  color: #6c757d;
-  line-height: 1.2;
 }
 
 /* Responsive: Mobile & Tablet */
@@ -326,26 +205,32 @@ small.italic {
     padding-left: 8px !important;
     padding-right: 8px !important;
   }
+  #navLogout {
+    display: none !important;
+  }
   #navItems.d-none {
     display: none !important;
   }
   #navItems:not(.d-none) {
-    display: grid !important;
-    grid-template-columns: repeat(auto-fit, minmax(65px, 1fr)) !important;
+    display: flex !important;
+    flex-wrap: nowrap !important;
+    overflow-x: auto !important;
+    -webkit-overflow-scrolling: touch;
     gap: 6px !important;
     width: 100%;
-    overflow: visible !important;
   }
   #navItems .nav-link {
-    min-height: 46px;
-    padding: 0.42rem 0.25rem !important;
-    font-size: 0.72rem !important;
-    line-height: 1.08;
-    display: flex;
+    flex: 0 0 auto !important;
+    width: auto !important;
+    min-height: 40px;
+    padding: 0.45rem 0.85rem !important;
+    font-size: 0.78rem !important;
+    line-height: 1.2;
+    display: inline-flex;
     align-items: center;
     justify-content: center;
     text-align: center;
-    white-space: normal !important;
+    white-space: nowrap !important;
   }
 
   #viewLogin .container {
@@ -449,13 +334,5 @@ small.italic {
   }
   #activeDetailsContainer {
     max-width: 92% !important;
-  }
-}
-
-@media (max-width: 768px) {
-  .pd-toast-container {
-    bottom: 24px;
-    right: 12px;
-    left: 12px;
   }
 }
