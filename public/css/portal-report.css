@@ -11,7 +11,6 @@ h6,
 .card-title,
 .section-title {
   font-weight: 700 !important;
-  letter-spacing: -0.01em;
 }
 
 h1 {
@@ -142,9 +141,8 @@ main {
   padding: 22px 26px !important;
 }
 
-.modal-title {
-  font-size: 20px;
-  font-weight: 700;
+.modal-header .modal-title {
+  color: var(--c-white) !important;
 }
 
 .modal-body {
@@ -217,13 +215,13 @@ tr:hover td {
 }
 
 .text-success {
-  color: #10b981 !important;
+  color: var(--st-success-fg) !important;
 }
 .text-danger {
-  color: #f43f5e !important;
+  color: var(--st-danger-fg) !important;
 }
 .star-indicator .text-muted {
-  color: #cbd5e1 !important;
+  color: var(--pd-border-strong) !important;
 }
 
 .filters-bar {
@@ -338,30 +336,30 @@ tr:hover td {
 .rpt-kpi-val {
   font-size: 1.45rem;
   font-weight: 700;
-  color: #1e293b;
+  color: var(--c-text-primary);
   line-height: 1.2;
 }
 .rpt-kpi-lbl {
   font-size: 0.75rem;
-  color: #64748b;
+  color: var(--c-text-muted);
   text-transform: uppercase;
   letter-spacing: 0.03em;
   font-weight: 600;
   margin-top: 4px;
 }
 .rpt-quote {
-  border-left: 3px solid #6366f1;
-  background: #f8fafc;
+  border-left: 3px solid var(--c-navy);
+  background: var(--pd-card-tint);
   padding: 10px 14px;
   border-radius: 8px;
   margin-bottom: 8px;
   font-size: 13px;
   line-height: 1.5;
-  color: #334155;
+  color: var(--c-text-secondary);
 }
 .rpt-email {
   font-size: 11px;
-  color: #64748b;
+  color: var(--c-text-muted);
   font-weight: 600;
   margin-left: 6px;
 }

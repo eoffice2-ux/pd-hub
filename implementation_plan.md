@@ -415,3 +415,55 @@ $env:UAT_BASE_URL = "http://127.0.0.1:8788"; node test-script/uat-post-patch.mjs
 ### Manual Verification
 - **Post-M0:** Verify `git status` shows clean renames (`R`) with zero accidental deletions and clean root directory listing.
 - **Post-M6 / Pre-M7 / Post-M8:** Smoke-test `/`, `/trainee`, `/client`, `/report`, `/admin`, and `/api/health` locally via `npx wrangler pages dev public` (desktop + `390x844` mobile) and on live `https://pd-onestop.pages.dev` after M8 final deploy.
+
+---
+
+## M9: UI/UX Polish, Dynamic Client Naming & Calculation Logic Fixes (Branch `feat/unified-hub-and-classroom-ops`)
+
+> **Target Environment:** Preview only (`npx wrangler pages deploy public --branch dev` → `https://dev.pd-onestop.pages.dev`). Do **not** deploy to `--branch production` until approved.
+
+### Milestone Roadmap
+
+| Milestone | Scope & Target Files | Inputs Confirmed | Definition of Done (DoD) | Verification Command |
+| :--- | :--- | :--- | :--- | :--- |
+| **M9.1: Part A — UI/UX & Dynamic Naming** | `public/oce-theme.css`, `public/css/portal-{report,trainee,admin}.css`, `public/{index,report}.html`, `public/{trainee,client,admin}/index.html`, `public/portal-switcher.js`, `public/js/shared/i18n*.js`, `public/js/{home,client}/main.js`, `functions/api/auth/me.js` | Official name: `"Trường Đại học Quốc tế Miền Đông (EIU)"`; `.pd-page-title h2` = `1.5rem`; Dynamic Client/Office naming via `clientContext` in `/api/auth/me` | All 6 university names updated; text colors & `.modal-header` defaults normalized; all 4 sub-portal titles identical (`24px`); `Client Portal` / `Office Portal` switches by `isEiu` | `node test-script/audit-esm-syntax.mjs` + `node test-script/audit-dom-ids.mjs` + `node test-script/uat-post-patch.mjs` |
+| **M9.2: Part B — Calculation & Logic Fixes** | `functions/_lib/repos/client-repo.js`, `functions/_lib/repos/registration-repo.js`, `functions/api/report/report-data.js`, `public/js/client/main.js` | Q1: Dynamic filtered KPIs in `/client/`; Q2: `total_slots` counts elapsed/open slots (`checkin date <= today` in `Asia/Ho_Chi_Minh`) | Zero `42703` SQL errors in `client-repo.js`; `checked_slots` & `submitted_surveys` match live DB ground truth; `getTraineeHistoryPsql` uses `DISTINCT "checkin slot id"` & safe VN date parsing; `report-data.js` handles `registeredCount === 0` cleanly | `node test-script/uat-post-patch.mjs` + read-only `OWNER_DB_URL` ground-truth script |
+| **M9.3: Preview Deploy & Browser QA** | `public/**`, `functions/**` | Preview branch `dev` (`--branch dev`) | Deployed to `https://dev.pd-onestop.pages.dev`; Desktop (`1440x900`) & Mobile (`390x844`) Browser QA passes with 0 console errors | `npx wrangler pages deploy public --branch dev` + Browser QA |
+
+---
+
+### M9.1: Part A — UI/UX & Naming Fixes (`A1–A4`)
+- [ ] **A1 (Official University Name):** Update `"Đại học Quốc tế Miền Đông (EIU)"` → `"Trường Đại học Quốc tế Miền Đông (EIU)"` in `public/index.html`, `public/trainee/index.html`, `public/client/index.html`, `public/report.html`, `public/admin/index.html`, and `public/js/shared/i18n.js` (`"footer.org"`).
+- [ ] **A2 (Text Color & Modal Header Normalization):**
+  - Replace hardcoded `#10b981`, `#f43f5e`, `#cbd5e1`, `#1e293b`, `#64748b`, `#334155` in `public/css/portal-report.css` and `#0056b3` in `public/css/portal-trainee.css` with `--st-*` and `--c-text-*` tokens.
+  - Ensure `.modal-header` in `public/oce-theme.css` does not force white text on light/default Bootstrap modal headers (only dark `.modal-header.pd-modal-dark` or `.modal-header.bg-primary`/gradient headers use `--c-white`).
+  - Replace inline `style="color: ..."` in `public/index.html`, `public/report.html`, and `public/admin/index.html` with token-backed classes.
+- [ ] **A3 (Unified Sub-Portal Title Size):** Set `.pd-page-title h2 { margin: 0; font-size: 1.5rem; font-weight: 700; line-height: 1.2; letter-spacing: -0.02em; color: var(--c-deep-navy) !important; }` in `public/oce-theme.css` and remove conflicting `letter-spacing` / `h2` overrides so `/trainee/`, `/client/`, `/report`, and `/admin/` render identically (`24px`).
+- [ ] **A4 (Dynamic Client Portal Naming by User Type):**
+  - Update `functions/api/auth/me.js` to include `clientContext: { isEiu, userType: isEiu ? "staff" : "industry" }` by wrapping `resolveClientAccessContextPsql(env, email)` in a fail-open `try/catch` (defaulting to `clientContext: null` on error or when `admin`/`super_user` has no specific org mapping so `/api/auth/me` and session hydration never break).
+  - Add `vi`/`en` keys in `i18n.js`, `i18n-home.js`, and `i18n-client.js`:
+    - Industry (`isEiu === false`): `Cổng Quản lý Doanh nghiệp` (`vi`) / `Client Portal` (`en`)
+    - EIU Staff (`isEiu === true`): `Cổng Quản lý Phòng ban` (`vi`) / `Office Portal` (`en`)
+    - Fallback (`admin`/`super_user` without org): `Cổng Doanh nghiệp & Phòng ban` (`vi`) / `Client & Office Portal` (`en`)
+  - Apply dynamically in `public/js/home/main.js` (portal card), `public/portal-switcher.js` (dropdown item), and `public/js/client/main.js` (`.pd-page-title h2`).
+
+### M9.2: Part B — Targeted Logic & Calculation Fixes
+- [ ] **Client Portal SQL & Calculation Fixes (`functions/_lib/repos/client-repo.js`):**
+  - Fix `sa."certificate status"` → `COALESCE(NULLIF(sa."certificate file issued", ''), NULLIF(sa."cert file id", ''), '') AS certificate_link`.
+  - Fix `sf."mapping id"` / `sf."mapping_id"` → `LOWER(TRIM(sf."id"::text)) = LOWER(TRIM(sub."mapping_id"::text))` in `FB_SUBMISSIONS` join, and exclude inactive forms (`COALESCE(LOWER(TRIM(f.is_active::text)), 'true') <> 'false'`) in `formCountMap`.
+  - Inner-join `pdc_section checkin log` with `pdc_section checkin management` on `(LOWER(TRIM("section id"::text)), TRIM("checkin slot id"::text))` and filter **both** `total_slots` and `checked_slots` to the exact same **elapsed/open slots set** (`"checkin date"` verified as PostgreSQL `date` in `information_schema.columns`: `"checkin date" <= (NOW() AT TIME ZONE 'Asia/Ho_Chi_Minh')::date`, with `NULL` dates excluded or handled safely via `parsePsqlVietnamDate`), ensuring future sessions do not deflate attendance % and attendance % never exceeds 100%.
+  - Normalize `trainee_id` ↔ `email` lookup across `SECTION_ATTENDEE`, `CHECKIN_LOG`, and `FB_SUBMISSIONS` so code-ID rows (`2` rows in DB) never miss email-keyed check-ins/feedbacks.
+  - Surface sub-query failures via `console.error` + non-silent `warning` field instead of silently returning `0`s.
+- [ ] **Client Portal Dynamic Filtered KPIs (`public/js/client/main.js`):**
+  - Recalculate `kpiTotalTrainees`, `kpiTotalEnrollments`, `kpiAvgAttendance`, and `kpiAvgSurvey` dynamically inside `applyTraineeFilters()` for the currently filtered cohort (displaying `—` or `0%` cleanly when `totalSlots === 0` or `totalSurveys === 0`).
+- [ ] **Trainee History Fixes (`functions/_lib/repos/registration-repo.js`):**
+  - In `getTraineeHistoryPsql`, count `COUNT(DISTINCT cl."checkin slot id")` inner-joined with `CHECKIN_PLAN` slots (instead of raw row `COUNT`) so duplicate/orphaned logs cannot exceed 100%.
+  - Parse `registered at` with `parsePsqlVietnamDate` fallback before `new Date(regDateStr)` so `"DD/MM/YYYY HH:mm"` strings do not produce `Invalid Date`.
+- [ ] **Classroom Management Walk-in Edge Case (`functions/api/report/report-data.js` + `public/js/report/main.js`):**
+  - When `registeredCount === 0` and walk-in check-in/feedback count > 0, return `null` for `checkinRate` / `feedbackRate` in `report-data.js` and render `—` in the UI (`public/js/report/main.js`) instead of `0%` or forcing `100%`.
+
+### M9.3: Verification & Preview Deploy
+- [ ] Run `node test-script/audit-esm-syntax.mjs`, `node test-script/audit-dom-ids.mjs`, `node test-script/test-oauth-multirole.mjs`, `node test-script/test-pin-login-static.mjs`, and `node test-script/uat-post-patch.mjs`.
+- [ ] Run a read-only SQL ground-truth verification script against `OWNER_DB_URL` confirming `getClientTraineesPsql` returns `0` SQL errors and exact check-in/feedback counts for EIU and Industry clients.
+- [ ] Commit on `feat/unified-hub-and-classroom-ops`, deploy to Preview (`npx wrangler pages deploy public --branch dev`), and run Browser QA on `https://dev.pd-onestop.pages.dev` (Desktop `1440x900` & Mobile `390x844`).
+

@@ -78,6 +78,12 @@ function renderAuthorizedPortals(me) {
   `);
 
   if (roles.includes("client") || roles.includes("admin") || roles.includes("super_user")) {
+    const clientTitleKey =
+      me.clientContext?.isEiu === true
+        ? "home.card.client.title_staff"
+        : me.clientContext?.isEiu === false
+          ? "home.card.client.title_industry"
+          : "home.card.client.title_fallback";
     cards.push(`
       <a href="/client/" class="portal-card client">
         <div class="portal-content">
@@ -86,7 +92,7 @@ function renderAuthorizedPortals(me) {
               <i class="fas fa-building"></i>
             </div>
             <div class="flex-grow-1 min-w-0">
-              <h4 class="fw-bold mb-1">${t("home.card.client.title")}</h4>
+              <h4 class="fw-bold mb-1">${t(clientTitleKey)}</h4>
             </div>
             <i class="fas fa-arrow-right text-muted ms-auto portal-chevron"></i>
           </div>
@@ -134,6 +140,12 @@ async function hydrateHubSession() {
     if (json?.authenticated) {
       if (json.roles) localStorage.setItem("userRoles", JSON.stringify(json.roles));
       if (json.email) localStorage.setItem("userEmail", json.email);
+      if (json.clientContext !== undefined) {
+        try {
+          if (json.clientContext) localStorage.setItem("pd_client_ctx", JSON.stringify(json.clientContext));
+          else localStorage.removeItem("pd_client_ctx");
+        } catch (_) {}
+      }
       const next = getNextParam();
       if (next) {
         window.location.replace(next);

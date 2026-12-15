@@ -1,6 +1,7 @@
 import { jsonResponse, isAdminEmail, verifySessionToken } from "../../_lib/security.js";
 import { getUserRoles } from "../../_lib/user-roles.js";
 import { getRbacPolicy, resolveUserPermissions } from "../../_lib/auth/rbac-service.js";
+import { resolveClientAccessContextPsql } from "../../_lib/repos/client-repo.js";
 
 function extractSessionToken(request) {
   const authHeader = request.headers.get("authorization") || "";
@@ -70,6 +71,21 @@ export async function onRequestGet(context) {
   const permissions = resolveUserPermissions(roles, policy, isEnvAdmin);
   const canAccessAdmin = isEnvAdmin || roles.includes("admin") || roles.includes("super_user");
 
+  let clientContext = null;
+  if (roles.includes("client") || canAccessAdmin) {
+    try {
+      const ctx = await resolveClientAccessContextPsql(env, email);
+      if (ctx) {
+        clientContext = {
+          isEiu: Boolean(ctx.isEiu),
+          userType: ctx.isEiu ? "staff" : "industry"
+        };
+      }
+    } catch (_) {
+      clientContext = null;
+    }
+  }
+
   return jsonResponse({
     success: true,
     authenticated: true,
@@ -77,6 +93,7 @@ export async function onRequestGet(context) {
     roles,
     permissions,
     canAccessAdmin,
+    clientContext,
     expiresAt: new Date(verified.session.exp * 1000).toISOString()
   });
 }

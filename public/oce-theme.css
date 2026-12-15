@@ -108,32 +108,33 @@ textarea {
   font-family: var(--pd-body-font) !important;
 }
 
-/* Ensure headings inside dark legacy headers and modals remain white */
+/* Ensure headings inside dark headers and dark modals remain white */
 header h1,
 header h2,
 header h3,
 header h4,
 header h5,
 header h6,
+.modal-header.bg-primary h1,
+.modal-header.bg-primary h2,
+.modal-header.bg-primary h3,
+.modal-header.bg-primary h4,
+.modal-header.bg-primary h5,
+.modal-header.bg-primary h6,
+.modal-header.bg-primary .modal-title,
+.modal-header.bg-dark .modal-title {
+  color: var(--c-white) !important;
+}
+
+/* Preserve dark heading contrast inside default/light modal headers */
 .modal-header h1,
 .modal-header h2,
 .modal-header h3,
 .modal-header h4,
 .modal-header h5,
-.modal-header h6 {
-  color: var(--c-white) !important;
-}
-
-/* Preserve dark heading contrast inside light/white modal headers (e.g. #formsModal) */
-.modal-header.bg-white h1,
-.modal-header.bg-white h2,
-.modal-header.bg-white h3,
-.modal-header.bg-white h4,
-.modal-header.bg-white h5,
-.modal-header.bg-white h6,
-.modal-header.bg-white .modal-title,
-.modal-header.bg-light .modal-title {
-  color: var(--c-deep-navy) !important;
+.modal-header h6,
+.modal-header .modal-title {
+  color: var(--c-deep-navy);
 }
 
 /* 4. Unified OCE Header (64px, Deep Navy, sticky) */
@@ -685,7 +686,11 @@ html.auth-checking #loginCard {
 }
 
 .pd-page-title h2 {
-  margin: 0;
+  margin: 0 !important;
+  font-size: 1.5rem !important;
+  font-weight: 700 !important;
+  line-height: 1.2 !important;
+  letter-spacing: -0.02em !important;
   color: var(--c-deep-navy) !important;
 }
 

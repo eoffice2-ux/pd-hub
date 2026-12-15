@@ -298,7 +298,20 @@ export async function getClientTraineesPsql(env, email, options = {}) {
     if (r.trainee_id) traineeIdentifierSet.add(String(r.trainee_id).toLowerCase().trim());
   });
   const traineeIds = Array.from(traineeIdentifierSet);
+  const warnings = [];
   let courseHistoryMap = new Map();
+
+  // Map every identifier (email or code) to a canonical key per trainee so
+  // SECTION_ATTENDEE (code or email) joins cleanly with CHECKIN_LOG / FB_SUBMISSIONS (email).
+  const identToCanonical = new Map();
+  rawTrainees.forEach(r => {
+    const emailKey = String(r.email || "").toLowerCase().trim();
+    const codeKey = String(r.trainee_id || "").toLowerCase().trim();
+    const canonical = emailKey || codeKey;
+    if (!canonical) return;
+    if (emailKey) identToCanonical.set(emailKey, canonical);
+    if (codeKey) identToCanonical.set(codeKey, canonical);
+  });
 
   if (traineeIds.length > 0) {
     try {
@@ -307,7 +320,7 @@ export async function getClientTraineesPsql(env, email, options = {}) {
         SELECT 
           LOWER(TRIM(sa."trainee id"::text)) AS trainee_id,
           LOWER(TRIM(sa."section id"::text)) AS section_id,
-          COALESCE(sa."certificate status", '') AS certificate_link
+          COALESCE(NULLIF(sa."certificate file issued", ''), NULLIF(sa."cert file id", ''), '') AS certificate_link
         FROM public."pdc_section attendee management" sa
         WHERE LOWER(TRIM(sa."trainee id"::text)) = ANY($1::text[])
           AND COALESCE(LOWER(TRIM(sa."registration status"::text)), '') <> 'withdrawn'
@@ -322,9 +335,9 @@ export async function getClientTraineesPsql(env, email, options = {}) {
           const secRes = await queryPostgres(env, `
             SELECT 
               LOWER(TRIM(sm."section id"::text)) AS section_id,
-              COALESCE(NULLIF(sm."section name en", ''), sm."section name", sm."section id") AS section_name,
+              COALESCE(NULLIF(sm."section name en", ''), sm."section id") AS section_name,
               sm."course id" AS course_id,
-              COALESCE(NULLIF(cm."course name en", ''), cm."course name", sm."section name en", sm."section name", sm."course id") AS course_name,
+              COALESCE(NULLIF(cm."course name en", ''), cm."course name", sm."section name en", sm."course id") AS course_name,
               COALESCE(sm."section date"::text, '') AS learning_start,
               COALESCE(sm."section status", '') AS section_status
             FROM public."pdc_section management" sm
@@ -338,72 +351,106 @@ export async function getClientTraineesPsql(env, email, options = {}) {
         }
       }
 
-      // 3. Check-in slot plans & logs
+      // 3. Check-in slot plans & logs (elapsed/open slots only: checkin date <= today in Asia/Ho_Chi_Minh)
       const planCountMap = new Map();
-      const logCountMap = new Map();
+      const logSlotsBySecAndTrainee = new Map();
       if (enrolledSectionIds.length > 0) {
         try {
           const planRes = await queryPostgres(env, `
             SELECT LOWER(TRIM("section id"::text)) AS sec_id, COUNT(*)::int AS total_slots
             FROM public."pdc_section checkin management"
             WHERE LOWER(TRIM("section id"::text)) = ANY($1::text[])
+              AND "checkin date" IS NOT NULL
+              AND "checkin date" <= (NOW() AT TIME ZONE 'Asia/Ho_Chi_Minh')::date
             GROUP BY LOWER(TRIM("section id"::text))
           `, [enrolledSectionIds]);
           (planRes.rows || []).forEach(p => planCountMap.set(p.sec_id, Number(p.total_slots || 0)));
 
           const logRes = await queryPostgres(env, `
-            SELECT LOWER(TRIM("section id"::text)) AS sec_id, LOWER(TRIM("trainee id"::text)) AS tr_id, COUNT(DISTINCT "checkin slot id")::int AS checked_slots
-            FROM public."pdc_section checkin log"
-            WHERE LOWER(TRIM("section id"::text)) = ANY($1::text[])
-              AND LOWER(TRIM("trainee id"::text)) = ANY($2::text[])
-            GROUP BY LOWER(TRIM("section id"::text)), LOWER(TRIM("trainee id"::text))
+            SELECT
+              LOWER(TRIM(cl."section id"::text)) AS sec_id,
+              LOWER(TRIM(cl."trainee id"::text)) AS tr_id,
+              TRIM(cl."checkin slot id"::text) AS slot_id
+            FROM public."pdc_section checkin log" cl
+            INNER JOIN public."pdc_section checkin management" cp
+              ON LOWER(TRIM(cp."section id"::text)) = LOWER(TRIM(cl."section id"::text))
+             AND TRIM(cp."checkin slot id"::text) = TRIM(cl."checkin slot id"::text)
+            WHERE LOWER(TRIM(cl."section id"::text)) = ANY($1::text[])
+              AND LOWER(TRIM(cl."trainee id"::text)) = ANY($2::text[])
+              AND cp."checkin date" IS NOT NULL
+              AND cp."checkin date" <= (NOW() AT TIME ZONE 'Asia/Ho_Chi_Minh')::date
           `, [enrolledSectionIds, traineeIds]);
-          (logRes.rows || []).forEach(l => logCountMap.set(`${l.sec_id}:${l.tr_id}`, Number(l.checked_slots || 0)));
+          (logRes.rows || []).forEach(l => {
+            const canon = identToCanonical.get(l.tr_id) || l.tr_id;
+            const key = `${l.sec_id}:${canon}`;
+            if (!logSlotsBySecAndTrainee.has(key)) logSlotsBySecAndTrainee.set(key, new Set());
+            if (l.slot_id) logSlotsBySecAndTrainee.get(key).add(l.slot_id);
+          });
         } catch (eCheckin) {
-          console.warn("Notice: could not query checkin logs:", eCheckin.message);
+          console.error("Error querying checkin logs:", eCheckin.message);
+          warnings.push(`checkin_query: ${eCheckin.message}`);
         }
       }
 
-      // 4. Feedback forms & submissions
+      // 4. Feedback forms (active only) & submissions (join on sf."id")
       const formCountMap = new Map();
-      const subCountMap = new Map();
+      const subMapsBySecAndTrainee = new Map();
       if (enrolledSectionIds.length > 0) {
         try {
           const formRes = await queryPostgres(env, `
-            SELECT LOWER(TRIM("section id"::text)) AS sec_id, COUNT(*)::int AS total_forms
-            FROM public.pdc_fb_sectionforms
-            WHERE LOWER(TRIM("section id"::text)) = ANY($1::text[])
-            GROUP BY LOWER(TRIM("section id"::text))
+            SELECT LOWER(TRIM(sf."section id"::text)) AS sec_id, COUNT(*)::int AS total_forms
+            FROM public.pdc_fb_sectionforms sf
+            LEFT JOIN public.pdc_fb_forms f
+              ON TRIM(f.form_id::text) = TRIM(sf."form_id"::text)
+            WHERE LOWER(TRIM(sf."section id"::text)) = ANY($1::text[])
+              AND COALESCE(LOWER(TRIM(f.is_active::text)), 'true') <> 'false'
+            GROUP BY LOWER(TRIM(sf."section id"::text))
           `, [enrolledSectionIds]);
           (formRes.rows || []).forEach(f => formCountMap.set(f.sec_id, Number(f.total_forms || 0)));
 
           const subRes = await queryPostgres(env, `
-            SELECT LOWER(TRIM(sf."section id"::text)) AS sec_id, LOWER(TRIM(sub."trainee_id"::text)) AS tr_id, COUNT(DISTINCT sub."mapping_id")::int AS submitted_forms
+            SELECT
+              LOWER(TRIM(sf."section id"::text)) AS sec_id,
+              LOWER(TRIM(sub."trainee_id"::text)) AS tr_id,
+              LOWER(TRIM(sub."mapping_id"::text)) AS mapping_id
             FROM public.pdc_fb_submissions sub
-            JOIN public.pdc_fb_sectionforms sf
-              ON LOWER(TRIM(COALESCE(sf."mapping id"::text, sf."mapping_id"::text, sf."id"::text))) = LOWER(TRIM(sub."mapping_id"::text))
+            INNER JOIN public.pdc_fb_sectionforms sf
+              ON LOWER(TRIM(sf."id"::text)) = LOWER(TRIM(sub."mapping_id"::text))
+            LEFT JOIN public.pdc_fb_forms f
+              ON TRIM(f.form_id::text) = TRIM(sf."form_id"::text)
             WHERE LOWER(TRIM(sf."section id"::text)) = ANY($1::text[])
               AND LOWER(TRIM(sub."trainee_id"::text)) = ANY($2::text[])
-            GROUP BY LOWER(TRIM(sf."section id"::text)), LOWER(TRIM(sub."trainee_id"::text))
+              AND COALESCE(LOWER(TRIM(f.is_active::text)), 'true') <> 'false'
           `, [enrolledSectionIds, traineeIds]);
-          (subRes.rows || []).forEach(s => subCountMap.set(`${s.sec_id}:${s.tr_id}`, Number(s.submitted_forms || 0)));
+          (subRes.rows || []).forEach(s => {
+            const canon = identToCanonical.get(s.tr_id) || s.tr_id;
+            const key = `${s.sec_id}:${canon}`;
+            if (!subMapsBySecAndTrainee.has(key)) subMapsBySecAndTrainee.set(key, new Set());
+            if (s.mapping_id) subMapsBySecAndTrainee.get(key).add(s.mapping_id);
+          });
         } catch (eFb) {
-          console.warn("Notice: could not query feedback submissions:", eFb.message);
+          console.error("Error querying feedback submissions:", eFb.message);
+          warnings.push(`feedback_query: ${eFb.message}`);
         }
       }
 
-      // 5. Combine into courseHistoryMap
+      // 5. Combine into courseHistoryMap keyed by canonical trainee identifier
+      const seenSecPerCanon = new Set();
       attendeeRows.forEach(att => {
-        const tid = att.trainee_id;
+        const canon = identToCanonical.get(att.trainee_id) || att.trainee_id;
         const sid = att.section_id;
+        const dedupKey = `${canon}::${sid}`;
+        if (seenSecPerCanon.has(dedupKey)) return;
+        seenSecPerCanon.add(dedupKey);
+
         const sec = sectionInfoMap.get(sid) || {};
         const totalSlots = planCountMap.get(sid) || 0;
-        const checkedSlots = logCountMap.get(`${sid}:${tid}`) || 0;
+        const checkedSlots = Math.min(totalSlots, logSlotsBySecAndTrainee.get(`${sid}:${canon}`)?.size || 0);
         const totalSurveys = formCountMap.get(sid) || 0;
-        const submittedSurveys = subCountMap.get(`${sid}:${tid}`) || 0;
+        const submittedSurveys = Math.min(totalSurveys, subMapsBySecAndTrainee.get(`${sid}:${canon}`)?.size || 0);
 
         const row = {
-          trainee_id: tid,
+          trainee_id: canon,
           section_id: sid,
           section_name: sec.section_name || sid,
           course_id: sec.course_id || "",
@@ -418,11 +465,12 @@ export async function getClientTraineesPsql(env, email, options = {}) {
           certificate_link: att.certificate_link || ""
         };
 
-        if (!courseHistoryMap.has(tid)) courseHistoryMap.set(tid, []);
-        courseHistoryMap.get(tid).push(row);
+        if (!courseHistoryMap.has(canon)) courseHistoryMap.set(canon, []);
+        courseHistoryMap.get(canon).push(row);
       });
     } catch (e) {
-      console.warn("Notice: could not load course history details for trainees:", e.message);
+      console.error("Error loading course history details for trainees:", e.message);
+      warnings.push(`history_query: ${e.message}`);
     }
   }
 
@@ -611,6 +659,7 @@ export async function getClientTraineesPsql(env, email, options = {}) {
 
   return {
     ok: true,
+    warnings: warnings.length > 0 ? warnings : undefined,
     clientInfo: {
       clientId,
       clientNameVn,

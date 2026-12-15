@@ -701,8 +701,12 @@ function renderCards() {
   container.innerHTML = filtered
     .map((sec) => {
       const regCount = sec.registeredCount || 0;
+      const isWalkinCheckin = sec.checkinRate === null;
+      const isWalkinFeedback = sec.feedbackRate === null;
       const checkinPercent = regCount > 0 ? Math.round(((sec.checkinCount || 0) / regCount) * 100) : 0;
       const feedbackPercent = regCount > 0 ? Math.round(((sec.feedbackCount || 0) / regCount) * 100) : 0;
+      const checkinRateLabel = isWalkinCheckin ? `— (${sec.checkinCount || 0}/0)` : `${checkinPercent}% (${sec.checkinCount || 0}/${regCount})`;
+      const feedbackRateLabel = isWalkinFeedback ? `— (${sec.feedbackCount || 0}/0)` : `${feedbackPercent}% (${sec.feedbackCount || 0}/${regCount})`;
       const stBadge = String(sec.status).toLowerCase();
       const isOpen =
         (stBadge.includes("open") ||
@@ -736,7 +740,7 @@ function renderCards() {
           </div>
           <div class="rate-label">
             <span>Tỉ lệ điểm danh:</span>
-            <span class="text-primary fw-bold">${checkinPercent}% (${sec.checkinCount || 0}/${regCount})</span>
+            <span class="text-primary fw-bold">${checkinRateLabel}</span>
           </div>
           <div class="progress">
             <div class="progress-bar progress-bar-checkin" style="width: ${checkinPercent}%"></div>
@@ -744,7 +748,7 @@ function renderCards() {
           
           <div class="rate-label">
             <span>Tỉ lệ feedback:</span>
-            <span class="text-info fw-bold">${feedbackPercent}% (${sec.feedbackCount || 0}/${regCount})</span>
+            <span class="text-info fw-bold">${feedbackRateLabel}</span>
           </div>
           <div class="progress mb-0">
             <div class="progress-bar progress-bar-feedback" style="width: ${feedbackPercent}%"></div>
@@ -1546,9 +1550,9 @@ function renderReportTab() {
   const sec = currentModalSection;
   const regCount = sec.registeredCount || 0;
   const checkinCount = sec.checkinCount || 0;
-  const checkinRate = Math.round((sec.checkinRate || 0) * 100);
+  const checkinRateStr = sec.checkinRate === null ? "—" : `${Math.round((sec.checkinRate || 0) * 100)}%`;
   const feedbackCount = sec.feedbackCount || 0;
-  const feedbackRate = Math.round((sec.feedbackRate || 0) * 100);
+  const feedbackRateStr = sec.feedbackRate === null ? "—" : `${Math.round((sec.feedbackRate || 0) * 100)}%`;
 
   // 1. Calculate checkin breakdown
   let totalChecked = 0;
@@ -1656,13 +1660,13 @@ function renderReportTab() {
         </div>
         <div class="col-6 col-md-3">
           <div class="rpt-kpi-card">
-            <div class="rpt-kpi-val text-success">${checkinRate}%</div>
+            <div class="rpt-kpi-val text-success">${checkinRateStr}</div>
             <div class="rpt-kpi-lbl">Điểm danh / Check-in</div>
           </div>
         </div>
         <div class="col-6 col-md-3">
           <div class="rpt-kpi-card">
-            <div class="rpt-kpi-val text-info">${feedbackRate}%</div>
+            <div class="rpt-kpi-val text-info">${feedbackRateStr}</div>
             <div class="rpt-kpi-lbl">Khảo sát / Feedback</div>
           </div>
         </div>
@@ -1682,7 +1686,7 @@ function renderReportTab() {
         <div class="rpt-card rpt-avoid-break h-100 mb-0">
           <h6 class="fw-bold text-dark mb-3"><i class="fas fa-user-check me-2 text-success"></i>1. Tỉ lệ điểm danh / Attendance Summary</h6>
           <div class="d-flex align-items-center justify-content-center mb-3">
-            ${svgPie({ slices: checkinDonutSlices, size: 160, isDonut: true, centerLabel: `${checkinRate}%`, centerSub: "Hoàn thành" })}
+            ${svgPie({ slices: checkinDonutSlices, size: 160, isDonut: true, centerLabel: checkinRateStr, centerSub: "Hoàn thành" })}
           </div>
           <hr class="my-3 opacity-25">
           <div class="small fw-bold text-secondary mb-2">Chi tiết từng ca điểm danh:</div>
@@ -1695,7 +1699,7 @@ function renderReportTab() {
         <div class="rpt-card rpt-avoid-break h-100 mb-0">
           <h6 class="fw-bold text-dark mb-3"><i class="fas fa-poll me-2 text-info"></i>2. Tỉ lệ khảo sát / Feedback Participation</h6>
           <div class="d-flex align-items-center justify-content-center mb-3">
-            ${svgPie({ slices: feedbackDonutSlices, size: 160, isDonut: true, centerLabel: `${feedbackRate}%`, centerSub: "Hoàn thành" })}
+            ${svgPie({ slices: feedbackDonutSlices, size: 160, isDonut: true, centerLabel: feedbackRateStr, centerSub: "Hoàn thành" })}
           </div>
           <hr class="my-3 opacity-25">
           <div class="small fw-bold text-secondary mb-2">Chi tiết từng đợt khảo sát:</div>

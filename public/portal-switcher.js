@@ -325,7 +325,20 @@
       `;
 
       if (roles.includes("client") || isAdmin) {
-        navHtml += `<li><a class="ps-item ${isClient ? "active" : ""}" href="/client/"><i class="fas fa-building"></i><span>${escapeHtml(tr("switcher.client", "Cổng Doanh nghiệp"))}</span></a></li>`;
+        let clientCtx = authData?.clientContext;
+        if (clientCtx === undefined) {
+          try {
+            const rawCtx = localStorage.getItem("pd_client_ctx");
+            if (rawCtx) clientCtx = JSON.parse(rawCtx);
+          } catch (_) {}
+        }
+        const clientKey =
+          clientCtx?.isEiu === true
+            ? "switcher.client_staff"
+            : clientCtx?.isEiu === false
+              ? "switcher.client_industry"
+              : "switcher.client_fallback";
+        navHtml += `<li><a class="ps-item ${isClient ? "active" : ""}" href="/client/"><i class="fas fa-building"></i><span>${escapeHtml(tr(clientKey, "Cổng Quản lý Doanh nghiệp"))}</span></a></li>`;
       }
       if (permissions.classroom_view_export || roles.includes("report_viewer") || roles.includes("pdadmin") || isAdmin) {
         navHtml += `<li><a class="ps-item ${isReport ? "active" : ""}" href="/report"><i class="fas fa-chalkboard-teacher"></i><span>${escapeHtml(tr("switcher.report", "Quản lý Lớp học"))}</span></a></li>`;
@@ -405,7 +418,7 @@
         "pdc_trainee_token", "pdc_email",
         "pdhub_session_token", "pdhub_session_email", "pdhub_session_time", "pdhub_session_expires_at",
         "adminSessionToken", "sessionToken", "userRoles", "userEmail", "userName", "pdc_name",
-        "traineeEmail", "clientEmail", "adminEmail"
+        "traineeEmail", "clientEmail", "adminEmail", "pd_client_ctx"
       ];
       keysToClear.forEach((k) => {
         try { localStorage.removeItem(k); } catch (_) {}

@@ -2,7 +2,10 @@ import { registerTranslations } from "/js/shared/i18n.js";
 
 registerTranslations({
   vi: {
-    "client.title": "Cổng Doanh nghiệp",
+    "client.title": "Cổng Quản lý Doanh nghiệp",
+    "client.title_industry": "Cổng Quản lý Doanh nghiệp",
+    "client.title_staff": "Cổng Quản lý Phòng ban",
+    "client.title_fallback": "Cổng Doanh nghiệp & Phòng ban",
     "client.subtitle": "Trung tâm Phát triển Chuyên môn",
     "client.nav.trainees": "Học viên",
     "client.nav.inquiries": "Yêu cầu",
@@ -63,7 +66,10 @@ registerTranslations({
     "client.lbl.pos_major": "Chức Vụ / Bộ Môn:"
   },
   en: {
-    "client.title": "Corporate Portal",
+    "client.title": "Client Portal",
+    "client.title_industry": "Client Portal",
+    "client.title_staff": "Office Portal",
+    "client.title_fallback": "Client & Office Portal",
     "client.subtitle": "Professional Development Hub",
     "client.nav.trainees": "Trainees",
     "client.nav.inquiries": "Inquiries",

@@ -420,9 +420,9 @@ export async function onRequestGet(context) {
         venue,
         registeredCount,
         checkinCount: actualCheckinCount,
-        checkinRate: registeredCount > 0 ? (actualCheckinCount / registeredCount) : 0,
+        checkinRate: registeredCount > 0 ? (actualCheckinCount / registeredCount) : (actualCheckinCount > 0 ? null : 0),
         feedbackCount: actualFeedbackCount,
-        feedbackRate: registeredCount > 0 ? (actualFeedbackCount / registeredCount) : 0,
+        feedbackRate: registeredCount > 0 ? (actualFeedbackCount / registeredCount) : (actualFeedbackCount > 0 ? null : 0),
         slots,
         mappings,
         trainees: traineesList

@@ -131,8 +131,8 @@ small.italic {
   transition: all 0.16s ease;
 }
 .result-item:hover {
-  background: #eef6ff;
-  color: #0056b3;
+  background: var(--st-info-bg);
+  color: var(--c-navy);
 }
 
 /* Static info cards (disable bubble hover) */

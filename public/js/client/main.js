@@ -1,10 +1,28 @@
 import { escapeHtml, safeHttpUrl } from "/js/shared/dom.js";
 import { initScrollReveal } from "/js/shared/scroll-reveal.js";
 import { sendAccessLog } from "/js/shared/access-log.js";
-import { t, applyI18n } from "/js/shared/i18n.js";
+import { t, applyI18n, onLangChange } from "/js/shared/i18n.js";
 import "/js/shared/i18n-client.js";
 
 applyI18n();
+
+function updateClientPortalTitle(isEiuVal) {
+  const titleEl = document.querySelector(".pd-page-title h2");
+  if (!titleEl) return;
+  const key =
+    isEiuVal === true
+      ? "client.title_staff"
+      : isEiuVal === false
+        ? "client.title_industry"
+        : "client.title_fallback";
+  titleEl.setAttribute("data-i18n", key);
+  titleEl.textContent = t(key);
+}
+
+onLangChange(() => {
+  const isEiuVal = typeof window.__clientIsEiu === "boolean" ? window.__clientIsEiu : null;
+  if (isEiuVal !== null) updateClientPortalTitle(isEiuVal);
+});
 
 function showToast(msg, type = "success") {
   let title =
@@ -721,6 +739,14 @@ function renderTraineesView() {
     subtitle.innerHTML = `${escapeHTML(orgLabel)} | Quản lý học viên, tỷ lệ điểm danh & khảo sát${scopeStr}`;
   }
 
+  if (isEiu !== undefined) {
+    window.__clientIsEiu = Boolean(isEiu);
+    updateClientPortalTitle(Boolean(isEiu));
+    try {
+      localStorage.setItem("pd_client_ctx", JSON.stringify({ isEiu: Boolean(isEiu), userType: isEiu ? "staff" : "industry" }));
+    } catch (_) {}
+  }
+
   // Update KPIs
   document.getElementById("kpiTotalTrainees").innerText = summary.totalTrainees ?? 0;
   document.getElementById("kpiTotalEnrollments").innerText = summary.totalEnrollments ?? 0;
@@ -835,6 +861,27 @@ function filterTraineesTable() {
     }
     return true;
   });
+
+  let filtEnrollments = 0;
+  let filtCheckedSlots = 0;
+  let filtTotalSlots = 0;
+  let filtSurveysSub = 0;
+  let filtSurveysReq = 0;
+  filtered.forEach(item => {
+    filtEnrollments += Number(item.totalCourses || 0);
+    filtCheckedSlots += Number(item.attendance?.checkedSlots || 0);
+    filtTotalSlots += Number(item.attendance?.totalSlots || 0);
+    filtSurveysSub += Number(item.surveys?.submitted || 0);
+    filtSurveysReq += Number(item.surveys?.required || 0);
+  });
+  const kpiTotalEl = document.getElementById("kpiTotalTrainees");
+  const kpiEnrollEl = document.getElementById("kpiTotalEnrollments");
+  const kpiAttEl = document.getElementById("kpiAvgAttendance");
+  const kpiSurvEl = document.getElementById("kpiAvgSurvey");
+  if (kpiTotalEl) kpiTotalEl.innerText = filtered.length;
+  if (kpiEnrollEl) kpiEnrollEl.innerText = filtEnrollments;
+  if (kpiAttEl) kpiAttEl.innerText = filtTotalSlots > 0 ? `${Math.round((filtCheckedSlots / filtTotalSlots) * 100)}%` : "—";
+  if (kpiSurvEl) kpiSurvEl.innerText = filtSurveysReq > 0 ? `${Math.round((filtSurveysSub / filtSurveysReq) * 100)}%` : "—";
 
   document.getElementById("traineeCountLabel").innerText = `Đang hiển thị: ${filtered.length} / ${trainees.length} học viên`;
   renderTraineesTable(filtered);
