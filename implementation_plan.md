@@ -310,7 +310,7 @@ flowchart TD
 ### M6: Post-Patch UAT Test Suite, QA Verification & Production Deploy
 - [x] Draft comprehensive **Post-Patch UAT Test Suite** (`doc/UAT_TEST_SUITE.md` + executable `test-script/uat-post-patch.mjs`) covering all 5 UIs (`/`, `/trainee`, `/client`, `/report`, `/admin`), all 5 roles (`trainee`, `client`, `report_viewer`, `admin`, `super_user`), auth flows (OTP, PIN, Google/MS OAuth, `portal-switcher.js`), core workflows (course registration, check-in, survey submit, org disambiguation, client inquiry, report export/print, admin roles/logs/pending-orgs), edge cases, and security checks (`/api/debug/*` disabled in prod).
 - [x] Run full automated test suite + `test-script/uat-post-patch.mjs` from `test-script/`.
-- [ ] Invoke `Independent QA Verifier` subagent against `wrangler pages dev` across all 5 UIs. *(Code/security QA Verifier PASSED; live Chrome DevTools browser check timed out waiting for user Chrome `Allow remote debugging?` prompt.)*
+- [x] Invoke `Independent QA Verifier` subagent against `wrangler pages dev` across all 5 UIs. *(Code/security QA Verifier PASSED; live Chrome UI Verifier PASSED across `/`, `/trainee`, `/client`, `/report`, `/admin` on desktop + `390x844` mobile with 0 console errors.)*
 - [ ] Deploy to Cloudflare Pages (`npx wrangler pages deploy public --branch production`) and verify `/api/health` + core portal flows.
 
 ---
