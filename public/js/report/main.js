@@ -3244,7 +3244,7 @@ async function loadBizDepartments() {
   renderBizDeptCheckboxes();
 }
 
-function renderBizDeptCheckboxes() {
+function renderBizDeptCheckboxes(disabled = false) {
   const container = document.getElementById("bizDeptList");
   if (!container) return;
   const q = String(document.getElementById("bizDeptSearch")?.value || "").trim().toLowerCase();
@@ -3260,10 +3260,10 @@ function renderBizDeptCheckboxes() {
   container.innerHTML = filtered.map((d) => {
     const val = String(d.name || d.id || "").trim();
     const cleanVal = escapeHtml(val);
-    const isChecked = selectedBizDepartments.has(val.toLowerCase()) || selectedBizDepartments.has(String(d.id || "").toLowerCase().trim());
+    const isChecked = !disabled && (selectedBizDepartments.has(val.toLowerCase()) || selectedBizDepartments.has(String(d.id || "").toLowerCase().trim()));
     return `
-      <label class="small border rounded-pill px-2 py-1 bg-light d-inline-flex align-items-center gap-1 mb-0" style="cursor:pointer;">
-        <input type="checkbox" class="form-check-input mt-0 biz-dept-chk" value="${cleanVal}" ${isChecked ? "checked" : ""} onchange="onBizDeptToggle(this.value, this.checked)" />
+      <label class="small border rounded-pill px-2 py-1 bg-light d-inline-flex align-items-center gap-1 mb-0" style="cursor:${disabled ? "not-allowed" : "pointer"};">
+        <input type="checkbox" class="form-check-input mt-0 biz-dept-chk" value="${cleanVal}" ${isChecked ? "checked" : ""} ${disabled ? "disabled" : ""} onchange="onBizDeptToggle(this.value, this.checked)" />
         <span>${cleanVal}</span>
       </label>
     `;
@@ -3277,8 +3277,60 @@ function onBizDeptToggle(val, checked) {
   else selectedBizDepartments.delete(key);
 }
 
+function isEiuOrganization(companyId, companyName) {
+  const cid = String(companyId || "").trim().toUpperCase();
+  const cname = String(companyName || "").trim().toUpperCase();
+  return (
+    cid === "EIU" ||
+    cid.includes("EASTERN") ||
+    cid.includes("MIỀN ĐÔNG") ||
+    cname === "EIU" ||
+    cname.includes("EASTERN INTERNATIONAL") ||
+    cname.includes("MIỀN ĐÔNG")
+  );
+}
+
+function syncBizClientScopeState() {
+  const compInput = document.getElementById("bizRoleCompany");
+  const isEiu = isEiuOrganization(
+    compInput?.dataset?.companyId,
+    compInput?.dataset?.companyName || compInput?.value
+  );
+  const ind = document.getElementById("bizScopeTypeIndustry");
+  const stf = document.getElementById("bizScopeTypeStaff");
+  const stu = document.getElementById("bizScopeTypeStudent");
+  const deptBox = document.getElementById("bizDeptBox");
+  const deptSearch = document.getElementById("bizDeptSearch");
+
+  if (isEiu) {
+    if (ind) { ind.checked = false; ind.disabled = true; }
+    if (stf) stf.disabled = false;
+    if (stu) stu.disabled = false;
+    if (stf && stu && !stf.checked && !stu.checked) {
+      stf.checked = true;
+      stu.checked = true;
+    }
+    if (deptBox) deptBox.classList.remove("opacity-50");
+    if (deptSearch) deptSearch.disabled = false;
+    renderBizDeptCheckboxes(false);
+  } else {
+    if (ind) { ind.checked = true; ind.disabled = true; }
+    if (stf) { stf.checked = false; stf.disabled = true; }
+    if (stu) { stu.checked = false; stu.disabled = true; }
+    selectedBizDepartments.clear();
+    if (deptBox) deptBox.classList.add("opacity-50");
+    if (deptSearch) { deptSearch.value = ""; deptSearch.disabled = true; }
+    renderBizDeptCheckboxes(true);
+  }
+}
+
 function filterBizDepartments() {
-  renderBizDeptCheckboxes();
+  const compInput = document.getElementById("bizRoleCompany");
+  const isEiu = isEiuOrganization(
+    compInput?.dataset?.companyId,
+    compInput?.dataset?.companyName || compInput?.value
+  );
+  renderBizDeptCheckboxes(!isEiu);
 }
 
 function getSelectedBizTypes() {
@@ -3298,20 +3350,26 @@ function setSelectedBizTypes(typesArray = ["Industry"]) {
   if (ind) ind.checked = isAll || set.has("industry") || set.size === 0;
   if (stf) stf.checked = isAll || set.has("staff");
   if (stu) stu.checked = isAll || set.has("student");
-  toggleBizDeptBox();
 }
 
 function toggleBizDeptBox() {
-  const box = document.getElementById("bizDeptBox");
-  const showDept = Boolean(document.getElementById("bizScopeTypeStaff")?.checked || document.getElementById("bizScopeTypeStudent")?.checked);
-  if (box) box.classList.toggle("d-none", !showDept);
+  // #bizDeptBox remains visible; syncBizClientScopeState controls enabled/muted state
 }
 
 function toggleBizClientCompanyBox() {
   const box = document.getElementById("bizClientCompanyBox");
   const isClient = Boolean(document.getElementById("bizChkClient")?.checked);
   if (box) box.classList.toggle("d-none", !isClient);
-  if (isClient) toggleBizDeptBox();
+  if (isClient) {
+    const em = String(document.getElementById("bizRoleEmail")?.value || "").trim().toLowerCase();
+    const compInput = document.getElementById("bizRoleCompany");
+    if (em.endsWith("@eiu.edu.vn") && compInput && !compInput.value.trim()) {
+      compInput.value = "Eastern International University";
+      compInput.dataset.companyId = "EIU";
+      compInput.dataset.companyName = "Eastern International University";
+    }
+    syncBizClientScopeState();
+  }
 }
 
 function searchBizOrganizations(query) {
@@ -3321,6 +3379,7 @@ function searchBizOrganizations(query) {
     delete input.dataset.companyId;
     delete input.dataset.companyName;
   }
+  syncBizClientScopeState();
   if (!resultsEl) return;
   const q = String(query || "").trim();
   if (q.length < 2) {
@@ -3356,6 +3415,7 @@ function searchBizOrganizations(query) {
             input.dataset.companyName = btn.dataset.cname || "";
           }
           resultsEl.classList.add("d-none");
+          syncBizClientScopeState();
         });
       });
     } catch (_) {
@@ -3397,20 +3457,20 @@ function renderBusinessRolesTable(users) {
       const chkViewer = document.getElementById("bizChkReportViewer");
       if (chkClient) chkClient.checked = rList.includes("client");
       if (chkViewer) chkViewer.checked = rList.includes("report_viewer");
-      const sc = u.clientScope || null;
-      const types = Array.isArray(sc?.traineeTypes)
-        ? sc.traineeTypes
-        : (sc?.traineeType ? [sc.traineeType] : ["Industry"]);
-      selectedBizDepartments = new Set((sc?.departments || []).map((d) => String(d || "").trim().toLowerCase()).filter(Boolean));
-      setSelectedBizTypes(types);
-      renderBizDeptCheckboxes();
-      toggleBizClientCompanyBox();
       const compInput = document.getElementById("bizRoleCompany");
       if (compInput) {
         compInput.value = u.companyName || "";
         compInput.dataset.companyId = u.companyId || "";
         compInput.dataset.companyName = u.companyName || "";
       }
+      const sc = u.clientScope || null;
+      const types = Array.isArray(sc?.traineeTypes)
+        ? sc.traineeTypes
+        : (sc?.traineeType ? [sc.traineeType] : ["Industry"]);
+      selectedBizDepartments = new Set((sc?.departments || []).map((d) => String(d || "").trim().toLowerCase()).filter(Boolean));
+      setSelectedBizTypes(types);
+      toggleBizClientCompanyBox();
+      if (chkClient?.checked) syncBizClientScopeState();
     });
   });
   tbody.querySelectorAll(".js-revoke-biz-role").forEach((btn) => {
@@ -3455,23 +3515,31 @@ async function saveBusinessRoles(btn) {
   if (document.getElementById("bizChkReportViewer")?.checked) roles.push("report_viewer");
   if (!email || roles.length === 0) return showStaffModalMsg("businessRolesMsg", "Email and at least one business role are required.");
   const compInput = document.getElementById("bizRoleCompany");
-  const companyId = roles.includes("client") ? (compInput?.dataset?.companyId || "") : "";
-  const companyName = roles.includes("client") ? (compInput?.dataset?.companyName || compInput?.value?.trim() || "") : "";
+  let companyId = roles.includes("client") ? (compInput?.dataset?.companyId || "") : "";
+  let companyName = roles.includes("client") ? (compInput?.dataset?.companyName || compInput?.value?.trim() || "") : "";
   let clientScope = null;
   if (roles.includes("client")) {
-    const selectedTypes = getSelectedBizTypes();
-    const resolvedTypes = selectedTypes.length > 0 ? selectedTypes : ["Industry"];
-    const includeDepts = resolvedTypes.includes("Staff") || resolvedTypes.includes("Student");
-    const depts = includeDepts
-      ? cachedBizDepartments
-          .filter((d) => selectedBizDepartments.has(String(d.name || "").trim().toLowerCase()) || selectedBizDepartments.has(String(d.id || "").trim().toLowerCase()))
-          .map((d) => d.name || d.id)
-      : [];
-    clientScope = {
-      traineeTypes: resolvedTypes,
-      traineeType: resolvedTypes.length === 1 ? resolvedTypes[0] : "all",
-      departments: depts
-    };
+    const isEiu = isEiuOrganization(companyId, companyName);
+    if (isEiu) {
+      companyId = "EIU";
+      companyName = "Eastern International University";
+      const eiuTypes = getSelectedBizTypes().filter((t) => t === "Staff" || t === "Student");
+      const resolvedTypes = eiuTypes.length > 0 ? eiuTypes : ["Staff", "Student"];
+      const depts = cachedBizDepartments
+        .filter((d) => selectedBizDepartments.has(String(d.name || "").trim().toLowerCase()) || selectedBizDepartments.has(String(d.id || "").trim().toLowerCase()))
+        .map((d) => d.name || d.id);
+      clientScope = {
+        traineeTypes: resolvedTypes,
+        traineeType: resolvedTypes.length === 1 ? resolvedTypes[0] : "all",
+        departments: depts
+      };
+    } else {
+      clientScope = {
+        traineeTypes: ["Industry"],
+        traineeType: "Industry",
+        departments: []
+      };
+    }
   }
   if (btn) btn.disabled = true;
   try {

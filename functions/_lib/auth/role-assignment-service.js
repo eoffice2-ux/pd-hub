@@ -4,6 +4,19 @@ import { deleteUserRole, getUserRoles, setUserRoles } from "../user-roles.js";
 export const ALLOWED_BUSINESS_ROLES = ["client", "report_viewer"];
 export const PRIVILEGED_ROLES = ["pdadmin", "admin", "super_user"];
 
+export function isEiuOrganization(companyId, companyName) {
+  const cid = String(companyId || "").trim().toUpperCase();
+  const cname = String(companyName || "").trim().toUpperCase();
+  return (
+    cid === "EIU" ||
+    cid.includes("EASTERN") ||
+    cid.includes("MIỀN ĐÔNG") ||
+    cname === "EIU" ||
+    cname.includes("EASTERN INTERNATIONAL") ||
+    cname.includes("MIỀN ĐÔNG")
+  );
+}
+
 export function isPrivilegedCaller(auth) {
   return Boolean(
     auth?.isEnvAdmin ||
@@ -57,10 +70,52 @@ export async function assignUserRolesShared(env, auth, body = {}) {
     }
   }
 
+  let companyId = String(body.companyId || "").trim();
+  let companyName = String(body.companyName || "").trim();
+  let clientScope = body.clientScope || null;
+
+  if (requestedRoles.includes("client")) {
+    if (!companyId && !companyName && targetEmail.endsWith("@eiu.edu.vn")) {
+      companyId = "EIU";
+      companyName = "Eastern International University";
+    }
+    if (isEiuOrganization(companyId, companyName)) {
+      companyId = "EIU";
+      companyName = "Eastern International University";
+      const rawTypes = Array.isArray(clientScope?.traineeTypes)
+        ? clientScope.traineeTypes
+        : (clientScope?.traineeType ? [clientScope.traineeType] : []);
+      const filteredTypes = Array.from(new Set(
+        rawTypes
+          .map((t) => String(t || "").trim())
+          .filter((t) => t === "Staff" || t === "Student")
+      ));
+      const eiuTypes = filteredTypes.length > 0 ? filteredTypes : ["Staff", "Student"];
+      const depts = Array.isArray(clientScope?.departments)
+        ? clientScope.departments.map((d) => String(d || "").trim()).filter(Boolean)
+        : [];
+      clientScope = {
+        traineeTypes: eiuTypes,
+        traineeType: eiuTypes.length === 1 ? eiuTypes[0] : "all",
+        departments: depts
+      };
+    } else {
+      clientScope = {
+        traineeTypes: ["Industry"],
+        traineeType: "Industry",
+        departments: []
+      };
+    }
+  } else {
+    companyId = "";
+    companyName = "";
+    clientScope = null;
+  }
+
   const result = await setUserRoles(env, targetEmail, requestedRoles, callerEmail, {
-    companyId: String(body.companyId || "").trim(),
-    companyName: String(body.companyName || "").trim(),
-    clientScope: body.clientScope || null
+    companyId,
+    companyName,
+    clientScope
   });
 
   return { ok: true, status: 200, targetEmail, requestedRoles, result };
