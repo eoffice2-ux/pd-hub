@@ -25,6 +25,7 @@ export async function onRequestGet(context) {
       roles,
       companyId: u.companyId || "",
       companyName: u.companyName || "",
+      clientScope: u.clientScope || null,
       assignedBy: u.assignedBy || "",
       assignedAt: u.assignedAt || "",
       editable: callerIsAdmin || !hasPrivileged

@@ -550,18 +550,28 @@
                 <button type="button" class="btn btn-primary btn-sm w-100 fw-semibold" onclick="saveBusinessRoles(this)">Save Roles</button>
               </div>
             </div>
-            <div id="bizClientCompanyBox" class="row g-2 mb-3 p-2 bg-light border rounded-3 d-none">
-              <div class="col-md-7 position-relative">
-                <label for="bizRoleCompany" class="form-label small fw-bold mb-1">Client Organization</label>
-                <input type="text" id="bizRoleCompany" class="form-control form-control-sm" placeholder="Search organization..." oninput="searchBizOrganizations(this.value)" autocomplete="off" />
-                <div id="bizRoleCompanyResults" class="list-group position-absolute w-100 shadow-sm d-none" style="z-index: 1080; max-height: 180px; overflow-y: auto;"></div>
+            <div id="bizClientCompanyBox" class="mb-3 p-3 bg-light border rounded-3 d-none">
+              <div class="row g-2 mb-2">
+                <div class="col-md-6 position-relative">
+                  <label for="bizRoleCompany" class="form-label small fw-bold mb-1">Client Organization</label>
+                  <input type="text" id="bizRoleCompany" class="form-control form-control-sm" placeholder="Search organization..." oninput="searchBizOrganizations(this.value)" autocomplete="off" />
+                  <div id="bizRoleCompanyResults" class="list-group position-absolute w-100 shadow-sm d-none" style="z-index: 1080; max-height: 180px; overflow-y: auto;"></div>
+                </div>
+                <div class="col-md-6">
+                  <label class="form-label small fw-bold mb-1">Phạm vi Đối tượng (Industry / Staff / Student)</label>
+                  <div class="d-flex flex-wrap gap-3 pt-1">
+                    <label class="small"><input type="checkbox" id="bizScopeTypeIndustry" value="Industry" checked onchange="toggleBizDeptBox()" /> Industry</label>
+                    <label class="small"><input type="checkbox" id="bizScopeTypeStaff" value="Staff" onchange="toggleBizDeptBox()" /> Staff</label>
+                    <label class="small"><input type="checkbox" id="bizScopeTypeStudent" value="Student" onchange="toggleBizDeptBox()" /> Student</label>
+                  </div>
+                </div>
               </div>
-              <div class="col-md-5">
-                <label for="bizRoleClientScope" class="form-label small fw-bold mb-1">Client Scope</label>
-                <select id="bizRoleClientScope" class="form-select form-select-sm">
-                  <option value="specific">Specific Organization</option>
-                  <option value="all">All Organizations</option>
-                </select>
+              <div id="bizDeptBox" class="mt-2 pt-2 border-top d-none">
+                <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-1">
+                  <label class="form-label small fw-bold mb-0">Khoa / Phòng ban EIU (Chọn 1 hoặc nhiều đơn vị)</label>
+                  <input type="text" id="bizDeptSearch" class="form-control form-control-sm" style="max-width: 240px;" placeholder="Tìm Khoa / Phòng ban..." oninput="filterBizDepartments()" />
+                </div>
+                <div id="bizDeptList" class="border rounded-2 p-2 bg-white d-flex flex-wrap gap-2" style="max-height: 150px; overflow-y: auto;"></div>
               </div>
             </div>
             <div class="mb-2">
@@ -1003,6 +1013,28 @@
             <button type="button" id="btnAssistedCheckinSubmit" class="btn btn-success btn-sm w-100 fw-bold" onclick="submitAssistedCheckin(this)" data-i18n="report.checkin.submit">
               Lưu thay đổi điểm danh
             </button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- REMOVE REGISTERED TRAINEE CONFIRM MODAL (Stacked above #classDetailModal) -->
+    <div class="modal fade" id="removeRegConfirmModal" tabindex="-1" aria-hidden="true">
+      <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content">
+          <div class="modal-header bg-danger text-white">
+            <h5 class="modal-title"><i class="fas fa-user-minus me-2"></i><span data-i18n="report.reg.remove_title">Xóa học viên khỏi lớp</span></h5>
+            <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+          </div>
+          <div class="modal-body p-4">
+            <div id="removeRegMsg" class="alert d-none small py-2 px-3 mb-3"></div>
+            <p id="removeRegPrompt" class="small mb-3"></p>
+            <div class="d-flex justify-content-end gap-2">
+              <button type="button" class="btn btn-sm btn-outline-secondary" data-bs-dismiss="modal" data-i18n="common.cancel">Hủy</button>
+              <button type="button" id="btnConfirmRemoveReg" class="btn btn-sm btn-danger fw-semibold" onclick="confirmRemoveReg(this)">
+                <i class="fas fa-trash-alt me-1"></i><span data-i18n="report.reg.remove_confirm">Xác nhận xóa</span>
+              </button>
+            </div>
           </div>
         </div>
       </div>

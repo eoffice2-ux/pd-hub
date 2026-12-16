@@ -190,18 +190,24 @@ export async function onRequestGet(context) {
     // Map section attendee registrations (excluding withdrawn trainees)
     const registrations = {}; // sectionId -> Array of { traineeId, registeredAt }
     const regTraineeSets = {}; // sectionId -> Set of traineeId for O(1) dedup
-    const regRegisteredAtIdx = regHeaders.indexOf("registered at");
-    const regStatusIdx = regHeaders.indexOf("registration status");
+    const withdrawnTraineeSets = {}; // sectionId -> Set of normalized traineeId/email
+    const regRegisteredAtIdx = getHeaderIndex(regHeaders, ["registered at", "registered_at", "registered datetime"]);
+    const regStatusIdx = getHeaderIndex(regHeaders, ["registration status", "registration_status", "status"]);
     if (regSectionIdIdx !== -1 && regTraineeIdIdx !== -1 && regValues.length > 1) {
       for (let i = 1; i < regValues.length; i++) {
         const row = regValues[i];
-        if (regStatusIdx !== -1 && String(row[regStatusIdx] || "").trim().toLowerCase() === "withdrawn") {
-          continue;
-        }
         const sid = String(row[regSectionIdIdx] || "").trim();
         const tid = normalizeEmail(row[regTraineeIdIdx]);
-        const registeredAt = regRegisteredAtIdx !== -1 ? String(row[regRegisteredAtIdx] || "").trim() : "";
         if (!sid || !tid) continue;
+        if (regStatusIdx !== -1 && String(row[regStatusIdx] || "").trim().toLowerCase() === "withdrawn") {
+          if (!withdrawnTraineeSets[sid]) withdrawnTraineeSets[sid] = new Set();
+          withdrawnTraineeSets[sid].add(tid);
+          const prof = traineeById[tid] || traineeByEmail[tid];
+          if (prof?.email) withdrawnTraineeSets[sid].add(prof.email);
+          if (prof?.traineeId) withdrawnTraineeSets[sid].add(prof.traineeId);
+          continue;
+        }
+        const registeredAt = regRegisteredAtIdx !== -1 ? String(row[regRegisteredAtIdx] || "").trim() : "";
         if (!registrations[sid]) {
           registrations[sid] = [];
           regTraineeSets[sid] = new Set();
@@ -404,19 +410,22 @@ export async function onRequestGet(context) {
         });
       }
 
-      // If no registrations but check-ins happened
+      // If no registrations but check-ins happened (excluding withdrawn trainees)
+      const withdrawnSet = withdrawnTraineeSets[sectionId] || new Set();
       let uniqueCheckinsCount = 0;
       for (const tid in sectionCheckins) {
+        if (withdrawnSet.has(tid)) continue;
         if (Object.keys(sectionCheckins[tid]).length > 0) uniqueCheckinsCount++;
       }
       const actualCheckinCount = registeredCount > 0 ? totalCheckedInTrainees : uniqueCheckinsCount;
 
-      // Feedback count
+      // Feedback count (excluding withdrawn trainees when registeredCount === 0)
       let actualFeedbackCount = 0;
       const uniqueFeedbackTrainees = new Set();
       for (const mapping of mappings) {
         const subs = feedbackSubmissions[mapping.mappingId] || {};
         for (const email in subs) {
+          if (withdrawnSet.has(email)) continue;
           uniqueFeedbackTrainees.add(email);
         }
       }
