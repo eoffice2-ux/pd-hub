@@ -1,8 +1,11 @@
 import { jsonResponse, normalizeEmail, readJson, requirePermission } from "../../_lib/security.js";
 import { sendEmail } from "../../_lib/email-sender.js";
 import { appendAppLog } from "../../_lib/app-logs.js";
+import { queryPostgres } from "../../_lib/postgres.js";
 import { listActiveRegistrationsForSectionPsql } from "../../_lib/repos/registration-repo.js";
 import { getTraineeProfilePsql } from "../../_lib/repos/trainee-profile-repo.js";
+
+const COOLDOWN_MS = 24 * 60 * 60 * 1000;
 
 function escapeHtml(value) {
   return String(value || "").replace(/[&<>'"]/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", "'": "&#39;", '"': "&quot;" }[ch]));
@@ -57,6 +60,54 @@ export async function onRequestPost(context) {
     return jsonResponse({ success: false, error: "No selected recipients are registered for this section." }, 400);
   }
 
+  // Enforce 24h per-trainee cooldown per section
+  const cooldownMap = new Map();
+  try {
+    const logRes = await queryPostgres(
+      env,
+      `SELECT "detail", "timestamp"
+       FROM public.pdc_app_logs
+       WHERE "event" = 'feedback_reminder_sent'
+         AND "success" = true
+         AND "timestamp" >= NOW() - INTERVAL '24 hours'
+       ORDER BY "timestamp" DESC
+       LIMIT 300`
+    );
+    const nowMs = Date.now();
+    for (const row of logRes.rows || []) {
+      let parsedDetail = {};
+      try { parsedDetail = JSON.parse(row.detail || "{}"); } catch (_) {}
+      if (String(parsedDetail.sectionId || "").trim() !== sectionId) continue;
+      const tsIso = parsedDetail.remindedAt || row.timestamp || "";
+      const tsMs = Date.parse(tsIso);
+      if (!Number.isFinite(tsMs) || nowMs - tsMs >= COOLDOWN_MS) continue;
+      const prevRecips = Array.isArray(parsedDetail.recipients) ? parsedDetail.recipients : [];
+      for (const em of prevRecips) {
+        const cleanEm = normalizeEmail(em);
+        if (cleanEm && !cooldownMap.has(cleanEm)) cooldownMap.set(cleanEm, tsIso);
+      }
+    }
+  } catch (_) {}
+
+  const eligibleRecipients = [];
+  const skippedCooldown = [];
+  for (const em of recipients) {
+    if (cooldownMap.has(em)) {
+      skippedCooldown.push({ email: em, lastRemindedAt: cooldownMap.get(em) });
+    } else {
+      eligibleRecipients.push(em);
+    }
+  }
+
+  if (eligibleRecipients.length === 0) {
+    return jsonResponse({
+      success: false,
+      code: "REMINDER_COOLDOWN_ACTIVE",
+      error: "All selected trainees were already reminded within the last 24 hours.",
+      data: { sectionId, skippedCooldown }
+    }, 429);
+  }
+
   const origin = "https://pd-onestop.centralhub.io.vn";
   const feedbackLink = `${origin}/?next=${encodeURIComponent(`/trainee/?action=feedback&sectionId=${sectionId}`)}`;
   const subject = `[PD Hub] Nhắc nhở hoàn tất khảo sát / Feedback Reminder: ${sectionName}`;
@@ -75,7 +126,7 @@ export async function onRequestPost(context) {
   `;
 
   const sentResults = await Promise.allSettled(
-    recipients.map((to) =>
+    eligibleRecipients.map((to) =>
       sendEmail(env, {
         to,
         subject,
@@ -86,7 +137,7 @@ export async function onRequestPost(context) {
     )
   );
 
-  const succeededRecipients = recipients.filter((_, idx) => sentResults[idx]?.status === "fulfilled");
+  const succeededRecipients = eligibleRecipients.filter((_, idx) => sentResults[idx]?.status === "fulfilled");
   const sentCount = succeededRecipients.length;
   const failedCount = sentResults.length - sentCount;
   const remindedAt = new Date().toISOString();
@@ -99,8 +150,9 @@ export async function onRequestPost(context) {
     detail: JSON.stringify({
       sectionId,
       sectionName,
-      recipientsCount: recipients.length,
+      recipientsCount: eligibleRecipients.length,
       recipients: succeededRecipients,
+      skippedCooldownCount: skippedCooldown.length,
       sentCount,
       failedCount,
       remindedAt,
@@ -115,6 +167,7 @@ export async function onRequestPost(context) {
       sectionId,
       sentCount,
       failedCount,
+      skippedCooldown,
       recipients: succeededRecipients,
       remindedAt,
       feedbackLink

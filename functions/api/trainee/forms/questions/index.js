@@ -1,4 +1,4 @@
-import { jsonResponse, requireTraineeSession } from "../../../../_lib/security.js";
+import { isPdadminPreviewOnly, jsonResponse, requireTraineeSession } from "../../../../_lib/security.js";
 import { getFormQuestionsFromSheet } from "../../../../_lib/trainee-gsheet.js";
 import { isPsql } from "../../../../_lib/repos/repo-utils.js";
 import { getFeedbackQuestionsPsql } from "../../../../_lib/repos/feedback-repo.js";
@@ -31,7 +31,8 @@ export async function onRequestGet(context) {
     }
 
     if (isPsql(env, "FB_QUESTIONS")) {
-      const result = await getFeedbackQuestionsPsql(env, auth.session.email, formId, mappingId);
+      const previewAll = await isPdadminPreviewOnly(auth, env);
+      const result = await getFeedbackQuestionsPsql(env, auth.session.email, formId, mappingId, { previewAll });
       if (!result.allowed) {
         return jsonResponse({ success: false, source: "psql", error: result.message || "Forbidden.", formId, mappingId }, 403);
       }

@@ -1,4 +1,4 @@
-import { jsonResponse, requireTraineeSession } from "../../../_lib/security.js";
+import { isPdadminPreviewOnly, jsonResponse, requireTraineeSession } from "../../../_lib/security.js";
 import { getTraineeCheckinDataFromSheet } from "../../../_lib/trainee-gsheet.js";
 import { isPsql } from "../../../_lib/repos/repo-utils.js";
 import { getTraineeCheckinDataPsql } from "../../../_lib/repos/checkin-repo.js";
@@ -39,7 +39,8 @@ export async function onRequestGet(context) {
     }
 
     if (isPsql(env, "CHECKIN_PLAN")) {
-      const result = await getTraineeCheckinDataPsql(env, auth.session.email, sectionId, { bypassCache });
+      const previewAll = await isPdadminPreviewOnly(auth, env);
+      const result = await getTraineeCheckinDataPsql(env, auth.session.email, sectionId, { bypassCache, previewAll });
       if (!result.allowed) {
         return jsonResponse({
           success: false,

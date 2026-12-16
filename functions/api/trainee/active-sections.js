@@ -1,4 +1,4 @@
-import { assertEmailAllowed, jsonResponse, jsonResponseCacheable, requireTraineeSession } from "../../_lib/security.js";
+import { assertEmailAllowed, isPdadminPreviewOnly, jsonResponse, jsonResponseCacheable, requireTraineeSession } from "../../_lib/security.js";
 import { getTraineeActiveSectionsFromSheet } from "../../_lib/trainee-gsheet.js";
 import { isPsql } from "../../_lib/repos/repo-utils.js";
 import { getTraineeActiveSectionsPsql } from "../../_lib/repos/section-repo.js";
@@ -30,7 +30,8 @@ export async function onRequestGet(context) {
     }
 
     if (isPsql(env, "SECTION")) {
-      const result = await getTraineeActiveSectionsPsql(env, emailCheck.email);
+      const previewAll = await isPdadminPreviewOnly(auth, env);
+      const result = await getTraineeActiveSectionsPsql(env, emailCheck.email, { previewAll });
       return jsonResponseCacheable({
         success: true,
         source: "psql",

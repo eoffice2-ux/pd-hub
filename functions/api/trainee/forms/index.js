@@ -1,4 +1,4 @@
-import { jsonResponse, jsonResponseCacheable, requireTraineeSession } from "../../../_lib/security.js";
+import { isPdadminPreviewOnly, jsonResponse, jsonResponseCacheable, requireTraineeSession } from "../../../_lib/security.js";
 import { getFormsForSectionFromSheet } from "../../../_lib/trainee-gsheet.js";
 import { isPsql } from "../../../_lib/repos/repo-utils.js";
 import { getFormsForSectionPsql } from "../../../_lib/repos/feedback-repo.js";
@@ -26,7 +26,8 @@ export async function onRequestGet(context) {
     }
 
     if (isPsql(env, "FB_SECTIONFORMS")) {
-      const result = await getFormsForSectionPsql(env, auth.session.email, sectionId);
+      const previewAll = await isPdadminPreviewOnly(auth, env);
+      const result = await getFormsForSectionPsql(env, auth.session.email, sectionId, { previewAll });
       if (!result.allowed) {
         return jsonResponse({ success: false, source: "psql", error: result.message || "Forbidden.", sectionId }, 403);
       }

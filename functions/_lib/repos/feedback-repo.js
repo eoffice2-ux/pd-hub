@@ -67,13 +67,16 @@ function cryptoRandomId() {
   return Array.from(bytes).map((b) => b.toString(16).padStart(2, "0")).join("") || String(Date.now());
 }
 
-export async function getFormsForSectionPsql(env, email, sectionId) {
+export async function getFormsForSectionPsql(env, email, sectionId, options = {}) {
   const clean = cleanEmail(email);
   const safeSectionId = String(sectionId || "").trim();
+  const previewAll = Boolean(options?.previewAll);
 
-  const registration = await getRegistrationPsql(env, clean, safeSectionId);
-  if (!registration) {
-    return { allowed: false, message: "Forbidden. Trainee is not registered for this section." };
+  if (!previewAll) {
+    const registration = await getRegistrationPsql(env, clean, safeSectionId);
+    if (!registration) {
+      return { allowed: false, message: "Forbidden. Trainee is not registered for this section." };
+    }
   }
 
   const mappings = await listFeedbackFormsForSectionPsql(env, safeSectionId);
@@ -282,10 +285,11 @@ export async function submitFeedbackFormPsql(env, email, formId, mappingId, answ
   };
 }
 
-export async function getFeedbackQuestionsPsql(env, email, formId, mappingId) {
+export async function getFeedbackQuestionsPsql(env, email, formId, mappingId, options = {}) {
   const clean = cleanEmail(email);
   const safeFormId = String(formId || "").trim();
   const safeMappingId = String(mappingId || "").trim();
+  const previewAll = Boolean(options?.previewAll);
 
   const mappings = await psqlSelectRows(env, "FB_SECTIONFORMS", {
     where: { "form_id": safeFormId, "id": safeMappingId }
@@ -296,9 +300,11 @@ export async function getFeedbackQuestionsPsql(env, email, formId, mappingId) {
   }
   const sectionId = String(mappingRow["section id"] || mappingRow["section_id"] || "").trim();
 
-  const registration = await getRegistrationPsql(env, clean, sectionId);
-  if (!registration) {
-    return { allowed: false, message: "Forbidden. Trainee is not registered for this section." };
+  if (!previewAll) {
+    const registration = await getRegistrationPsql(env, clean, sectionId);
+    if (!registration) {
+      return { allowed: false, message: "Forbidden. Trainee is not registered for this section." };
+    }
   }
 
   const questions = await listFeedbackQuestionsPsql(env, safeFormId);

@@ -1,4 +1,4 @@
-import { assertEmailAllowed, jsonResponse, normalizeEmail, readJson, requireTraineeSession } from "../../_lib/security.js";
+import { assertEmailAllowed, isPdadminPreviewOnly, jsonResponse, normalizeEmail, pdadminPreviewReadonlyResponse, readJson, requireTraineeSession } from "../../_lib/security.js";
 import { registerTraineeForSectionInSheet } from "../../_lib/trainee-gsheet.js";
 import { isPsql } from "../../_lib/repos/repo-utils.js";
 import { registerTraineeForSectionPsql } from "../../_lib/repos/registration-repo.js";
@@ -9,6 +9,7 @@ export async function onRequestPost(context) {
   const env = context.env || {};
   const auth = await requireTraineeSession(context.request, env);
   if (!auth.ok) return auth.response;
+  if (await isPdadminPreviewOnly(auth, env)) return pdadminPreviewReadonlyResponse();
 
   const parsed = await readJson(context.request);
   if (!parsed.ok) return jsonResponse({ success: false, error: parsed.error }, 400);

@@ -1,4 +1,5 @@
-import { psqlFindOne, psqlInsertRow, psqlSelectRows, eqTrimLower } from "../psql-adapter.js";
+import { psqlFindOne, psqlInsertRow, psqlSelectRows, eqTrimLower, quoteTableForKey } from "../psql-adapter.js";
+import { queryPostgres } from "../postgres.js";
 import { cleanEmail, nowVietnamLocal, parseVietnamDateParts, parseTimeParts, vietnamLocalToUtcMs } from "./repo-utils.js";
 import { getRegistrationPsql } from "./registration-repo.js";
 
@@ -33,13 +34,24 @@ export async function insertCheckinLogPsql(env, email, sectionId, slotId, data =
   const slot = String(slotId || "").trim();
   const existing = await getCheckinLogPsql(env, clean, slot, { bypassCache: true });
   if (existing) return { action: "existing", row: existing, rowCount: 0 };
-  return psqlInsertRow(env, "CHECKIN_LOG", {
+  const basePayload = {
     "section attendee id": data["section attendee id"] || `${clean}_${slot}`,
     "checkin slot id": slot,
     "section id": sid,
     "trainee id": clean,
     "checkin time stamp": data["checkin time stamp"] || data["checkin timestamp"] || nowVietnamLocal()
-  }, options);
+  };
+  if (data["checkin source"]) {
+    try {
+      return await psqlInsertRow(env, "CHECKIN_LOG", {
+        ...basePayload,
+        "checkin source": data["checkin source"]
+      }, options);
+    } catch (err) {
+      if (!String(err?.message || "").includes("checkin source")) throw err;
+    }
+  }
+  return psqlInsertRow(env, "CHECKIN_LOG", basePayload, options);
 }
 
 function buildCheckinTimeWindowPsql(slotRow) {
@@ -133,23 +145,26 @@ function sanitizeCheckinPlanRow(plan) {
 export async function getTraineeCheckinDataPsql(env, email, sectionId, options = {}) {
   const clean = cleanEmail(email);
   const safeSectionId = String(sectionId || "").trim();
+  const previewAll = Boolean(options?.previewAll);
 
-  const registration = await getRegistrationPsql(env, clean, safeSectionId);
-  if (!registration) {
-    return {
-      allowed: false,
-      sectionId: safeSectionId,
-      plans: [],
-      logs: [],
-      planCount: 0,
-      logCount: 0,
-      message: "Trainee is not registered for this section."
-    };
+  if (!previewAll) {
+    const registration = await getRegistrationPsql(env, clean, safeSectionId);
+    if (!registration) {
+      return {
+        allowed: false,
+        sectionId: safeSectionId,
+        plans: [],
+        logs: [],
+        planCount: 0,
+        logCount: 0,
+        message: "Trainee is not registered for this section."
+      };
+    }
   }
 
   const rawPlans = await listCheckinPlansForSectionPsql(env, safeSectionId);
   const plans = rawPlans.map(sanitizeCheckinPlanRow);
-  const logs = await listCheckinLogsForTraineePsql(env, clean, safeSectionId);
+  const logs = previewAll ? [] : await listCheckinLogsForTraineePsql(env, clean, safeSectionId);
 
   return {
     allowed: true,
@@ -239,7 +254,8 @@ export async function submitTraineeCheckinPsql(env, email, sectionId, slotId, in
   if (!dryRun) {
     dbResult = await insertCheckinLogPsql(env, clean, safeSectionId, safeSlotId, {
       "section attendee id": sectionAttendeeId,
-      "checkin time stamp": nowVietnamLocal()
+      "checkin time stamp": nowVietnamLocal(),
+      "checkin source": "self"
     });
   }
 
@@ -302,7 +318,8 @@ export async function submitAssistedCheckinPsql(env, email, sectionId, slotId, d
   if (!dryRun) {
     dbResult = await insertCheckinLogPsql(env, clean, safeSectionId, safeSlotId, {
       "section attendee id": sectionAttendeeId,
-      "checkin time stamp": nowVietnamLocal()
+      "checkin time stamp": nowVietnamLocal(),
+      "checkin source": "assisted"
     });
   }
 
@@ -315,5 +332,45 @@ export async function submitAssistedCheckinPsql(env, email, sectionId, slotId, d
     checkedIn: !dryRun,
     dryRun,
     googleUpdatedCells: dbResult ? 1 : 0
+  };
+}
+
+export async function removeAssistedCheckinPsql(env, email, sectionId, slotId) {
+  const clean = cleanEmail(email);
+  const safeSectionId = String(sectionId || "").trim();
+  const safeSlotId = String(slotId || "").trim();
+  if (!clean || !safeSectionId || !safeSlotId) {
+    return { removed: false, status: "Invalid Params", message: "Missing email, sectionId, or slotId." };
+  }
+
+  const logTable = quoteTableForKey(env, "CHECKIN_LOG");
+  const delRes = await queryPostgres(
+    env,
+    `DELETE FROM ${logTable}
+     WHERE "section id" = $1
+       AND "checkin slot id" = $2
+       AND LOWER(TRIM("trainee id")) = $3
+       AND LOWER(TRIM(COALESCE("checkin source", ''))) = 'assisted'`,
+    [safeSectionId, safeSlotId, clean]
+  );
+
+  if (delRes.error) {
+    if (String(delRes.error).includes("checkin source") || delRes.code === "42703") {
+      return { removed: false, status: "Migration Required", message: "Missing checkin source column (run 011_add_checkin_source.sql)." };
+    }
+    return { removed: false, status: "Error", message: delRes.error };
+  }
+
+  if ((delRes.rowCount || 0) === 0) {
+    return { removed: false, status: "Protected Or Missing", message: "Cannot uncheck self check-in or missing assisted log." };
+  }
+
+  return {
+    removed: true,
+    status: "Unchecked",
+    message: "Assisted check-in removed.",
+    sectionId: safeSectionId,
+    slotId: safeSlotId,
+    traineeEmail: clean
   };
 }
