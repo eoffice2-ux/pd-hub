@@ -28,7 +28,7 @@ let targetView = urlParams.get("view") || "";
 
 if (urlParams.get("oauth_error")) {
   setTimeout(() => {
-    showAlert("Lỗi đăng nhập: " + urlParams.get("oauth_error"), "OAuth Error");
+    showAlert(t("trainee.err.oauth_prefix") + urlParams.get("oauth_error"), t("common.oauth_error"));
     try {
       window.history.replaceState({}, document.title, window.location.pathname);
     } catch (_) {}
@@ -141,7 +141,7 @@ async function pdcFetch(path, options = {}) {
         showLoading(false);
         showAlert(
           t("trainee.err.session_expired"),
-          "Session Expired",
+          t("common.session_expired_title"),
         );
         setTimeout(() => {
           location.reload();
@@ -154,6 +154,7 @@ async function pdcFetch(path, options = {}) {
         : (payload.message || payload.error || `Request failed (${response.status})`);
     const err = new Error(msg);
     err.status = response.status;
+    err.code = payload?.code || "";
     err.payload = payload;
     throw err;
   }
@@ -376,7 +377,7 @@ const createApiRunProxy = () => {
           })
           .catch((err) => {
             if (target.onFailure) target.onFailure(err);
-            else showAlert(err.message || String(err), "System Error");
+            else showAlert(err.message || String(err), t("common.system_error"));
           });
       };
     },
@@ -445,7 +446,7 @@ function handleLoginStep1(btn) {
     .value.toLowerCase()
     .trim();
   if (!email) {
-    showAlert("Please enter your email.", "Notice");
+    showAlert(t("common.enter_email"), t("common.notice"));
     return;
   }
 
@@ -476,7 +477,7 @@ function handleLoginStep1(btn) {
       showLoader(false);
       btn.disabled = false;
       btn.innerText = originalText;
-      showAlert("Error: " + err.message, "Network Error");
+      showAlert(err.message || String(err), t("common.network_error"));
     })
     .checkUserAccessType(email);
 }
@@ -493,8 +494,8 @@ function requestOTP(email, btn, originalText) {
   if (!email) {
     showLoader(false);
     showAlert(
-      "Please enter your email before requesting OTP.",
-      "Validation Error",
+      t("trainee.err.enter_email_otp"),
+      t("common.validation_error"),
     );
     return;
   }
@@ -529,8 +530,8 @@ function requestOTP(email, btn, originalText) {
         btn.innerText = originalText || "Nhận mã qua Email (Email OTP)";
       }
       showAlert(
-        "Failed to send OTP: " + (err.message || "Please try again."),
-        "Error",
+        t("trainee.err.send_otp_failed") + (err.message || t("common.error_generic")),
+        t("common.error"),
       );
     })
     .sendOTP(email);
@@ -546,8 +547,8 @@ function submitOTP(btnEl) {
   // 1. Stop them if the OTP box is invalid!
   if (!/^\d{6}$/.test(otp)) {
     showAlert(
-      "Please enter the 6-digit code sent to your email.",
-      "Validation Error",
+      t("trainee.err.otp_6_digits"),
+      t("common.validation_error"),
     );
     return;
   }
@@ -585,9 +586,9 @@ function submitOTP(btnEl) {
             btn.disabled = false;
             btn.innerText = originalText;
             showAlert(
-              "Failed to check user profile status: " +
+              t("trainee.err.check_profile_status") +
                 (err.message || String(err)),
-              "Error",
+              t("common.error"),
             );
           })
           .checkUserAccessType(userEmail);
@@ -595,7 +596,7 @@ function submitOTP(btnEl) {
         showLoader(false); // Only hide if error
         btn.disabled = false;
         btn.innerText = originalText;
-        showAlert("Invalid or expired OTP. Please try again.", "Error");
+        showAlert(t("trainee.err.otp_invalid"), t("common.error"));
       }
     })
     .withFailureHandler((err) => {
@@ -603,8 +604,8 @@ function submitOTP(btnEl) {
       btn.disabled = false;
       btn.innerText = originalText;
       showAlert(
-        "Failed to verify OTP: " + (err.message || String(err)),
-        "Error",
+        t("trainee.err.verify_otp_failed") + (err.message || String(err)),
+        t("common.error"),
       );
     })
     .verifyOTP(email, otp);
@@ -646,8 +647,8 @@ function processPinFirst() {
       btn.disabled = false;
       btn.innerText = "Save PIN";
       showAlert(
-        "Failed to save PIN: " + (err.message || String(err)),
-        "Error",
+        t("trainee.err.save_pin_failed") + (err.message || String(err)),
+        t("common.error"),
       );
     })
     .setTraineePin(userEmail, pin);
@@ -665,13 +666,13 @@ function submitPin() {
         userEmail = email;
         localStorage.setItem("pdc_email", userEmail);
         initApp();
-      } else showAlert("Invalid PIN", "Login Failed");
+      } else showAlert(t("common.invalid_pin"), t("common.login_failed"));
     })
     .withFailureHandler((err) => {
       showLoading(false);
       showAlert(
-        "PIN verification failed: " + (err.message || String(err)),
-        "Error",
+        t("trainee.err.verify_pin_failed") + (err.message || String(err)),
+        t("common.error"),
       );
     })
     .verifyPin(email, pin);
@@ -680,11 +681,11 @@ function submitPin() {
 function updatePin() {
   const pin = document.getElementById("changePinInput").value;
   if (pin.length !== 4 || isNaN(pin))
-    return showAlert("Please enter a 4-digit number", "Notice");
+    return showAlert(t("common.pin_4_digits"), t("common.notice"));
 
   api.run
     .withSuccessHandler((res) => {
-      showToast("PIN successfully updated!");
+      showToast(t("common.pin_updated"));
       document.getElementById("changePinInput").value = "";
     })
     .setTraineePin(userEmail, pin);
@@ -777,8 +778,8 @@ function initApp() {
       showLoader(false);
       document.documentElement.classList.remove("auth-checking");
       showAlert(
-        "Failed to load trainee profile: " + (err.message || String(err)),
-        "Error",
+        t("trainee.err.load_profile_failed") + (err.message || String(err)),
+        t("common.error"),
       );
       switchView("viewLogin");
       document.getElementById("mainNav").style.display = "none";
@@ -1295,16 +1296,16 @@ function validateProfileForm() {
     }
   }
 
-  check(f.fullName.value, "fullName", "Full Name");
-  check(f.gender.value, "gender", "Gender");
-  check(f.phone.value, "phone", "Phone");
-  check(f.position.value, "position", "Position");
+  check(f.fullName.value, "fullName", t("trainee.profile.field.full_name"));
+  check(f.gender.value, "gender", t("trainee.profile.field.gender"));
+  check(f.phone.value, "phone", t("trainee.profile.field.phone"));
+  check(f.position.value, "position", t("trainee.profile.field.position"));
 
   if (!isEIU) {
     check(
       document.getElementById("profOrgId").value,
       "profOrgId",
-      "Organization (Vui lòng chọn hoặc xác nhận tên tổ chức)",
+      t("trainee.err.org_select_hint"),
       "profOrg",
     );
   }
@@ -1313,7 +1314,7 @@ function validateProfileForm() {
     check(
       document.getElementById("profSchool").value,
       "profSchool",
-      "School / Department",
+      t("trainee.profile.eiu_dept"),
     );
     const majorVisible =
       document.getElementById("field2Eiu").style.display !== "none";
@@ -1324,7 +1325,7 @@ function validateProfileForm() {
       check(
         document.getElementById("profDepartment").value,
         "profDepartment",
-        "Concentration / Major",
+        t("trainee.profile.eiu_major"),
       );
     }
   }
@@ -1333,7 +1334,7 @@ function validateProfileForm() {
     const div = document.createElement("div");
     div.id = "profileFormError";
     div.className = "alert alert-danger py-2 small mt-2";
-    div.textContent = `Please fill in: ${errors.join(", ")}`;
+    div.textContent = t("trainee.err.fill_required_profile", { fields: errors.join(", ") });
     document.getElementById("saveActions").prepend(div);
     return false;
   }
@@ -1415,7 +1416,7 @@ document.getElementById("profileForm").onsubmit = async (e) => {
       isProfileSubmitting = false;
       showLoader(false); // FIX: Hide loader when done!
       cachedProfile = { ...cachedProfile, ...formData, isNew: false };
-      showToast("Profile Saved!");
+      showToast(t("trainee.msg.profile_saved"));
 
       btn.disabled = false;
       btn.innerText = "Save Changes";
@@ -1441,10 +1442,14 @@ document.getElementById("profileForm").onsubmit = async (e) => {
       ovClear("pdc_ov_profile");
       isProfileSubmitting = false;
       showLoader(false);
-      showAlert(
-        "Failed to save profile: " + (err.message || String(err)),
-        "Error",
-      );
+      if (err?.code === "PDADMIN_PREVIEW_READONLY") {
+        showAlert(err.message || t("trainee.err.pdadmin_readonly"), t("common.notice"));
+      } else {
+        showAlert(
+          t("trainee.err.save_profile_failed") + (err.message || String(err)),
+          t("common.error"),
+        );
+      }
       btn.disabled = false;
       btn.innerText = "Save Changes";
     })
@@ -1585,15 +1590,14 @@ function renderCatalog(data) {
       } else {
         // If it's closed or they are already registered, let them know gracefully
         showAlert(
-          "Unable to open registration. Your status for this course is: " +
-            targetSection.status,
-          "Notice",
+          t("trainee.err.section_cannot_open", { status: targetSection.status }),
+          t("common.notice"),
         );
       }
     } else {
       showAlert(
-        "The requested section could not be found, or you do not have access.",
-        "Notice",
+        t("trainee.err.section_not_found"),
+        t("common.notice"),
       );
     }
 
@@ -1625,7 +1629,7 @@ function openRegistrationConfirm(sectionId) {
   // GUARD: Profile must be complete before registration
   if (cachedProfile && cachedProfile.isNew) {
     showToast(
-      "Please complete your profile before registering for a course.",
+      t("trainee.err.complete_profile_first"),
       "error",
     );
     switchView("viewProfile", document.getElementById("navProfile"));
@@ -1725,7 +1729,7 @@ function finalizeRegistration(sectionId, btnElement) {
   }
 
   // 3. Provide immediate feedback and redirect
-  showToast("Registration requested...", "info");
+  showToast(t("trainee.msg.reg_requested"), "info");
   switchView("viewCatalog", document.getElementById("navCatalog"));
 
   // 4. Fire POST to server in background
@@ -1739,33 +1743,33 @@ function finalizeRegistration(sectionId, btnElement) {
       if (status === "Success" || status === "Already Registered") {
         showToast(
           status === "Success"
-            ? "Registration confirmed!"
-            : "Already registered.",
+            ? t("trainee.msg.reg_confirmed")
+            : t("trainee.msg.already_registered"),
           "success",
         );
         // Server success, leave localStorage override intact (self-heals in 45s)
       } else if (status === "Forbidden") {
         rollbackRegistration(
           sectionId,
-          message || "Please complete your profile before registering.",
+          message || t("trainee.err.complete_profile_first"),
         );
         switchView("viewProfile", document.getElementById("navProfile"));
       } else if (status === "Section Full") {
         rollbackRegistration(
           sectionId,
-          message || "This section is now full.",
+          message || t("trainee.err.reg_full"),
         );
       } else {
         rollbackRegistration(
           sectionId,
-          message || "Registration failed. Please try again.",
+          message || t("trainee.err.reg_failed"),
         );
       }
     })
     .withFailureHandler((err) => {
       rollbackRegistration(
         sectionId,
-        err.message || "Registration failed due to network error.",
+        err.message || t("trainee.err.reg_network_failed"),
       );
     })
     .handleRegistration({ email: userEmail, sectionId: sectionId });
@@ -1903,7 +1907,7 @@ function loadHistory() {
 }
 
 function openHistoryDetail(sectionId) {
-  if (!sectionId) return alert("Error: Missing Section ID.");
+  if (!sectionId) return showAlert(t("trainee.err.missing_section_id"), t("common.error"));
 
   // Look up the personal progress from our cache
   const userProgress =
@@ -2469,12 +2473,12 @@ function submitCheckin() {
   const btn = document.getElementById("btnSubmitCheckin");
 
   if (!codeInput) {
-    errorMsg.innerText = "Please enter a code.";
+    errorMsg.innerText = t("trainee.err.enter_checkin_code");
     errorMsg.style.display = "block";
     return;
   }
   if (!/^\d{6}$/.test(codeInput)) {
-    errorMsg.innerText = "Check-in code must be exactly 6 digits.";
+    errorMsg.innerText = t("trainee.err.checkin_6_digits");
     errorMsg.style.display = "block";
     return;
   }
@@ -2498,13 +2502,13 @@ function submitCheckin() {
       if (modalInstance) modalInstance.hide();
 
       // 3. User feedback
-      showToast("Check-in successful!", "success");
+      showToast(t("trainee.msg.checkin_success"), "success");
 
       // 4. Background refresh (bypassing cache)
       setTimeout(() => loadCheckinSlots(sectionId, true), 1500);
     })
     .withFailureHandler((err) => {
-      errorMsg.innerText = err.message || "Check-in failed. Please try again.";
+      errorMsg.innerText = err.message || t("trainee.err.checkin_failed");
       errorMsg.style.display = "block";
       btn.innerHTML = "Confirm Check-in";
       btn.disabled = false;
@@ -2800,7 +2804,7 @@ function submitDynamicForm() {
   });
 
   if (!isValid) {
-    alert("Please fill out all required fields marked with *");
+    showAlert(t("trainee.err.required_fields"), t("common.warning"));
     btn.disabled = false;
     btn.innerHTML = "Submit Feedback";
     return;
@@ -2816,12 +2820,12 @@ function submitDynamicForm() {
       btn.innerHTML = "Submit Feedback";
 
       if (!res.success) {
-        showAlert("System Error: " + res.message, "Error");
+        showAlert(t("common.system_error") + ": " + res.message, t("common.error"));
         return;
       }
 
       // Close Modal and Show Success
-      showToast("Feedback submitted successfully!", "success");
+      showToast(t("trainee.msg.feedback_success"), "success");
       const subModal = bootstrap.Modal.getInstance(
         document.getElementById("formSubmissionModal"),
       );
@@ -2860,7 +2864,14 @@ function submitDynamicForm() {
     .withFailureHandler((err) => {
       btn.disabled = false;
       btn.innerHTML = "Submit Feedback";
-      showAlert("Network Error: " + err.message, "Error");
+      if (err?.code === "PDADMIN_PREVIEW_READONLY") {
+        showAlert(err.message || t("trainee.err.pdadmin_readonly"), t("common.notice"));
+      } else {
+        showAlert(
+          (err?.message || t("common.network_error")),
+          t("common.error"),
+        );
+      }
     })
     .saveFormSubmission(
       currentRenderingFormId,
@@ -2912,10 +2923,27 @@ function showLoader(show) {
 }
 
 // Replaces the default alert()
-function showAlert(msg, title = "Notice") {
-  document.getElementById("customAlertTitle").innerText = title;
+function showAlert(msg, title) {
+  const modalEl = document.getElementById("customAlertModal");
+  if (!modalEl) return;
+  document.getElementById("customAlertTitle").innerText = title || t("common.notice");
   document.getElementById("customAlertMessage").innerText = msg;
-  new bootstrap.Modal(document.getElementById("customAlertModal")).show();
+  if (!modalEl.dataset.stackWired) {
+    modalEl.dataset.stackWired = "1";
+    modalEl.addEventListener("shown.bs.modal", () => {
+      modalEl.style.zIndex = "1070";
+      const backdrops = document.querySelectorAll(".modal-backdrop");
+      if (backdrops.length > 0) {
+        backdrops[backdrops.length - 1].style.zIndex = "1068";
+      }
+    });
+    modalEl.addEventListener("hidden.bs.modal", () => {
+      if (document.querySelectorAll(".modal.show").length > 0) {
+        document.body.classList.add("modal-open");
+      }
+    });
+  }
+  bootstrap.Modal.getOrCreateInstance(modalEl).show();
 }
 
 let otpTimerInterval; // Global variable to track the timer
@@ -2968,10 +2996,10 @@ function resendOTP() {
 function showToast(msg, type = "success") {
   let title =
     type === "success"
-      ? "Success"
+      ? t("common.success")
       : type === "error"
-        ? "Error"
-        : "Notice";
+        ? t("common.error")
+        : t("common.notice");
   let icon =
     type === "success"
       ? "fa-check-circle"

@@ -27,10 +27,10 @@ onLangChange(() => {
 function showToast(msg, type = "success") {
   let title =
     type === "success"
-      ? "Success"
+      ? t("common.success")
       : type === "error"
-        ? "Error"
-        : "Notice";
+        ? t("common.error")
+        : t("common.notice");
   let icon =
     type === "success"
       ? "fa-check-circle"
@@ -143,7 +143,7 @@ async function apiJson(path, options = {}) {
         showLoader(false);
         showAlert(
           t("client.err.session_expired"),
-          "Session Expired",
+          t("common.session_expired_title"),
         );
         setTimeout(() => {
           location.reload();
@@ -167,10 +167,27 @@ function showLoader(show) {
     : "none";
 }
 
-function showAlert(msg, title = "Notice") {
-  document.getElementById("customAlertTitle").innerText = title;
+function showAlert(msg, title) {
+  const modalEl = document.getElementById("customAlertModal");
+  if (!modalEl) return;
+  document.getElementById("customAlertTitle").innerText = title || t("common.notice");
   document.getElementById("customAlertMessage").innerText = msg;
-  new bootstrap.Modal(document.getElementById("customAlertModal")).show();
+  if (!modalEl.dataset.stackWired) {
+    modalEl.dataset.stackWired = "1";
+    modalEl.addEventListener("shown.bs.modal", () => {
+      modalEl.style.zIndex = "1070";
+      const backdrops = document.querySelectorAll(".modal-backdrop");
+      if (backdrops.length > 0) {
+        backdrops[backdrops.length - 1].style.zIndex = "1068";
+      }
+    });
+    modalEl.addEventListener("hidden.bs.modal", () => {
+      if (document.querySelectorAll(".modal.show").length > 0) {
+        document.body.classList.add("modal-open");
+      }
+    });
+  }
+  bootstrap.Modal.getOrCreateInstance(modalEl).show();
 }
 
 // Identical Timer Logic from your code
@@ -203,7 +220,7 @@ async function resendOTP() {
     .trim();
   const btn = document.getElementById("resendOtpBtn");
   if (!email) {
-    showAlert("Please enter your email.", "Notice");
+    showAlert(t("common.enter_email"), t("common.notice"));
     return;
   }
   showLoader(true);
@@ -221,7 +238,7 @@ async function resendOTP() {
     showLoader(false);
     btn.disabled = false;
     btn.innerText = "Resend OTP";
-    showAlert(err.message, "Error");
+    showAlert(err.message, t("common.error"));
   }
 }
 
@@ -231,7 +248,7 @@ async function handleLoginStep1(btn) {
     .value.toLowerCase()
     .trim();
   if (!email) {
-    showAlert("Please enter your email.", "Notice");
+    showAlert(t("common.enter_email"), t("common.notice"));
     return;
   }
 
@@ -263,10 +280,10 @@ async function handleLoginStep1(btn) {
     btn.innerText = originalText;
     const errBanner = document.getElementById("clientLoginError");
     if (errBanner) {
-      errBanner.innerText = err.message || "Access Denied";
+      errBanner.innerText = err.message || t("common.access_denied");
       errBanner.classList.remove("d-none");
     }
-    showAlert(err.message, "Access Denied");
+    showAlert(err.message, t("common.access_denied"));
   }
 }
 
@@ -309,7 +326,7 @@ async function requestOTP(email, btn, originalText) {
       btn.disabled = false;
       btn.innerText = originalText;
     }
-    showAlert(err.message, "Error");
+    showAlert(err.message, t("common.error"));
   }
 }
 
@@ -320,7 +337,7 @@ async function submitPin() {
     .trim();
   const pin = document.getElementById("pinInput").value.trim();
   if (!/^\d{4}$/.test(pin)) {
-    showAlert("PIN must be 4 digits.", "Notice");
+    showAlert(t("common.pin_4_digits"), t("common.notice"));
     return;
   }
   showLoader(true);
@@ -340,11 +357,11 @@ async function submitPin() {
       );
       onLoginSuccess();
     } else {
-      showAlert("Invalid PIN", "Login Failed");
+      showAlert(t("common.invalid_pin"), t("common.login_failed"));
     }
   } catch (err) {
     showLoader(false);
-    showAlert(err.message, "Error");
+    showAlert(err.message, t("common.error"));
   }
 }
 
@@ -355,11 +372,11 @@ async function submitOTP() {
     .trim();
   const otp = document.getElementById("otpInput").value.trim();
   if (!email) {
-    showAlert("Please enter your email.", "Notice");
+    showAlert(t("common.enter_email"), t("common.notice"));
     return;
   }
   if (!/^\d{6}$/.test(otp)) {
-    showAlert("Vui lòng nhập mã OTP gồm 6 chữ số.", "Thông báo");
+    showAlert(t("common.otp_6_digits"), t("common.notice"));
     return;
   }
 
@@ -384,19 +401,19 @@ async function submitOTP() {
     }
   } catch (err) {
     showLoader(false);
-    showAlert(err.message, "Lỗi xác thực");
+    showAlert(err.message, t("common.auth_error"));
   }
 }
 
 async function processPinFirst() {
   const pin = document.getElementById("newPinInput").value.trim();
   if (!/^\d{4}$/.test(pin)) {
-    showAlert("PIN must be 4 digits.", "Notice");
+    showAlert(t("common.pin_4_digits"), t("common.notice"));
     return;
   }
   const token = getSessionToken();
   if (!token)
-    return showAlert("Session expired. Please login again.", "Error");
+    return showAlert(t("common.session_expired"), t("common.error"));
 
   showLoader(true);
   try {
@@ -417,19 +434,19 @@ async function processPinFirst() {
     onLoginSuccess();
   } catch (err) {
     showLoader(false);
-    showAlert(err.message, "Error");
+    showAlert(err.message, t("common.error"));
   }
 }
 
 async function updatePin() {
   const pin = document.getElementById("changePinInput").value.trim();
   if (!/^\d{4}$/.test(pin)) {
-    showAlert("PIN must be 4 digits.", "Notice");
+    showAlert(t("common.pin_4_digits"), t("common.notice"));
     return;
   }
   const token = getSessionToken();
   if (!token)
-    return showAlert("Session expired. Please login again.", "Error");
+    return showAlert(t("common.session_expired"), t("common.error"));
 
   showLoader(true);
   try {
@@ -439,11 +456,11 @@ async function updatePin() {
       body: JSON.stringify({ pin }),
     });
     showLoader(false);
-    showAlert("PIN updated successfully!", "Success");
+    showAlert(t("common.pin_updated"), t("common.success"));
     document.getElementById("changePinInput").value = "";
   } catch (err) {
     showLoader(false);
-    showAlert(err.message, "Error");
+    showAlert(err.message, t("common.error"));
   }
 }
 
@@ -509,15 +526,12 @@ async function loadProfileData() {
 
     if (isProfileNotFound) {
       showAlert(
-        "Chúng tôi chưa tìm thấy hồ sơ doanh nghiệp liên kết với email này.\n\n" +
-          "Email của bạn có thể chưa được cấp quyền truy cập, hoặc hồ sơ doanh nghiệp chưa được tạo trên hệ thống. Vui lòng liên hệ PD Team để được hỗ trợ.\n\n" +
-          "We could not find a company profile linked to this email. Please contact the PD Team for access support.",
+        t("client.err.profile_not_found_detail"),
         t("client.err.profile_not_found"),
       );
     } else {
       showAlert(
-        "Không thể tải dữ liệu Hồ sơ. Vui lòng thử lại hoặc liên hệ PD Team nếu lỗi vẫn tiếp tục.\n\n" +
-          rawMsg,
+        t("client.err.profile_load_failed") + (rawMsg ? "\n\n" + rawMsg : ""),
         t("client.err.data_error"),
       );
     }
@@ -541,11 +555,11 @@ async function handleFormSubmit(event) {
       body: JSON.stringify(data),
     });
     showLoader(false);
-    showAlert("Cập nhật thành công!", "Success");
+    showAlert(t("common.update_success"), t("common.success"));
     loadProfileData();
   } catch (err) {
     showLoader(false);
-    showAlert("Lỗi khi cập nhật: " + err.message, "Lỗi hệ thống");
+    showAlert(t("common.update_error") + err.message, t("common.system_error"));
   }
 }
 
@@ -698,7 +712,7 @@ async function loadTraineesData() {
     if (container && !cachedTraineesPayload) {
       container.innerHTML = `<div class="alert alert-danger">Không thể tải danh sách học viên: ${escapeHTML(err.message)}</div>`;
     }
-    if (!cachedTraineesPayload) showAlert(err.message, "Lỗi tải dữ liệu");
+    if (!cachedTraineesPayload) showAlert(err.message, t("common.load_error"));
   }
 }
 
@@ -985,7 +999,7 @@ function renderTraineesTable(list) {
 function viewTraineeProfileDetails(email) {
   if (!cachedTraineesPayload) return;
   const trainee = (cachedTraineesPayload.trainees || []).find(t => t.email.toLowerCase() === email.toLowerCase());
-  if (!trainee) return showAlert("Không tìm thấy thông tin học viên.", "Notice");
+  if (!trainee) return showAlert(t("client.err.trainee_not_found"), t("common.notice"));
 
   document.getElementById("traineeModalTitle").innerHTML = `<i class="fas fa-id-card me-2"></i> Hồ Sơ Đào Tạo: ${escapeHTML(trainee.fullName)}`;
 
@@ -1083,7 +1097,7 @@ function viewTraineeProfileDetails(email) {
 
 function exportTraineesCsv() {
   if (!cachedTraineesPayload || !cachedTraineesPayload.trainees) {
-    return showAlert("Chưa có dữ liệu học viên để xuất.", "Notice");
+    return showAlert(t("client.err.no_export_data"), t("common.notice"));
   }
 
   const trainees = cachedTraineesPayload.trainees;
@@ -1327,7 +1341,7 @@ async function submitInquiryForm(event) {
       body: JSON.stringify(data),
     });
     showLoader(false);
-    showAlert(t("client.msg.update_success"), "Success");
+    showAlert(t("client.msg.update_success"), t("common.success"));
     showInquiryTab();
   } catch (err) {
     showLoader(false);
@@ -1368,14 +1382,15 @@ async function bootClientApp() {
 
   if (urlParams.get("access_denied") === "1" || urlParams.get("error") === "unauthorized") {
     const deniedEmail = urlParams.get("email") || "";
-    const msg = `Tài khoản ${deniedEmail ? "<b>" + escapeHTML(deniedEmail) + "</b> " : ""}chưa được cấp quyền truy cập Cổng Doanh nghiệp (Client Portal) hoặc chưa có Hồ sơ Doanh nghiệp trên hệ thống. Vui lòng liên hệ PD Team để được hỗ trợ. / This account is not authorized for Client Portal access.`;
+    const emailTag = deniedEmail ? "(" + deniedEmail + ") " : "";
+    const msg = t("client.err.access_denied_detail", { email: deniedEmail ? "<b>" + escapeHTML(deniedEmail) + "</b> " : "" });
     if (errBanner) {
       errBanner.innerHTML = '<i class="fas fa-exclamation-circle me-2"></i>' + msg;
       errBanner.classList.remove("d-none");
     }
     showAlert(
-      `Tài khoản ${deniedEmail ? "(" + deniedEmail + ") " : ""}chưa được cấp quyền truy cập Cổng Doanh nghiệp (Client Portal) hoặc chưa có Hồ sơ Doanh nghiệp trên hệ thống. Vui lòng liên hệ PD Team để được hỗ trợ.\n\nThis account is not authorized for Client Portal access. Please contact the PD Team.`,
-      "Access Denied"
+      t("client.err.access_denied_detail", { email: emailTag }),
+      t("common.access_denied")
     );
     try {
       window.history.replaceState({}, document.title, window.location.pathname);
@@ -1389,10 +1404,10 @@ async function bootClientApp() {
   if (urlParams.get("oauth_error")) {
     const oErr = urlParams.get("oauth_error");
     if (errBanner) {
-      errBanner.innerText = "Lỗi đăng nhập: " + oErr;
+      errBanner.innerText = t("client.err.oauth_prefix") + oErr;
       errBanner.classList.remove("d-none");
     }
-    showAlert("Lỗi đăng nhập: " + oErr, "OAuth Error");
+    showAlert(t("client.err.oauth_prefix") + oErr, t("common.oauth_error"));
     try {
       window.history.replaceState({}, document.title, window.location.pathname);
     } catch (_) {}
