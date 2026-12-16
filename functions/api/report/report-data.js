@@ -626,15 +626,7 @@ async function fetchTableAsMatrix(env, tableKey, spreadsheetId) {
     const headers = Object.keys(rows[0]);
     const values = [headers];
     for (const row of rows) {
-      values.push(headers.map(h => {
-        const val = row[h];
-        if (val instanceof Date) {
-          const d = new Date(val);
-          d.setUTCHours(d.getUTCHours() - 7);
-          return d;
-        }
-        return val;
-      }));
+      values.push(headers.map(h => row[h]));
     }
     return { values };
   } else {
