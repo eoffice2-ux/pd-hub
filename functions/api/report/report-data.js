@@ -467,13 +467,16 @@ export async function onRequestGet(context) {
       const remRes = await queryPostgres(env, `
         SELECT "detail", "timestamp"
         FROM public.pdc_app_logs
-        WHERE "event" = 'feedback_reminder_sent' AND "success" = true
+        WHERE "event" = 'feedback_reminder_sent'
+          AND LOWER(COALESCE("success"::text, '')) IN ('true', '1', 'yes', 'ok', 'success')
         ORDER BY "timestamp" DESC
         LIMIT 200
       `);
       for (const row of remRes.rows || []) {
         try {
-          const parsed = JSON.parse(row.detail || "{}");
+          const parsed = typeof row.detail === "string"
+            ? JSON.parse(row.detail || "{}")
+            : (row.detail || {});
           const sid = String(parsed.sectionId || "").trim();
           const ts = parsed.remindedAt || row.timestamp || null;
           if (sid && !lastRemindedBySection[sid]) {
@@ -490,7 +493,9 @@ export async function onRequestGet(context) {
           }
         } catch (_) {}
       }
-    } catch (_) {}
+    } catch (err) {
+      console.error("[report-data] Failed to load feedback_reminder_sent logs:", err?.message || err);
+    }
 
     sections.forEach((s) => {
       s.lastRemindedAt = lastRemindedBySection[s.sectionId] || null;

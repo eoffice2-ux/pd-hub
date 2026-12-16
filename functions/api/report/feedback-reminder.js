@@ -68,7 +68,7 @@ export async function onRequestPost(context) {
       `SELECT "detail", "timestamp"
        FROM public.pdc_app_logs
        WHERE "event" = 'feedback_reminder_sent'
-         AND "success" = true
+         AND LOWER(COALESCE("success"::text, '')) IN ('true', '1', 'yes', 'ok', 'success')
          AND "timestamp" >= NOW() - INTERVAL '24 hours'
        ORDER BY "timestamp" DESC
        LIMIT 300`
@@ -76,7 +76,11 @@ export async function onRequestPost(context) {
     const nowMs = Date.now();
     for (const row of logRes.rows || []) {
       let parsedDetail = {};
-      try { parsedDetail = JSON.parse(row.detail || "{}"); } catch (_) {}
+      try {
+        parsedDetail = typeof row.detail === "string"
+          ? JSON.parse(row.detail || "{}")
+          : (row.detail || {});
+      } catch (_) {}
       if (String(parsedDetail.sectionId || "").trim() !== sectionId) continue;
       const tsIso = parsedDetail.remindedAt || row.timestamp || "";
       const tsMs = Date.parse(tsIso);
@@ -87,7 +91,9 @@ export async function onRequestPost(context) {
         if (cleanEm && !cooldownMap.has(cleanEm)) cooldownMap.set(cleanEm, tsIso);
       }
     }
-  } catch (_) {}
+  } catch (err) {
+    console.error("[feedback-reminder] Failed to check 24h cooldown logs:", err?.message || err);
+  }
 
   const eligibleRecipients = [];
   const skippedCooldown = [];
