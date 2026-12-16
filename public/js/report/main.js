@@ -549,8 +549,8 @@ async function loginWithDebugToken() {
 }
 
 // Load Report Data
-async function loadReportData(retriedCookie = false) {
-  showLoader(true, "Đang tải danh sách báo cáo lớp học...");
+async function loadReportData(retriedCookie = false, loadingText = "Đang tải danh sách lớp học...") {
+  showLoader(true, loadingText || "Đang tải danh sách lớp học...");
   const token = retriedCookie ? "" : getReportToken();
 
   try {
@@ -565,7 +565,7 @@ async function loadReportData(retriedCookie = false) {
           const me = await meRes.json().catch(() => ({}));
           if (me?.authenticated && me.email) {
             localStorage.removeItem(REPORT_TOKEN_KEY);
-            return await loadReportData(true);
+            return await loadReportData(true, loadingText);
           }
         } catch (_) {}
       }
@@ -887,7 +887,10 @@ function sortFeedbackTab(column) {
 }
 
 function renderRegTab() {
-  const trainees = [...currentTrainees];
+  const trainees = [...currentTrainees].filter(
+    (tr) => String(tr.registrationStatus || "").trim().toLowerCase() !== "withdrawn"
+  );
+  const canRemove = Boolean(livePermissions.classroom_profile_register);
 
   trainees.sort((a, b) => {
     let valA, valB;
@@ -915,27 +918,40 @@ function renderRegTab() {
   <th style="width: 70px; cursor: pointer; user-select: none;" onclick="sortRegTab('index')">STT ${getSortIcon("index", regSort)}</th>
   <th style="cursor: pointer; user-select: none;" onclick="sortRegTab('name')">${t("report.tbl.trainee")} ${getSortIcon("name", regSort)}</th>
   <th style="cursor: pointer; user-select: none;" onclick="sortRegTab('registeredAt')">${t("report.tbl.registered_at")} ${getSortIcon("registeredAt", regSort)}</th>
+  ${canRemove ? `<th style="width: 96px;" class="text-end">${t("report.reg.actions")}</th>` : ""}
 `;
   document.getElementById("tableRegHeader").innerHTML = headerHtml;
 
   const body = document.getElementById("tableRegBody");
   if (trainees.length === 0) {
-    body.innerHTML = `<tr><td colspan="3" class="text-center text-muted">Chưa có học viên nào đăng ký.</td></tr>`;
+    body.innerHTML = `<tr><td colspan="${canRemove ? 4 : 3}" class="text-center text-muted">Chưa có học viên nào đăng ký.</td></tr>`;
   } else {
     body.innerHTML = trainees
       .map(
-        (t, idx) => `
+        (tr, idx) => `
     <tr>
       <td>${idx + 1}</td>
       <td>
-        <div><b>${escapeHTML(getTraineeDisplayName(t))}</b></div>
-        <small class="text-secondary" style="font-size: 11px;">${escapeHTML(t.email)}</small>
+        <div><b>${escapeHTML(getTraineeDisplayName(tr))}</b></div>
+        <small class="text-secondary" style="font-size: 11px;">${escapeHTML(tr.email)}</small>
       </td>
-      <td class="text-secondary">${escapeHTML(formatTimestampDisplay(t.registeredAt))}</td>
+      <td class="text-secondary">${escapeHTML(formatTimestampDisplay(tr.registeredAt))}</td>
+      ${canRemove ? `<td class="text-end"><button type="button" class="btn btn-outline-danger btn-sm btn-remove-reg" data-remove-email="${escapeHTML(tr.email)}" data-remove-name="${escapeHTML(getTraineeDisplayName(tr))}" title="${escapeHTML(t("report.reg.remove_btn"))}"><i class="fas fa-trash-alt"></i></button></td>` : ""}
     </tr>
   `,
       )
       .join("");
+  }
+
+  if (body && !body.dataset.removeDelegated) {
+    body.dataset.removeDelegated = "1";
+    body.addEventListener("click", (e) => {
+      const btn = e.target?.closest?.(".btn-remove-reg");
+      if (!btn) return;
+      const email = btn.getAttribute("data-remove-email") || "";
+      const name = btn.getAttribute("data-remove-name") || email;
+      openRemoveRegModal(email, name);
+    });
   }
 }
 
@@ -2610,7 +2626,7 @@ async function submitSaveAndRegisterOnBehalf(btn) {
       ? " (Không gửi email vì lớp đã kết thúc)"
       : (regJson.data?.emailSent ? " (Đã gửi email xác nhận)" : "");
     showStaffModalMsg("staffRegMsg", `Đã lưu & đăng ký ${email} (${regJson.data?.status || "Success"})${emailNote}.`, "success");
-    await loadReportData();
+    await loadReportData(false, "Đang cập nhật dữ liệu lớp học...");
     const refreshed = allSectionsData.find((s) => s.sectionId === sectionId);
     if (refreshed) openClassDetail(refreshed.sectionId);
   } catch (err) {
@@ -2792,7 +2808,7 @@ async function submitMassRegister(btn) {
       `Hoàn tất: Tạo mới & ĐK ${s.createdAndRegistered || 0}, ĐK hồ sơ có sẵn ${s.registeredExisting || 0}, Đã ĐK trước đó ${s.alreadyRegistered || 0}, Lỗi ${s.failed || 0}.${emailNote}`,
       (s.failed || 0) > 0 ? "warning" : "success"
     );
-    await loadReportData();
+    await loadReportData(false, "Đang cập nhật dữ liệu lớp học...");
     const refreshed = allSectionsData.find((sec) => sec.sectionId === sectionId);
     if (refreshed) openClassDetail(refreshed.sectionId);
   } catch (err) {
@@ -2802,32 +2818,138 @@ async function submitMassRegister(btn) {
   }
 }
 
-function populateAssistedCheckinTrainees() {
-  const emailSel = document.getElementById("assistedCheckinEmail");
-  const slotSel = document.getElementById("assistedCheckinSlot");
+let pendingRemoveRegEmail = "";
+
+function openRemoveRegModal(email, name) {
+  pendingRemoveRegEmail = String(email || "").trim().toLowerCase();
+  showStaffModalMsg("removeRegMsg", "");
+  const promptEl = document.getElementById("removeRegPrompt");
+  if (promptEl) {
+    const secName = currentModalSection?.courseName || currentModalSection?.sectionId || "";
+    promptEl.innerHTML = `Bạn có chắc muốn xóa học viên <b>${escapeHTML(name || pendingRemoveRegEmail)}</b> (<span class="text-muted">${escapeHTML(pendingRemoveRegEmail)}</span>) khỏi lớp <b>${escapeHTML(secName)}</b>?`;
+  }
+  const btn = document.getElementById("btnConfirmRemoveReg");
+  if (btn) btn.disabled = !pendingRemoveRegEmail;
+  const modalEl = document.getElementById("removeRegConfirmModal");
+  bindStackedModalLayering(modalEl);
+  if (modalEl && window.bootstrap?.Modal) {
+    window.bootstrap.Modal.getOrCreateInstance(modalEl).show();
+  }
+}
+
+async function confirmRemoveReg(btn) {
+  const email = pendingRemoveRegEmail;
+  const sectionId = currentModalSection?.sectionId || "";
+  if (!email || !sectionId) return showStaffModalMsg("removeRegMsg", "Missing trainee email or sectionId.");
+  if (btn) btn.disabled = true;
+  try {
+    const token = getReportToken();
+    const res = await fetch("/api/report/remove-registration", {
+      method: "POST",
+      credentials: "same-origin",
+      headers: {
+        "content-type": "application/json",
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      },
+      body: JSON.stringify({ email, sectionId }),
+    });
+    const json = await res.json();
+    if (!res.ok || !json.success) throw new Error(json?.error || "Failed to remove trainee.");
+    const modalEl = document.getElementById("removeRegConfirmModal");
+    if (modalEl && window.bootstrap?.Modal) {
+      window.bootstrap.Modal.getInstance(modalEl)?.hide();
+    }
+    await loadReportData(false, "Đang cập nhật dữ liệu lớp học...");
+    const refreshed = allSectionsData.find((s) => s.sectionId === sectionId);
+    if (refreshed) {
+      currentModalSection = refreshed;
+      openClassDetail(refreshed.sectionId);
+    }
+  } catch (err) {
+    showStaffModalMsg("removeRegMsg", err?.message || String(err));
+  } finally {
+    if (btn) btn.disabled = false;
+  }
+}
+
+function updateAssistedCheckinSelectedCount() {
+  const boxes = Array.from(document.querySelectorAll(".assisted-checkin-cb"));
+  const editable = boxes.filter((b) => !b.disabled);
+  const checked = boxes.filter((b) => b.checked);
+  const editableChecked = editable.filter((b) => b.checked);
+  const badge = document.getElementById("assistedCheckinSelectedCount");
+  if (badge) badge.textContent = `${checked.length} / ${boxes.length}`;
+  const selectAll = document.getElementById("assistedCheckinSelectAll");
+  if (selectAll) {
+    selectAll.disabled = editable.length === 0;
+    selectAll.checked = editable.length > 0 && editableChecked.length === editable.length;
+    selectAll.indeterminate = editableChecked.length > 0 && editableChecked.length < editable.length;
+  }
+  const hasChanges = editable.some((cb) => {
+    const initial = cb.getAttribute("data-initial") || "unchecked";
+    const wasChecked = initial === "assisted";
+    return cb.checked !== wasChecked;
+  });
   const submitBtn = document.getElementById("btnAssistedCheckinSubmit");
-  if (!emailSel) return;
+  if (submitBtn) submitBtn.disabled = !hasChanges;
+}
+
+function toggleAllAssistedCheckinRows(checked) {
+  document.querySelectorAll(".assisted-checkin-cb:not(:disabled)").forEach((cb) => {
+    cb.checked = Boolean(checked);
+  });
+  updateAssistedCheckinSelectedCount();
+}
+
+function populateAssistedCheckinTrainees() {
+  const listEl = document.getElementById("assistedCheckinList");
+  const slotSel = document.getElementById("assistedCheckinSlot");
+  const selectAll = document.getElementById("assistedCheckinSelectAll");
+  const submitBtn = document.getElementById("btnAssistedCheckinSubmit");
+  if (!listEl) return;
 
   const slotId = String(slotSel?.value || "").trim();
-  const trainees = currentModalSection?.trainees || [];
-  const unchecked = trainees.filter((tr) => {
-    if (!slotId) return true;
-    const st = (tr.checkinStatus || []).find((c) => String(c.slotId || "") === slotId);
-    return !st || st.status !== "checked";
-  });
-
-  if (unchecked.length === 0) {
-    emailSel.innerHTML = `<option value="" disabled selected>${escapeHtml(t("report.checkin.all_done"))}</option>`;
-    emailSel.disabled = true;
+  const trainees = (currentModalSection?.trainees || []).filter(
+    (tr) => String(tr.registrationStatus || "").trim().toLowerCase() !== "withdrawn"
+  );
+  if (trainees.length === 0) {
+    listEl.innerHTML = `<div class="text-center text-muted small py-3">${escapeHTML(t("report.checkin.all_done"))}</div>`;
+    if (selectAll) {
+      selectAll.checked = false;
+      selectAll.indeterminate = false;
+      selectAll.disabled = true;
+    }
     if (submitBtn) submitBtn.disabled = true;
+    const badge = document.getElementById("assistedCheckinSelectedCount");
+    if (badge) badge.textContent = "0 / 0";
     return;
   }
 
-  emailSel.disabled = false;
-  if (submitBtn) submitBtn.disabled = false;
-  emailSel.innerHTML = unchecked
-    .map((tr) => `<option value="${escapeHtml(tr.email)}">${escapeHtml(tr.name || tr.email)} (${escapeHtml(tr.email)})</option>`)
+  listEl.innerHTML = trainees
+    .map((tr, idx) => {
+      const st = slotId
+        ? (tr.checkinStatus || []).find((c) => String(c.slotId || "") === slotId)
+        : null;
+      const isChecked = st?.status === "checked";
+      const isAssisted = isChecked && st?.source === "assisted";
+      const isSelf = isChecked && !isAssisted;
+      const initial = isSelf ? "self" : (isAssisted ? "assisted" : "unchecked");
+      const badgeHtml = isSelf
+        ? `<span class="badge bg-success ms-auto">${escapeHTML(t("report.checkin.badge_self"))}</span>`
+        : (isAssisted
+          ? `<span class="badge bg-info ms-auto">${escapeHTML(t("report.checkin.badge_assisted"))}</span>`
+          : "");
+      return `
+      <label class="d-flex align-items-center justify-content-between gap-2 p-2 border-bottom mb-0" style="cursor: ${isSelf ? "not-allowed" : "pointer"};" for="acCb_${idx}">
+        <span class="d-flex align-items-center gap-2 min-w-0">
+          <input class="form-check-input assisted-checkin-cb mt-0" type="checkbox" id="acCb_${idx}" value="${escapeHTML(tr.email)}" data-initial="${initial}" ${isChecked ? "checked" : ""} ${isSelf ? "disabled" : ""} onchange="updateAssistedCheckinSelectedCount()" />
+          <span class="small ${isSelf ? "text-muted" : ""}"><b>${escapeHTML(tr.name || tr.email)}</b> <span class="text-muted">(${escapeHTML(tr.email)})</span></span>
+        </span>
+        ${badgeHtml}
+      </label>`;
+    })
     .join("");
+  updateAssistedCheckinSelectedCount();
 }
 
 function openAssistedCheckinModal() {
@@ -2848,10 +2970,21 @@ function openAssistedCheckinModal() {
 }
 
 async function submitAssistedCheckin(btn) {
-  const email = String(document.getElementById("assistedCheckinEmail")?.value || "").trim().toLowerCase();
+  const boxes = Array.from(document.querySelectorAll(".assisted-checkin-cb:not(:disabled)"));
+  const checkEmails = [];
+  const uncheckEmails = [];
+  for (const cb of boxes) {
+    const em = String(cb.value || "").trim().toLowerCase();
+    if (!em) continue;
+    const initial = cb.getAttribute("data-initial") || "unchecked";
+    if (cb.checked && initial === "unchecked") checkEmails.push(em);
+    else if (!cb.checked && initial === "assisted") uncheckEmails.push(em);
+  }
   const slotId = String(document.getElementById("assistedCheckinSlot")?.value || "").trim();
   const sectionId = currentModalSection?.sectionId || "";
-  if (!email || !slotId || !sectionId) return showStaffModalMsg("assistedCheckinMsg", "Email and check-in slot are required.");
+  if ((checkEmails.length === 0 && uncheckEmails.length === 0) || !slotId || !sectionId) {
+    return showStaffModalMsg("assistedCheckinMsg", "No check-in changes to save.");
+  }
   if (btn) btn.disabled = true;
   try {
     const token = getReportToken();
@@ -2862,12 +2995,18 @@ async function submitAssistedCheckin(btn) {
         "content-type": "application/json",
         ...(token ? { Authorization: `Bearer ${token}` } : {}),
       },
-      body: JSON.stringify({ email, sectionId, slotId }),
+      body: JSON.stringify({ sectionId, slotId, checkEmails, uncheckEmails }),
     });
     const json = await res.json();
     if (!res.ok || !json.success) throw new Error(json?.error || "Assisted check-in failed.");
-    showStaffModalMsg("assistedCheckinMsg", `Assisted check-in recorded for ${email}.`, "success");
-    await loadReportData();
+    const d = json.data || {};
+    const failCount = d.failedCount || 0;
+    showStaffModalMsg(
+      "assistedCheckinMsg",
+      `Đã cập nhật điểm danh: +${d.checkedCount || 0} có mặt, -${d.uncheckedCount || 0} bỏ chọn${failCount > 0 ? ` (${failCount} lỗi)` : ""}.`,
+      failCount > 0 ? "warning" : "success"
+    );
+    await loadReportData(false, "Đang cập nhật dữ liệu lớp học...");
     const refreshed = allSectionsData.find((s) => s.sectionId === sectionId);
     if (refreshed) {
       currentModalSection = refreshed;
@@ -2877,10 +3016,7 @@ async function submitAssistedCheckin(btn) {
   } catch (err) {
     showStaffModalMsg("assistedCheckinMsg", err?.message || String(err));
   } finally {
-    if (btn) {
-      const emailSel = document.getElementById("assistedCheckinEmail");
-      btn.disabled = Boolean(emailSel?.disabled);
-    }
+    updateAssistedCheckinSelectedCount();
   }
 }
 
@@ -2933,24 +3069,36 @@ function openFeedbackReminderModal() {
     if (sendBtn) sendBtn.disabled = true;
     updateFeedbackReminderSelectionCount();
   } else {
-    if (selectAllEl) { selectAllEl.checked = true; selectAllEl.disabled = false; }
+    const COOLDOWN_MS = 24 * 60 * 60 * 1000;
+    const nowMs = Date.now();
+    let eligibleCount = 0;
     if (listEl) {
-      listEl.innerHTML = incomplete.map((tr, idx) => {
+      listEl.innerHTML = incomplete.map((tr) => {
         const remindedTime = formatReminderTimeShort(tr.lastRemindedAt);
-        const badgeHtml = remindedTime
-          ? `<span class="badge bg-info ms-auto">${escapeHtml(t("report.fbrem.reminded_at"))} ${escapeHtml(remindedTime)}</span>`
-          : `<span class="badge bg-secondary ms-auto">${escapeHtml(t("report.fbrem.not_reminded"))}</span>`;
+        const remindedMs = tr.lastRemindedAt ? Date.parse(tr.lastRemindedAt) : NaN;
+        const inCooldown = Number.isFinite(remindedMs) && (nowMs - remindedMs) < COOLDOWN_MS;
+        if (!inCooldown) eligibleCount++;
+        const hoursLeft = inCooldown ? Math.max(1, Math.ceil((COOLDOWN_MS - (nowMs - remindedMs)) / 3600000)) : 0;
+        const badgeHtml = inCooldown
+          ? `<span class="badge bg-warning text-dark ms-auto">${escapeHtml(t("report.fbrem.reminded_at"))} ${escapeHtml(remindedTime)} · ${escapeHtml(t("report.fbrem.cooldown_left", { hours: hoursLeft }))}</span>`
+          : (remindedTime
+            ? `<span class="badge bg-info ms-auto">${escapeHtml(t("report.fbrem.reminded_at"))} ${escapeHtml(remindedTime)}</span>`
+            : `<span class="badge bg-secondary ms-auto">${escapeHtml(t("report.fbrem.not_reminded"))}</span>`);
         return `
-          <label class="d-flex align-items-center gap-2 p-2 border-bottom small mb-0" style="cursor: pointer;">
-            <input type="checkbox" class="form-check-input fb-rem-chk mt-0" value="${escapeHtml(tr.email)}" checked onchange="updateFeedbackReminderSelectionCount()" />
+          <label class="d-flex align-items-center gap-2 p-2 border-bottom small mb-0" style="cursor: ${inCooldown ? "not-allowed" : "pointer"};">
+            <input type="checkbox" class="form-check-input fb-rem-chk mt-0" value="${escapeHtml(tr.email)}" ${inCooldown ? "disabled" : "checked"} onchange="updateFeedbackReminderSelectionCount()" />
             <div class="flex-grow-1 min-w-0">
-              <div class="fw-semibold text-truncate">${escapeHtml(tr.name || tr.email)}</div>
+              <div class="fw-semibold text-truncate ${inCooldown ? "text-muted" : ""}">${escapeHtml(tr.name || tr.email)}</div>
               <div class="text-muted text-truncate" style="font-size: 11.5px;">${escapeHtml(tr.email)}</div>
             </div>
             ${badgeHtml}
           </label>
         `;
       }).join("");
+    }
+    if (selectAllEl) {
+      selectAllEl.checked = eligibleCount > 0;
+      selectAllEl.disabled = eligibleCount === 0;
     }
     updateFeedbackReminderSelectionCount();
   }
@@ -2963,7 +3111,7 @@ function openFeedbackReminderModal() {
 }
 
 function toggleAllFeedbackReminderRows(checked) {
-  document.querySelectorAll(".fb-rem-chk").forEach((chk) => {
+  document.querySelectorAll(".fb-rem-chk:not(:disabled)").forEach((chk) => {
     chk.checked = Boolean(checked);
   });
   cancelFeedbackReminderConfirm();
@@ -2971,19 +3119,22 @@ function toggleAllFeedbackReminderRows(checked) {
 }
 
 function getSelectedFeedbackReminderEmails() {
-  return Array.from(document.querySelectorAll(".fb-rem-chk:checked"))
+  return Array.from(document.querySelectorAll(".fb-rem-chk:not(:disabled):checked"))
     .map((chk) => String(chk.value || "").trim().toLowerCase())
     .filter(Boolean);
 }
 
 function updateFeedbackReminderSelectionCount() {
-  const all = document.querySelectorAll(".fb-rem-chk").length;
+  const selectable = document.querySelectorAll(".fb-rem-chk:not(:disabled)").length;
   const selected = getSelectedFeedbackReminderEmails().length;
   const countBadge = document.getElementById("fbRemSelectedCount");
   const selectAllEl = document.getElementById("fbRemSelectAll");
   const sendBtn = document.getElementById("btnFbRemOpenConfirm");
-  if (countBadge) countBadge.textContent = `${selected} / ${all}`;
-  if (selectAllEl && all > 0) selectAllEl.checked = selected === all;
+  if (countBadge) countBadge.textContent = `${selected} / ${selectable}`;
+  if (selectAllEl) {
+    selectAllEl.disabled = selectable === 0;
+    selectAllEl.checked = selectable > 0 && selected === selectable;
+  }
   if (sendBtn) sendBtn.disabled = selected === 0;
 }
 
@@ -3057,6 +3208,287 @@ async function openBusinessRolesModal() {
   await loadBusinessRoles();
 }
 
+let cachedBizUsers = [];
+let bizOrgSearchTimer = null;
+const DEFAULT_EIU_DEPARTMENTS = [
+  { id: "BBS", name: "Becamex Business School" },
+  { id: "SET", name: "School of Engineering & Technology" },
+  { id: "SNS", name: "School of Nursing" },
+  { id: "CIT", name: "Center for Innovation & Technology" },
+  { id: "SHS", name: "School of Health Sciences" },
+  { id: "FLC", name: "Foreign Language Center" },
+  { id: "Office", name: "Phòng ban chức năng (Offices)" }
+];
+let cachedBizDepartments = [...DEFAULT_EIU_DEPARTMENTS];
+let selectedBizDepartments = new Set();
+
+async function loadBizDepartments() {
+  try {
+    const token = getReportToken();
+    const res = await fetch("/api/trainee/schools", {
+      credentials: "same-origin",
+      headers: token ? { Authorization: `Bearer ${token}` } : {},
+    });
+    const json = await res.json().catch(() => ({}));
+    if (res.ok && json.success && Array.isArray(json.data) && json.data.length > 0) {
+      const merged = new Map();
+      for (const d of DEFAULT_EIU_DEPARTMENTS) merged.set(d.name.toLowerCase(), d);
+      for (const raw of json.data) {
+        const name = typeof raw === "string" ? raw : (raw?.name || raw?.school || raw?.department || raw?.id || "");
+        const id = typeof raw === "string" ? raw : (raw?.id || name);
+        if (name) merged.set(String(name).toLowerCase(), { id: String(id), name: String(name) });
+      }
+      cachedBizDepartments = Array.from(merged.values());
+    }
+  } catch (_) {}
+  renderBizDeptCheckboxes();
+}
+
+function renderBizDeptCheckboxes(disabled = false) {
+  const container = document.getElementById("bizDeptList");
+  if (!container) return;
+  const q = String(document.getElementById("bizDeptSearch")?.value || "").trim().toLowerCase();
+  const filtered = q
+    ? cachedBizDepartments.filter((d) =>
+        String(d.name || "").toLowerCase().includes(q) || String(d.id || "").toLowerCase().includes(q)
+      )
+    : cachedBizDepartments;
+  if (filtered.length === 0) {
+    container.innerHTML = '<span class="small text-muted">Không tìm thấy đơn vị phù hợp.</span>';
+    return;
+  }
+  container.innerHTML = filtered.map((d) => {
+    const val = String(d.name || d.id || "").trim();
+    const cleanVal = escapeHtml(val);
+    const isChecked = !disabled && (selectedBizDepartments.has(val.toLowerCase()) || selectedBizDepartments.has(String(d.id || "").toLowerCase().trim()));
+    return `
+      <label class="small border rounded-pill px-2 py-1 bg-light d-inline-flex align-items-center gap-1 mb-0" style="cursor:${disabled ? "not-allowed" : "pointer"};">
+        <input type="checkbox" class="form-check-input mt-0 biz-dept-chk" value="${cleanVal}" ${isChecked ? "checked" : ""} ${disabled ? "disabled" : ""} onchange="onBizDeptToggle(this.value, this.checked)" />
+        <span>${cleanVal}</span>
+      </label>
+    `;
+  }).join("");
+}
+
+function onBizDeptToggle(val, checked) {
+  const key = String(val || "").trim().toLowerCase();
+  if (!key) return;
+  if (checked) selectedBizDepartments.add(key);
+  else selectedBizDepartments.delete(key);
+}
+
+function isEiuOrganization(companyId, companyName) {
+  const cid = String(companyId || "").trim().toUpperCase();
+  const cname = String(companyName || "").trim().toUpperCase();
+  return (
+    cid === "EIU" ||
+    cid.includes("EASTERN") ||
+    cid.includes("MIỀN ĐÔNG") ||
+    cname === "EIU" ||
+    cname.includes("EASTERN INTERNATIONAL") ||
+    cname.includes("MIỀN ĐÔNG")
+  );
+}
+
+function syncBizClientScopeState() {
+  const compInput = document.getElementById("bizRoleCompany");
+  const isEiu = isEiuOrganization(
+    compInput?.dataset?.companyId,
+    compInput?.dataset?.companyName || compInput?.value
+  );
+  const ind = document.getElementById("bizScopeTypeIndustry");
+  const stf = document.getElementById("bizScopeTypeStaff");
+  const stu = document.getElementById("bizScopeTypeStudent");
+  const deptBox = document.getElementById("bizDeptBox");
+  const deptSearch = document.getElementById("bizDeptSearch");
+
+  if (isEiu) {
+    if (ind) { ind.checked = false; ind.disabled = true; }
+    if (stf) stf.disabled = false;
+    if (stu) stu.disabled = false;
+    if (stf && stu && !stf.checked && !stu.checked) {
+      stf.checked = true;
+      stu.checked = true;
+    }
+    if (deptBox) deptBox.classList.remove("opacity-50");
+    if (deptSearch) deptSearch.disabled = false;
+    renderBizDeptCheckboxes(false);
+  } else {
+    if (ind) { ind.checked = true; ind.disabled = true; }
+    if (stf) { stf.checked = false; stf.disabled = true; }
+    if (stu) { stu.checked = false; stu.disabled = true; }
+    selectedBizDepartments.clear();
+    if (deptBox) deptBox.classList.add("opacity-50");
+    if (deptSearch) { deptSearch.value = ""; deptSearch.disabled = true; }
+    renderBizDeptCheckboxes(true);
+  }
+}
+
+function filterBizDepartments() {
+  const compInput = document.getElementById("bizRoleCompany");
+  const isEiu = isEiuOrganization(
+    compInput?.dataset?.companyId,
+    compInput?.dataset?.companyName || compInput?.value
+  );
+  renderBizDeptCheckboxes(!isEiu);
+}
+
+function getSelectedBizTypes() {
+  const types = [];
+  if (document.getElementById("bizScopeTypeIndustry")?.checked) types.push("Industry");
+  if (document.getElementById("bizScopeTypeStaff")?.checked) types.push("Staff");
+  if (document.getElementById("bizScopeTypeStudent")?.checked) types.push("Student");
+  return types;
+}
+
+function setSelectedBizTypes(typesArray = ["Industry"]) {
+  const set = new Set((typesArray || []).map((t) => String(t || "").toLowerCase().trim()));
+  const isAll = set.has("all");
+  const ind = document.getElementById("bizScopeTypeIndustry");
+  const stf = document.getElementById("bizScopeTypeStaff");
+  const stu = document.getElementById("bizScopeTypeStudent");
+  if (ind) ind.checked = isAll || set.has("industry") || set.size === 0;
+  if (stf) stf.checked = isAll || set.has("staff");
+  if (stu) stu.checked = isAll || set.has("student");
+}
+
+function toggleBizDeptBox() {
+  // #bizDeptBox remains visible; syncBizClientScopeState controls enabled/muted state
+}
+
+function toggleBizClientCompanyBox() {
+  const box = document.getElementById("bizClientCompanyBox");
+  const isClient = Boolean(document.getElementById("bizChkClient")?.checked);
+  if (box) box.classList.toggle("d-none", !isClient);
+  if (isClient) {
+    const em = String(document.getElementById("bizRoleEmail")?.value || "").trim().toLowerCase();
+    const compInput = document.getElementById("bizRoleCompany");
+    if (em.endsWith("@eiu.edu.vn") && compInput && !compInput.value.trim()) {
+      compInput.value = "Eastern International University";
+      compInput.dataset.companyId = "EIU";
+      compInput.dataset.companyName = "Eastern International University";
+    }
+    syncBizClientScopeState();
+  }
+}
+
+function searchBizOrganizations(query) {
+  const resultsEl = document.getElementById("bizRoleCompanyResults");
+  const input = document.getElementById("bizRoleCompany");
+  if (input) {
+    delete input.dataset.companyId;
+    delete input.dataset.companyName;
+  }
+  syncBizClientScopeState();
+  if (!resultsEl) return;
+  const q = String(query || "").trim();
+  if (q.length < 2) {
+    resultsEl.classList.add("d-none");
+    resultsEl.innerHTML = "";
+    return;
+  }
+  clearTimeout(bizOrgSearchTimer);
+  bizOrgSearchTimer = setTimeout(async () => {
+    try {
+      const token = getReportToken();
+      const res = await fetch(`/api/trainee/organizations/search?q=${encodeURIComponent(q)}`, {
+        credentials: "same-origin",
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+      });
+      const json = await res.json();
+      const items = json?.data || [];
+      if (!items.length) {
+        resultsEl.classList.add("d-none");
+        return;
+      }
+      resultsEl.innerHTML = items.slice(0, 10).map((org) => `
+        <button type="button" class="list-group-item list-group-item-action py-1 px-2 small js-biz-org-opt" data-cid="${escapeHtml(org.id || org.companyId || "")}" data-cname="${escapeHtml(org.name || org.companyName || "")}">
+          ${escapeHtml(org.name || org.companyName || "")}
+        </button>
+      `).join("");
+      resultsEl.classList.remove("d-none");
+      resultsEl.querySelectorAll(".js-biz-org-opt").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          if (input) {
+            input.value = btn.dataset.cname || "";
+            input.dataset.companyId = btn.dataset.cid || "";
+            input.dataset.companyName = btn.dataset.cname || "";
+          }
+          resultsEl.classList.add("d-none");
+          syncBizClientScopeState();
+        });
+      });
+    } catch (_) {
+      resultsEl.classList.add("d-none");
+    }
+  }, 220);
+}
+
+function renderBusinessRolesTable(users) {
+  const tbody = document.getElementById("businessRolesList");
+  if (!tbody) return;
+  tbody.innerHTML = users.map((u) => {
+    const actionBtn = u.editable
+      ? `<button type="button" class="btn btn-outline-danger btn-xs py-0 px-2 js-revoke-biz-role" data-email="${escapeHtml(u.email)}">Revoke</button>`
+      : '<span class="text-muted">Protected</span>';
+    const scope = u.clientScope || null;
+    const scopeTypes = Array.isArray(scope?.traineeTypes)
+      ? scope.traineeTypes
+      : (scope?.traineeType && String(scope.traineeType).toLowerCase() !== "all" ? [scope.traineeType] : []);
+    const scopeLabel = scopeTypes.length ? ` · Scope: ${scopeTypes.join(", ")}` : "";
+    const companyBadge = (u.companyName || scopeLabel)
+      ? `<div class="text-muted" style="font-size:11px;">${escapeHtml((u.companyName || "") + scopeLabel)}</div>`
+      : "";
+    return `<tr class="${u.editable ? "js-edit-biz-row" : ""}" data-email="${escapeHtml(u.email)}" style="${u.editable ? "cursor:pointer;" : ""}">
+      <td>${escapeHtml(u.email)}${companyBadge}</td>
+      <td>${(u.roles || []).map((r) => `<span class="badge bg-light text-dark border me-1">${escapeHtml(r)}</span>`).join("")}</td>
+      <td>${actionBtn}</td>
+    </tr>`;
+  }).join("");
+  tbody.querySelectorAll(".js-edit-biz-row").forEach((row) => {
+    row.addEventListener("click", (e) => {
+      if (e.target?.closest?.(".js-revoke-biz-role")) return;
+      const u = cachedBizUsers.find((x) => x.email === row.dataset.email);
+      if (!u) return;
+      const emInput = document.getElementById("bizRoleEmail");
+      if (emInput) emInput.value = u.email;
+      const rList = Array.isArray(u.roles) ? u.roles : [];
+      const chkClient = document.getElementById("bizChkClient");
+      const chkViewer = document.getElementById("bizChkReportViewer");
+      if (chkClient) chkClient.checked = rList.includes("client");
+      if (chkViewer) chkViewer.checked = rList.includes("report_viewer");
+      const compInput = document.getElementById("bizRoleCompany");
+      if (compInput) {
+        compInput.value = u.companyName || "";
+        compInput.dataset.companyId = u.companyId || "";
+        compInput.dataset.companyName = u.companyName || "";
+      }
+      const sc = u.clientScope || null;
+      const types = Array.isArray(sc?.traineeTypes)
+        ? sc.traineeTypes
+        : (sc?.traineeType ? [sc.traineeType] : ["Industry"]);
+      selectedBizDepartments = new Set((sc?.departments || []).map((d) => String(d || "").trim().toLowerCase()).filter(Boolean));
+      setSelectedBizTypes(types);
+      toggleBizClientCompanyBox();
+      if (chkClient?.checked) syncBizClientScopeState();
+    });
+  });
+  tbody.querySelectorAll(".js-revoke-biz-role").forEach((btn) => {
+    btn.addEventListener("click", () => deleteBusinessRoleEntry(btn.dataset.email));
+  });
+}
+
+function filterBusinessRoles() {
+  const q = String(document.getElementById("bizRoleSearch")?.value || "").trim().toLowerCase();
+  if (!q) return renderBusinessRolesTable(cachedBizUsers);
+  const filtered = cachedBizUsers.filter((u) =>
+    String(u.email || "").toLowerCase().includes(q) ||
+    String(u.companyName || "").toLowerCase().includes(q) ||
+    (u.roles || []).some((r) => String(r).toLowerCase().includes(q))
+  );
+  renderBusinessRolesTable(filtered);
+}
+
 async function loadBusinessRoles() {
   const tbody = document.getElementById("businessRolesList");
   if (!tbody) return;
@@ -3068,20 +3500,9 @@ async function loadBusinessRoles() {
     });
     const json = await res.json();
     if (!res.ok || !json.success) throw new Error(json?.error || "Failed to load roles.");
-    const users = json.data?.users || [];
-    tbody.innerHTML = users.map((u) => {
-      const actionBtn = u.editable
-        ? `<button type="button" class="btn btn-outline-danger btn-xs py-0 px-2 js-revoke-biz-role" data-email="${escapeHtml(u.email)}">Revoke</button>`
-        : '<span class="text-muted">Protected</span>';
-      return `<tr>
-        <td>${escapeHtml(u.email)}</td>
-        <td>${(u.roles || []).map((r) => `<span class="badge bg-light text-dark border me-1">${escapeHtml(r)}</span>`).join("")}</td>
-        <td>${actionBtn}</td>
-      </tr>`;
-    }).join("");
-    tbody.querySelectorAll(".js-revoke-biz-role").forEach((btn) => {
-      btn.addEventListener("click", () => deleteBusinessRoleEntry(btn.dataset.email));
-    });
+    cachedBizUsers = json.data?.users || [];
+    await loadBizDepartments();
+    filterBusinessRoles();
   } catch (err) {
     showStaffModalMsg("businessRolesMsg", err?.message || String(err));
   }
@@ -3093,6 +3514,33 @@ async function saveBusinessRoles(btn) {
   if (document.getElementById("bizChkClient")?.checked) roles.push("client");
   if (document.getElementById("bizChkReportViewer")?.checked) roles.push("report_viewer");
   if (!email || roles.length === 0) return showStaffModalMsg("businessRolesMsg", "Email and at least one business role are required.");
+  const compInput = document.getElementById("bizRoleCompany");
+  let companyId = roles.includes("client") ? (compInput?.dataset?.companyId || "") : "";
+  let companyName = roles.includes("client") ? (compInput?.dataset?.companyName || compInput?.value?.trim() || "") : "";
+  let clientScope = null;
+  if (roles.includes("client")) {
+    const isEiu = isEiuOrganization(companyId, companyName);
+    if (isEiu) {
+      companyId = "EIU";
+      companyName = "Eastern International University";
+      const eiuTypes = getSelectedBizTypes().filter((t) => t === "Staff" || t === "Student");
+      const resolvedTypes = eiuTypes.length > 0 ? eiuTypes : ["Staff", "Student"];
+      const depts = cachedBizDepartments
+        .filter((d) => selectedBizDepartments.has(String(d.name || "").trim().toLowerCase()) || selectedBizDepartments.has(String(d.id || "").trim().toLowerCase()))
+        .map((d) => d.name || d.id);
+      clientScope = {
+        traineeTypes: resolvedTypes,
+        traineeType: resolvedTypes.length === 1 ? resolvedTypes[0] : "all",
+        departments: depts
+      };
+    } else {
+      clientScope = {
+        traineeTypes: ["Industry"],
+        traineeType: "Industry",
+        departments: []
+      };
+    }
+  }
   if (btn) btn.disabled = true;
   try {
     const token = getReportToken();
@@ -3103,7 +3551,7 @@ async function saveBusinessRoles(btn) {
         "content-type": "application/json",
         ...(token ? { Authorization: `Bearer ${token}` } : {}),
       },
-      body: JSON.stringify({ email, roles }),
+      body: JSON.stringify({ email, roles, companyId, companyName, clientScope }),
     });
     const json = await res.json();
     if (!res.ok || !json.success) throw new Error(json?.error || "Failed to save business roles.");
@@ -3182,8 +3630,12 @@ Object.assign(window, {
   onMassRegOrgChange,
   submitMassRegister,
   populateAssistedCheckinTrainees,
+  toggleAllAssistedCheckinRows,
+  updateAssistedCheckinSelectedCount,
   openAssistedCheckinModal,
   submitAssistedCheckin,
+  openRemoveRegModal,
+  confirmRemoveReg,
   sendSectionFeedbackReminder,
   openFeedbackReminderModal,
   toggleAllFeedbackReminderRows,
@@ -3193,5 +3645,11 @@ Object.assign(window, {
   confirmSendFeedbackReminder,
   openBusinessRolesModal,
   saveBusinessRoles,
-  deleteBusinessRoleEntry
+  deleteBusinessRoleEntry,
+  toggleBizClientCompanyBox,
+  toggleBizDeptBox,
+  filterBizDepartments,
+  onBizDeptToggle,
+  searchBizOrganizations,
+  filterBusinessRoles
 });

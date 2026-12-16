@@ -49,6 +49,7 @@ export async function getSectionDetailsPsql(env, sectionId) {
 export async function getTraineeSectionsPsql(env, email, options = {}) {
   const clean = cleanEmail(email);
   const userType = getUserType(clean);
+  const previewAll = Boolean(options?.previewAll);
 
   const sections = await listSectionsPsql(env, options);
   const registrations = await getRegisteredSectionsForTraineePsql(env, clean, options);
@@ -68,13 +69,15 @@ export async function getTraineeSectionsPsql(env, email, options = {}) {
     const rawStatus = String(s["section status"] || s["status"] || "").toLowerCase().trim();
     if (!SECTION_ALLOW_VIEW.includes(rawStatus)) continue;
 
-    const sectionType = String(s["section type"] || s["section trainee type"] || s["section_type"] || "").toLowerCase().trim();
-    let typeMatch = false;
-    if (sectionType === "community") typeMatch = true;
-    else if (userType === "Industry") typeMatch = sectionType === "industry";
-    else if (userType === "Staff") typeMatch = sectionType === "eiu staff";
-    else if (userType === "Student") typeMatch = sectionType === "student";
-    if (!typeMatch) continue;
+    if (!previewAll) {
+      const sectionType = String(s["section type"] || s["section trainee type"] || s["section_type"] || "").toLowerCase().trim();
+      let typeMatch = false;
+      if (sectionType === "community") typeMatch = true;
+      else if (userType === "Industry") typeMatch = sectionType === "industry";
+      else if (userType === "Staff") typeMatch = sectionType === "eiu staff";
+      else if (userType === "Student") typeMatch = sectionType === "student";
+      if (!typeMatch) continue;
+    }
 
     const maxParticipants = parseInt(s["no of participant"]) || 0;
     if (maxParticipants > 0) capacitySectionIds.push(sectionId);
@@ -139,21 +142,24 @@ export async function getTraineeSectionsPsql(env, email, options = {}) {
 
 export async function getTraineeActiveSectionsPsql(env, email, options = {}) {
   const clean = cleanEmail(email);
+  const previewAll = Boolean(options?.previewAll);
   const registrations = await getRegisteredSectionsForTraineePsql(env, clean, options);
   const registeredIds = new Set(registrations.map(r => String(r["section id"] || r["section_id"] || "").trim()));
   
-  if (registeredIds.size === 0) {
+  if (!previewAll && registeredIds.size === 0) {
     return { registeredCount: 0, data: [] };
   }
   
   const sections = await listSectionsPsql(env, options);
-  const allowedStatuses = new Set(["registration open", "registration closed", "in progress", "post training evaluation"]);
+  const allowedStatuses = previewAll
+    ? new Set(["registration open", "registration closed", "in progress", "registration ready", "post training evaluation"])
+    : new Set(["registration open", "registration closed", "in progress", "post training evaluation"]);
   const matchedSections = [];
   const courseIds = new Set();
 
   for (const s of sections) {
     const sectionId = String(s["section id"] || s["section_id"] || "").trim();
-    if (!sectionId || !registeredIds.has(sectionId)) continue;
+    if (!sectionId || (!previewAll && !registeredIds.has(sectionId))) continue;
     const rawStatus = String(s["section status"] || s["status"] || "").toLowerCase().trim();
     if (!allowedStatuses.has(rawStatus)) continue;
     const courseId = String(s["course id"] || s["course_id"] || "").trim();

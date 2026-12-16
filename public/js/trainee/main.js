@@ -149,9 +149,9 @@ async function pdcFetch(path, options = {}) {
       }
     }
     const msg =
-      payload.message ||
-      payload.error ||
-      `Request failed (${response.status})`;
+      payload?.code === "PDADMIN_PREVIEW_READONLY"
+        ? t("trainee.err.pdadmin_readonly")
+        : (payload.message || payload.error || `Request failed (${response.status})`);
     const err = new Error(msg);
     err.status = response.status;
     err.payload = payload;
@@ -399,6 +399,19 @@ const INTERNAL_ORG = "Eastern International University";
 let userEmail = localStorage.getItem("pdc_email") || localStorage.getItem("userEmail") || localStorage.getItem("traineeEmail") || "";
 let cachedProfile = null;
 let cachedHistory = []; // <--- ADD THIS LINE
+let isPdadminPreviewMode = false;
+
+function renderPdadminPreviewBanner() {
+  if (!isPdadminPreviewMode) return;
+  if (document.getElementById("pdadminPreviewBanner")) return;
+  const nav = document.getElementById("mainNav");
+  if (!nav || !nav.parentNode) return;
+  const banner = document.createElement("div");
+  banner.id = "pdadminPreviewBanner";
+  banner.className = "alert alert-info py-2 px-3 small mb-3 border-info d-flex align-items-center gap-2";
+  banner.innerHTML = `<i class="fas fa-eye"></i><span>${escapeHtml(t("trainee.pdadmin_banner"))}</span>`;
+  nav.parentNode.insertBefore(banner, nav.nextSibling);
+}
 
 const bootTraineeApp = async () => {
   try {
@@ -406,6 +419,8 @@ const bootTraineeApp = async () => {
     const me = await res.json();
     if (me?.authenticated && me.email) {
       userEmail = me.email;
+      const roles = Array.isArray(me.roles) ? me.roles : [];
+      isPdadminPreviewMode = roles.includes("pdadmin") && !roles.includes("admin") && !roles.includes("super_user");
       localStorage.setItem("pdc_email", userEmail);
       localStorage.setItem("userEmail", userEmail);
       if (Array.isArray(me.roles)) localStorage.setItem("userRoles", JSON.stringify(me.roles));
@@ -679,6 +694,7 @@ function revealTraineeShell() {
   document.documentElement.classList.remove("auth-checking");
   document.getElementById("viewLogin").classList.remove("active");
   document.getElementById("mainNav").style.display = "flex";
+  renderPdadminPreviewBanner();
 }
 
 function initApp() {

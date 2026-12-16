@@ -534,7 +534,7 @@
           </div>
           <div class="modal-body p-4">
             <div id="businessRolesMsg" class="alert d-none small py-2 px-3 mb-3"></div>
-            <div class="row g-2 align-items-end mb-3">
+            <div class="row g-2 align-items-end mb-2">
               <div class="col-md-5">
                 <label for="bizRoleEmail" class="form-label small fw-bold">User Email</label>
                 <input type="email" id="bizRoleEmail" class="form-control form-control-sm" placeholder="user@company.com" />
@@ -542,7 +542,7 @@
               <div class="col-md-4">
                 <label class="form-label small fw-bold">Business Roles</label>
                 <div class="d-flex gap-3 pt-1">
-                  <label class="small"><input type="checkbox" id="bizChkClient" value="client" /> Client</label>
+                  <label class="small"><input type="checkbox" id="bizChkClient" value="client" onchange="toggleBizClientCompanyBox()" /> Client</label>
                   <label class="small"><input type="checkbox" id="bizChkReportViewer" value="report_viewer" /> Report Viewer</label>
                 </div>
               </div>
@@ -550,7 +550,34 @@
                 <button type="button" class="btn btn-primary btn-sm w-100 fw-semibold" onclick="saveBusinessRoles(this)">Save Roles</button>
               </div>
             </div>
-            <div style="max-height: 280px; overflow-y: auto;">
+            <div id="bizClientCompanyBox" class="mb-3 p-3 bg-light border rounded-3 d-none">
+              <div class="row g-2 mb-2">
+                <div class="col-md-6 position-relative">
+                  <label for="bizRoleCompany" class="form-label small fw-bold mb-1">Client Organization</label>
+                  <input type="text" id="bizRoleCompany" class="form-control form-control-sm" placeholder="Search organization..." oninput="searchBizOrganizations(this.value)" autocomplete="off" />
+                  <div id="bizRoleCompanyResults" class="list-group position-absolute w-100 shadow-sm d-none" style="z-index: 1080; max-height: 180px; overflow-y: auto;"></div>
+                </div>
+                <div class="col-md-6">
+                  <label class="form-label small fw-bold mb-1">Phạm vi Đối tượng (Industry / Staff / Student)</label>
+                  <div class="d-flex flex-wrap gap-3 pt-1">
+                    <label class="small"><input type="checkbox" id="bizScopeTypeIndustry" value="Industry" checked onchange="toggleBizDeptBox()" /> Industry</label>
+                    <label class="small"><input type="checkbox" id="bizScopeTypeStaff" value="Staff" onchange="toggleBizDeptBox()" /> Staff</label>
+                    <label class="small"><input type="checkbox" id="bizScopeTypeStudent" value="Student" onchange="toggleBizDeptBox()" /> Student</label>
+                  </div>
+                </div>
+              </div>
+              <div id="bizDeptBox" class="mt-2 pt-2 border-top">
+                <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-1">
+                  <label class="form-label small fw-bold mb-0">Khoa / Phòng ban EIU (Chọn 1 hoặc nhiều đơn vị)</label>
+                  <input type="text" id="bizDeptSearch" class="form-control form-control-sm" style="max-width: 240px;" placeholder="Tìm Khoa / Phòng ban..." oninput="filterBizDepartments()" />
+                </div>
+                <div id="bizDeptList" class="border rounded-2 p-2 bg-white d-flex flex-wrap gap-2" style="max-height: 150px; overflow-y: auto;"></div>
+              </div>
+            </div>
+            <div class="mb-2">
+              <input type="text" id="bizRoleSearch" class="form-control form-control-sm" placeholder="Search assigned users by email or org..." oninput="filterBusinessRoles()" />
+            </div>
+            <div style="max-height: 260px; overflow-y: auto;">
               <table class="table table-sm table-hover small mb-0">
                 <thead>
                   <tr><th>Email</th><th>Roles</th><th>Action</th></tr>
@@ -639,7 +666,7 @@
                   class="btn btn-sm btn-primary fw-semibold hidden"
                   onclick="openStaffRegisterModal()"
                 >
-                  <i class="fas fa-user-plus me-1"></i><span data-i18n="report.modal.btn_profile_reg">Hồ sơ &amp; Đăng ký hộ</span>
+                  <i class="fas fa-user-plus me-1"></i><span data-i18n="report.modal.btn_profile_reg">Hồ sơ học viên &amp; đăng ký</span>
                 </button>
                 <button
                   type="button"
@@ -647,7 +674,7 @@
                   class="btn btn-sm btn-success fw-semibold hidden"
                   onclick="openAssistedCheckinModal()"
                 >
-                  <i class="fas fa-user-check me-1"></i><span data-i18n="report.modal.btn_assisted_checkin">Điểm danh hỗ trợ</span>
+                  <i class="fas fa-user-check me-1"></i><span data-i18n="report.modal.btn_assisted_checkin">Hỗ trợ điểm danh</span>
                 </button>
                 <button
                   type="button"
@@ -963,10 +990,10 @@
 
     <!-- ASSISTED CHECK-IN MODAL (Stacked above #classDetailModal) -->
     <div class="modal fade" id="assistedCheckinModal" tabindex="-1" aria-hidden="true">
-      <div class="modal-dialog modal-dialog-centered">
+      <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
         <div class="modal-content">
           <div class="modal-header">
-            <h5 class="modal-title"><i class="fas fa-user-check me-2"></i><span data-i18n="report.modal.btn_assisted_checkin">Điểm danh hỗ trợ</span></h5>
+            <h5 class="modal-title"><i class="fas fa-user-check me-2"></i><span data-i18n="report.modal.btn_assisted_checkin">Hỗ trợ điểm danh</span></h5>
             <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
           </div>
           <div class="modal-body p-4">
@@ -975,13 +1002,39 @@
               <label for="assistedCheckinSlot" class="form-label small fw-bold" data-i18n="report.checkin.slot_lbl">Ca điểm danh</label>
               <select id="assistedCheckinSlot" class="form-select form-select-sm" onchange="populateAssistedCheckinTrainees()"></select>
             </div>
-            <div class="mb-3">
-              <label for="assistedCheckinEmail" class="form-label small fw-bold" data-i18n="report.checkin.trainee_lbl">Học viên chưa điểm danh</label>
-              <select id="assistedCheckinEmail" class="form-select form-select-sm"></select>
+            <div class="d-flex align-items-center justify-content-between mb-2">
+              <div class="form-check">
+                <input class="form-check-input" type="checkbox" id="assistedCheckinSelectAll" onchange="toggleAllAssistedCheckinRows(this.checked)" />
+                <label class="form-check-label small fw-bold" for="assistedCheckinSelectAll" data-i18n="report.checkin.select_all">Chọn tất cả (có thể chỉnh sửa)</label>
+              </div>
+              <span id="assistedCheckinSelectedCount" class="badge bg-info">0</span>
             </div>
+            <div id="assistedCheckinList" class="border rounded-3 p-2 mb-3 bg-white" style="max-height: 280px; overflow-y: auto;"></div>
             <button type="button" id="btnAssistedCheckinSubmit" class="btn btn-success btn-sm w-100 fw-bold" onclick="submitAssistedCheckin(this)" data-i18n="report.checkin.submit">
-              Ghi nhận điểm danh hỗ trợ
+              Lưu thay đổi điểm danh
             </button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- REMOVE REGISTERED TRAINEE CONFIRM MODAL (Stacked above #classDetailModal) -->
+    <div class="modal fade" id="removeRegConfirmModal" tabindex="-1" aria-hidden="true">
+      <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content">
+          <div class="modal-header bg-danger text-white">
+            <h5 class="modal-title"><i class="fas fa-user-minus me-2"></i><span data-i18n="report.reg.remove_title">Xóa học viên khỏi lớp</span></h5>
+            <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+          </div>
+          <div class="modal-body p-4">
+            <div id="removeRegMsg" class="alert d-none small py-2 px-3 mb-3"></div>
+            <p id="removeRegPrompt" class="small mb-3"></p>
+            <div class="d-flex justify-content-end gap-2">
+              <button type="button" class="btn btn-sm btn-outline-secondary" data-bs-dismiss="modal" data-i18n="common.cancel">Hủy</button>
+              <button type="button" id="btnConfirmRemoveReg" class="btn btn-sm btn-danger fw-semibold" onclick="confirmRemoveReg(this)">
+                <i class="fas fa-trash-alt me-1"></i><span data-i18n="report.reg.remove_confirm">Xác nhận xóa</span>
+              </button>
+            </div>
           </div>
         </div>
       </div>

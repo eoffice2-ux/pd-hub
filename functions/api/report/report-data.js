@@ -99,6 +99,7 @@ export async function onRequestGet(context) {
     const checkinSectionIdIdx = checkinHeaders.indexOf("section id");
     const checkinTraineeIdIdx = getHeaderIndex(checkinHeaders, ["trainee id", "trainee email"]);
     const checkinSlotIdIdx = getHeaderIndex(checkinHeaders, ["checkin slot id", "slot id"]);
+    const checkinSourceIdx = getHeaderIndex(checkinHeaders, ["checkin source", "checkin_source"]);
     const checkinTimestampIdx = getHeaderIndex(checkinHeaders, [
       "checkin time stamp", "checkin timestamp", "timestamp",
       "checkin datetime", "checkin_datetime",
@@ -189,18 +190,24 @@ export async function onRequestGet(context) {
     // Map section attendee registrations (excluding withdrawn trainees)
     const registrations = {}; // sectionId -> Array of { traineeId, registeredAt }
     const regTraineeSets = {}; // sectionId -> Set of traineeId for O(1) dedup
-    const regRegisteredAtIdx = regHeaders.indexOf("registered at");
-    const regStatusIdx = regHeaders.indexOf("registration status");
+    const withdrawnTraineeSets = {}; // sectionId -> Set of normalized traineeId/email
+    const regRegisteredAtIdx = getHeaderIndex(regHeaders, ["registered at", "registered_at", "registered datetime"]);
+    const regStatusIdx = getHeaderIndex(regHeaders, ["registration status", "registration_status", "status"]);
     if (regSectionIdIdx !== -1 && regTraineeIdIdx !== -1 && regValues.length > 1) {
       for (let i = 1; i < regValues.length; i++) {
         const row = regValues[i];
-        if (regStatusIdx !== -1 && String(row[regStatusIdx] || "").trim().toLowerCase() === "withdrawn") {
-          continue;
-        }
         const sid = String(row[regSectionIdIdx] || "").trim();
         const tid = normalizeEmail(row[regTraineeIdIdx]);
-        const registeredAt = regRegisteredAtIdx !== -1 ? String(row[regRegisteredAtIdx] || "").trim() : "";
         if (!sid || !tid) continue;
+        if (regStatusIdx !== -1 && String(row[regStatusIdx] || "").trim().toLowerCase() === "withdrawn") {
+          if (!withdrawnTraineeSets[sid]) withdrawnTraineeSets[sid] = new Set();
+          withdrawnTraineeSets[sid].add(tid);
+          const prof = traineeById[tid] || traineeByEmail[tid];
+          if (prof?.email) withdrawnTraineeSets[sid].add(prof.email);
+          if (prof?.traineeId) withdrawnTraineeSets[sid].add(prof.traineeId);
+          continue;
+        }
+        const registeredAt = regRegisteredAtIdx !== -1 ? String(row[regRegisteredAtIdx] || "").trim() : "";
         if (!registrations[sid]) {
           registrations[sid] = [];
           regTraineeSets[sid] = new Set();
@@ -234,7 +241,7 @@ export async function onRequestGet(context) {
     }
 
     // Map checkin logs
-    const checkinLogs = {}; // sectionId -> traineeId -> slotId -> timestamp
+    const checkinLogs = {}; // sectionId -> traineeId -> slotId -> { timestamp, source }
     if (checkinSectionIdIdx !== -1 && checkinTraineeIdIdx !== -1 && checkinSlotIdIdx !== -1 && checkinValues.length > 1) {
       for (let i = 1; i < checkinValues.length; i++) {
         const row = checkinValues[i];
@@ -242,10 +249,12 @@ export async function onRequestGet(context) {
         const tid = normalizeEmail(row[checkinTraineeIdIdx]);
         const slotId = String(row[checkinSlotIdIdx] || "").trim();
         const timestamp = checkinTimestampIdx !== -1 ? String(row[checkinTimestampIdx] || "") : "";
+        const rawSource = checkinSourceIdx !== -1 ? String(row[checkinSourceIdx] || "").trim().toLowerCase() : "";
+        const source = rawSource === "assisted" ? "assisted" : "self";
         if (!sid || !tid || !slotId) continue;
         if (!checkinLogs[sid]) checkinLogs[sid] = {};
         if (!checkinLogs[sid][tid]) checkinLogs[sid][tid] = {};
-        checkinLogs[sid][tid][slotId] = timestamp;
+        checkinLogs[sid][tid][slotId] = { timestamp, source };
       }
     }
 
@@ -338,7 +347,8 @@ export async function onRequestGet(context) {
         let checkedSlotsCount = 0;
         
         for (const slot of slots) {
-          const checkinTime = traineeCheckins[slot.slotId];
+          const logEntry = traineeCheckins[slot.slotId];
+          const checkinTime = logEntry?.timestamp;
           let checkinState = "upcoming";
           if (checkinTime !== undefined) {
             checkinState = "checked";
@@ -349,7 +359,12 @@ export async function onRequestGet(context) {
               checkinState = "absent";
             }
           }
-          checkinStatus.push({ slotId: slot.slotId, status: checkinState, timestamp: checkinTime || null });
+          checkinStatus.push({
+            slotId: slot.slotId,
+            status: checkinState,
+            timestamp: checkinTime || null,
+            source: logEntry ? logEntry.source : null
+          });
         }
         
         if (checkedSlotsCount > 0) {
@@ -395,19 +410,22 @@ export async function onRequestGet(context) {
         });
       }
 
-      // If no registrations but check-ins happened
+      // If no registrations but check-ins happened (excluding withdrawn trainees)
+      const withdrawnSet = withdrawnTraineeSets[sectionId] || new Set();
       let uniqueCheckinsCount = 0;
       for (const tid in sectionCheckins) {
+        if (withdrawnSet.has(tid)) continue;
         if (Object.keys(sectionCheckins[tid]).length > 0) uniqueCheckinsCount++;
       }
       const actualCheckinCount = registeredCount > 0 ? totalCheckedInTrainees : uniqueCheckinsCount;
 
-      // Feedback count
+      // Feedback count (excluding withdrawn trainees when registeredCount === 0)
       let actualFeedbackCount = 0;
       const uniqueFeedbackTrainees = new Set();
       for (const mapping of mappings) {
         const subs = feedbackSubmissions[mapping.mappingId] || {};
         for (const email in subs) {
+          if (withdrawnSet.has(email)) continue;
           uniqueFeedbackTrainees.add(email);
         }
       }
@@ -449,13 +467,16 @@ export async function onRequestGet(context) {
       const remRes = await queryPostgres(env, `
         SELECT "detail", "timestamp"
         FROM public.pdc_app_logs
-        WHERE "event" = 'feedback_reminder_sent' AND "success" = true
+        WHERE "event" = 'feedback_reminder_sent'
+          AND LOWER(COALESCE("success"::text, '')) IN ('true', '1', 'yes', 'ok', 'success')
         ORDER BY "timestamp" DESC
         LIMIT 200
       `);
       for (const row of remRes.rows || []) {
         try {
-          const parsed = JSON.parse(row.detail || "{}");
+          const parsed = typeof row.detail === "string"
+            ? JSON.parse(row.detail || "{}")
+            : (row.detail || {});
           const sid = String(parsed.sectionId || "").trim();
           const ts = parsed.remindedAt || row.timestamp || null;
           if (sid && !lastRemindedBySection[sid]) {
@@ -472,7 +493,9 @@ export async function onRequestGet(context) {
           }
         } catch (_) {}
       }
-    } catch (_) {}
+    } catch (err) {
+      console.error("[report-data] Failed to load feedback_reminder_sent logs:", err?.message || err);
+    }
 
     sections.forEach((s) => {
       s.lastRemindedAt = lastRemindedBySection[s.sectionId] || null;

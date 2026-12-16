@@ -41,7 +41,7 @@ export async function appendAppLog(env, { event, scope = '', email = '', path = 
         success ? 'TRUE' : 'FALSE',
         String(provider || '').slice(0, 80),
         String(messageId || '').slice(0, 160),
-        stringifyDetail(detail).slice(0, 1000),
+        stringifyDetail(detail).slice(0, 16000),
         String(ip || '').slice(0, 120),
         String(ua || '').slice(0, 400)
       ]);

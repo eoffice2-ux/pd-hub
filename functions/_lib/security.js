@@ -366,6 +366,30 @@ export async function verifySessionToken(token, env = {}) {
   return { ok: true, session };
 }
 
+export async function isPdadminPreviewOnly(auth, env = {}) {
+  const email = normalizeEmail(auth?.session?.email || auth?.email || "");
+  if (!email) return false;
+  if (isAdminEmail(email, env)) return false;
+
+  let roles = [];
+  try {
+    roles = await getUserRoles(env, email);
+  } catch (_) {
+    roles = Array.isArray(auth?.session?.roles) ? auth.session.roles : [];
+  }
+  const normalized = roles.map((r) => String(r || "").toLowerCase().trim());
+  const isAdmin = normalized.includes("admin") || normalized.includes("super_user");
+  return normalized.includes("pdadmin") && !isAdmin;
+}
+
+export function pdadminPreviewReadonlyResponse() {
+  return jsonResponse({
+    success: false,
+    code: "PDADMIN_PREVIEW_READONLY",
+    error: "Cannot save changes: PDAdmin preview mode is read-only."
+  }, 403);
+}
+
 export async function signHmacPayload(payloadObj, env = {}, ttlSeconds = 600) {
   const now = Math.floor(Date.now() / 1000);
   const payload = { ...payloadObj, iat: now, exp: now + ttlSeconds };
