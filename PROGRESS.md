@@ -1,16 +1,17 @@
 # Project Progress
-- **Goal:** M10 Admin Portal Audit & Remediation (`M10.5a` + `M10.5b` complete on Preview `dev`).
-- **Last Updated:** 2026-12-15 14:58
+- **Goal:** Production Stable on `https://pd-onestop.centralhub.io.vn` (`main` @ `f93f071`).
+- **Last Updated:** 2026-12-16 09:18
 
 ## Completed
-- [x] M0–M9: Full audits, modularization, RBAC/SSO/QR, UI/UX unification, `VI / EN` i18n, M9 logic fixes (`dev` preview)
-- [x] M10.1–M10.4: Read-only Admin Portal Audit (`ADMIN_AUDIT_REPORT.md` — 27 findings `P1`–`P3`)
-- [x] M10.5a (Batch 1): Fixed `P1` (`ADM-01`–`ADM-08`), `P2` (`ADM-10`–`ADM-21`), `P3` (`ADM-24`, `ADM-26`, `ADM-27`) + Independent QA (`https://dev.pd-onestop.pages.dev`)
-- [x] M10.5b (Batch 2): Full `/admin/` `VI / EN` i18n (`ADM-22`) + `/docs/*.md` refresh (`ADM-09`, `ADM-23`) + Preview deploy (`--branch dev`)
+- [x] M0–M10: Unified Hub, RBAC/OAuth SSO, Admin Audit Remediation & E2E Production Release (`3100031`) (`public/`, `functions/`)
+- [x] Subpage cookie-first auth hydration & direct check-in zero-flash (`4cba9cf`) (`public/js/trainee/main.js`)
+- [x] PDAdmin preview read-only mode, shared `/report` role assignment (`EIU`/`non-EIU` `clientScope`), full-roster assisted check-in (`011_add_checkin_source.sql`), `Withdrawn` soft-delete exclusion, 24h reminder cooldown & `pdc_app_logs` persistence (`1a7df73`) (`functions/`, `public/js/report/main.js`)
+- [x] GMT+7 PostgreSQL timestamp parsing (`pg` OID `1114`) & report ICT display (`45ab225`) (`functions/_lib/postgres.js`, `public/js/report/main.js`)
+- [x] Alert modal stacking (`z-index: 1070`), full `VI / EN` error/toast localization & `Professional Development Hub` top header branding (`f93f071`) (`public/js/shared/i18n*.js`, `public/js/{trainee,client}/main.js`)
 
 ## In Progress / Stopped At
-- None (`M10.5a` & `M10.5b` complete on `feat/unified-hub-and-classroom-ops` and live on `dev` preview)
+- None (all releases merged to `main` and live on Production `https://pd-onestop.centralhub.io.vn`)
 
 ## Next Steps
-1. Final user review of `https://dev.pd-onestop.pages.dev/admin/` (`VI / EN` & `/docs/*.md`).
-2. When approved, merge `feat/unified-hub-and-classroom-ops` into `main` and deploy to `--branch production`.
+1. Monitor Production health & audit logs.
+2. Start next feature/fix branch from `main` on request.

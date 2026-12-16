@@ -1,5 +1,14 @@
 # Version Changes / Change Log
 
+### **M11 (2026-12-16)** — Production Hardening, PDAdmin Preview, GMT+7 Timezone & UI/i18n Polish
+- **Auth & Deep-Link UX (`4cba9cf`):** Eliminated subpage logout loops via cookie-first `/api/auth/me` hydration and removed check-in flash on direct `?action=checkin` QR links.
+- **PDAdmin Preview, Classroom Ops & Reporting (`1a7df73`):**
+  - Enabled read-only `PDAdmin` preview across active classes in `/trainee/` (blocking writes with `403 PDADMIN_PREVIEW_READONLY`).
+  - Added shared business-role assignment in `/report` with conditional `EIU` (`Staff`/`Student` + EIU dept multi-select) vs. `non-EIU` (`Industry`-locked) `clientScope` enforcement.
+  - Upgraded `/report` Assisted Check-in to show full registered rosters (`checkin source` column via `011_add_checkin_source.sql`), added registered trainee `Withdrawn` soft-delete + full exclusion from all counts/exports, added 24h per-trainee feedback reminder cooldown, and fixed `pdc_app_logs` `success` persistence across reloads.
+- **GMT+7 Timezone Accuracy (`45ab225`):** Preserved naive Postgres `TIMESTAMP` values (OID `1114`) as literal ICT wall-clock strings and removed double `+7h` offsets in `report-data.js` and `public/js/report/main.js`.
+- **Modal Layering, Error i18n & Header Branding (`f93f071`):** Raised `#customAlertModal` stacking (`z-index: 1070`, backdrop `1068`), localized all Trainee/Client error/warning/toast dialogs across `VI / EN`, and updated top header `header.dept` to `Professional Development Hub`.
+
 ### **M9–M10** — Unified Hub, Native ES Modules, RBAC/OAuth SSO & Admin Audit Fixes
 - **Canonical Domain & Design System Unification:** Standardized production URLs to `https://pd-onestop.centralhub.io.vn/` and unified all 5 portals on `public/oce-theme.css` (`#f4f6f9` surface, `#003087` primary, `#c9a84c` accent) with zero-build native ES Modules (`public/js/{home,trainee,client,report,admin}/*`) and full `VI / EN` i18n.
 - **Multi-Role RBAC, Dynamic RBAC & OAuth SSO:** Added 6-role support (`trainee`, `client`, `report_viewer`, `pdadmin`, `admin`, `super_user`), Google & Microsoft Entra ID OAuth SSO (`#panelOauth`, `/api/auth/oauth/*`), Dynamic RBAC Matrix (`#panelRbac`, `/api/admin/rbac`), and anti-self-lockout guards on `/api/admin/roles`.
