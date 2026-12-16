@@ -1267,7 +1267,61 @@ function parseDate(dateStr) {
 
 function formatTimestampDisplay(raw) {
   if (!raw || raw === "N/A") return raw || "";
-  const ms = parseDate(raw);
+  const str = String(raw).trim();
+  if (!str) return "";
+
+  // Explicit ISO/UTC with Z or timezone offset (+/-HH:MM): render in Asia/Ho_Chi_Minh (GMT+7)
+  if (/[zZ]$|[+-]\d{2}:?\d{2}$/.test(str)) {
+    const dt = new Date(str);
+    if (!Number.isNaN(dt.getTime())) {
+      const parts = new Intl.DateTimeFormat("en-GB", {
+        timeZone: "Asia/Ho_Chi_Minh",
+        year: "numeric",
+        month: "2-digit",
+        day: "2-digit",
+        hour: "2-digit",
+        minute: "2-digit",
+        second: "2-digit",
+        hour12: false
+      }).formatToParts(dt).reduce((acc, p) => {
+        acc[p.type] = p.value;
+        return acc;
+      }, {});
+      return `${parts.year}/${parts.month}/${parts.day} ${parts.hour}:${parts.minute}:${parts.second}`;
+    }
+  }
+
+  // Naive YYYY-MM-DD HH:MM:SS (or YYYY/MM/DD) stored in GMT+7: format directly without timezone shift
+  const isoNaive = str.match(/^(\d{4})[\/\-](\d{1,2})[\/\-](\d{1,2})(?:[T\s]+(\d{1,2}):(\d{2})(?::(\d{2}))?)?/);
+  if (isoNaive) {
+    const yyyy = isoNaive[1];
+    const mm = isoNaive[2].padStart(2, "0");
+    const dd = isoNaive[3].padStart(2, "0");
+    if (isoNaive[4] !== undefined) {
+      const hh = isoNaive[4].padStart(2, "0");
+      const min = isoNaive[5].padStart(2, "0");
+      const ss = (isoNaive[6] || "00").padStart(2, "0");
+      return `${yyyy}/${mm}/${dd} ${hh}:${min}:${ss}`;
+    }
+    return `${yyyy}/${mm}/${dd}`;
+  }
+
+  // Naive DD/MM/YYYY HH:MM:SS stored in GMT+7: format directly without timezone shift
+  const dmyNaive = str.match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{4})(?:\s+(\d{1,2}):(\d{2})(?::(\d{2}))?)?/);
+  if (dmyNaive) {
+    const dd = dmyNaive[1].padStart(2, "0");
+    const mm = dmyNaive[2].padStart(2, "0");
+    const yyyy = dmyNaive[3];
+    if (dmyNaive[4] !== undefined) {
+      const hh = dmyNaive[4].padStart(2, "0");
+      const min = dmyNaive[5].padStart(2, "0");
+      const ss = (dmyNaive[6] || "00").padStart(2, "0");
+      return `${yyyy}/${mm}/${dd} ${hh}:${min}:${ss}`;
+    }
+    return `${yyyy}/${mm}/${dd}`;
+  }
+
+  const ms = parseDate(str);
   if (ms > 0) {
     const d = new Date(ms);
     const yyyy = d.getFullYear();
@@ -1278,7 +1332,7 @@ function formatTimestampDisplay(raw) {
     const ss = String(d.getSeconds()).padStart(2, "0");
     return `${yyyy}/${mm}/${dd} ${hh}:${min}:${ss}`;
   }
-  return String(raw);
+  return str;
 }
 
 const escapeHTML = escapeHtml;

@@ -4,8 +4,15 @@
 // Requires pg >= 8.13 and nodejs_compat when this module is imported by active routes.
 
 import { AsyncLocalStorage } from "node:async_hooks";
-import { Client } from "pg";
+import pg from "pg";
 import { quoteIdentifierPath } from "./data-source.js";
+
+const { Client } = pg;
+// Preserve TIMESTAMP WITHOUT TIME ZONE (OID 1114) as raw GMT+7 wall-clock strings
+// so UTC runtimes (Cloudflare Workers) do not misinterpret them as UTC instants.
+if (typeof pg.types?.setTypeParser === "function") {
+  pg.types.setTypeParser(1114, (val) => val);
+}
 
 const requestDbStorage = new AsyncLocalStorage();
 
