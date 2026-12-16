@@ -1907,7 +1907,7 @@ function loadHistory() {
 }
 
 function openHistoryDetail(sectionId) {
-  if (!sectionId) return alert("Error: Missing Section ID.");
+  if (!sectionId) return showAlert(t("trainee.err.missing_section_id"), t("common.error"));
 
   // Look up the personal progress from our cache
   const userProgress =
