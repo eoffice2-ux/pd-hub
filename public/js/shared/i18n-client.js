@@ -63,7 +63,13 @@ registerTranslations({
     "client.lbl.trainee_email": "Học Viên / Email",
     "client.lbl.course_class": "Khóa Học / Lớp",
     "client.lbl.dept_school": "Đơn vị / Khoa:",
-    "client.lbl.pos_major": "Chức Vụ / Bộ Môn:"
+    "client.lbl.pos_major": "Chức Vụ / Bộ Môn:",
+    "client.err.profile_not_found_detail": "Chúng tôi chưa tìm thấy hồ sơ doanh nghiệp liên kết với email này.\n\nEmail của bạn có thể chưa được cấp quyền truy cập, hoặc hồ sơ doanh nghiệp chưa được tạo trên hệ thống. Vui lòng liên hệ PD Team để được hỗ trợ.",
+    "client.err.profile_load_failed": "Không thể tải dữ liệu Hồ sơ. Vui lòng thử lại hoặc liên hệ PD Team nếu lỗi vẫn tiếp tục.",
+    "client.err.trainee_not_found": "Không tìm thấy thông tin học viên.",
+    "client.err.no_export_data": "Chưa có dữ liệu học viên để xuất.",
+    "client.err.access_denied_detail": "Tài khoản {email}chưa được cấp quyền truy cập Cổng Doanh nghiệp (Client Portal) hoặc chưa có Hồ sơ Doanh nghiệp trên hệ thống. Vui lòng liên hệ PD Team để được hỗ trợ.",
+    "client.err.oauth_prefix": "Lỗi đăng nhập: "
   },
   en: {
     "client.title": "Client Portal",
@@ -127,6 +133,12 @@ registerTranslations({
     "client.lbl.trainee_email": "Trainee / Email",
     "client.lbl.course_class": "Course / Class",
     "client.lbl.dept_school": "Department / School:",
-    "client.lbl.pos_major": "Position / Major:"
+    "client.lbl.pos_major": "Position / Major:",
+    "client.err.profile_not_found_detail": "We could not find a company profile linked to this email.\n\nYour email may not have been granted access yet, or the corporate profile has not been created. Please contact the PD Team for assistance.",
+    "client.err.profile_load_failed": "Unable to load corporate profile data. Please try again or contact the PD Team if the issue persists.",
+    "client.err.trainee_not_found": "Trainee details not found.",
+    "client.err.no_export_data": "No trainee data available to export.",
+    "client.err.access_denied_detail": "This account {email}is not authorized for Client Portal access or has no corporate profile yet. Please contact the PD Team for assistance.",
+    "client.err.oauth_prefix": "Login error: "
   }
 });
