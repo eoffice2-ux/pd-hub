@@ -3714,6 +3714,8 @@ async function loadIpWhitelist({ showFeedback = false, refreshBtn = null } = {})
   const iconEl = refreshBtn?.querySelector?.("i");
   if (refreshBtn) refreshBtn.disabled = true;
   if (iconEl) iconEl.classList.add("fa-spin");
+  if (ipEl) ipEl.textContent = "...";
+  if (quickBtn) quickBtn.disabled = true;
   currentDetectedPublicIp = "";
   try {
     const token = getReportToken();
@@ -3721,8 +3723,8 @@ async function loadIpWhitelist({ showFeedback = false, refreshBtn = null } = {})
       cache: "no-store",
       credentials: "same-origin",
       headers: {
-        "cache-control": "no-cache",
-        pragma: "no-cache",
+        "Cache-Control": "no-cache",
+        Pragma: "no-cache",
         ...(token ? { Authorization: `Bearer ${token}` } : {})
       }
     });
@@ -3734,7 +3736,20 @@ async function loadIpWhitelist({ showFeedback = false, refreshBtn = null } = {})
     if (quickBtn) quickBtn.disabled = !currentDetectedPublicIp;
     renderIpWhitelistTable(cachedIpWhitelist);
     if (showFeedback && currentDetectedPublicIp) {
-      showStaffModalMsg("ipwlMsg", t("report.ipwl.refreshed", { ip: currentDetectedPublicIp }), "success");
+      let timeSuffix = "";
+      if (json.data?.serverTime) {
+        try {
+          const hhmmss = new Intl.DateTimeFormat("en-GB", {
+            timeZone: "Asia/Ho_Chi_Minh",
+            hour: "2-digit",
+            minute: "2-digit",
+            second: "2-digit",
+            hour12: false
+          }).format(new Date(json.data.serverTime));
+          timeSuffix = ` (${hhmmss})`;
+        } catch (_) {}
+      }
+      showStaffModalMsg("ipwlMsg", `${t("report.ipwl.refreshed", { ip: currentDetectedPublicIp })}${timeSuffix}`, "success");
     }
   } catch (err) {
     if (ipEl) ipEl.textContent = "Unavailable";

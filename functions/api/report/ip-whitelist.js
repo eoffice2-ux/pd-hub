@@ -1,5 +1,5 @@
 import {
-  extractClientIp,
+  extractClientIpMeta,
   jsonResponse,
   NO_STORE_HEADERS,
   readJson,
@@ -21,10 +21,13 @@ export async function onRequestGet(context) {
 
   try {
     const entries = await getCheckinIpWhitelist(env);
+    const ipMeta = extractClientIpMeta(context.request);
     return jsonResponse({
       success: true,
       data: {
-        currentIp: extractClientIp(context.request),
+        currentIp: ipMeta.ip,
+        ipSource: ipMeta.source,
+        serverTime: new Date().toISOString(),
         entries
       }
     }, 200, NO_STORE_HEADERS);

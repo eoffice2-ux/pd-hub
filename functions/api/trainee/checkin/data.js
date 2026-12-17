@@ -1,4 +1,4 @@
-import { extractClientIp, isPdadminPreviewOnly, jsonResponse, NO_STORE_HEADERS, requireTraineeSession } from "../../../_lib/security.js";
+import { extractClientIpMeta, isPdadminPreviewOnly, jsonResponse, NO_STORE_HEADERS, requireTraineeSession } from "../../../_lib/security.js";
 import { getTraineeCheckinDataFromSheet } from "../../../_lib/trainee-gsheet.js";
 import { isPsql } from "../../../_lib/repos/repo-utils.js";
 import { getTraineeCheckinDataPsql } from "../../../_lib/repos/checkin-repo.js";
@@ -21,6 +21,7 @@ export async function onRequestGet(context) {
 
   try {
     if (dbMode === "mock") {
+      const ipMeta = extractClientIpMeta(context.request);
       return jsonResponse({
         success: true,
         source: "mock",
@@ -38,7 +39,9 @@ export async function onRequestGet(context) {
           logs: [],
           canBypassCode: false,
           bypassReason: null,
-          clientIp: extractClientIp(context.request),
+          clientIp: ipMeta.ip,
+          ipSource: ipMeta.source,
+          serverTime: new Date().toISOString(),
           sectionBypassEligible: false
         }
       }, 200, NO_STORE_HEADERS);
@@ -62,10 +65,10 @@ export async function onRequestGet(context) {
         getSectionPsql(env, sectionId),
         getCheckinIpWhitelist(env)
       ]);
-      const clientIp = extractClientIp(context.request);
+      const ipMeta = extractClientIpMeta(context.request);
       const sectionBypassEligible = isSectionBypassEligible(section);
       const matchedEntry = sectionBypassEligible
-        ? matchIpAgainstWhitelist(clientIp, whitelist)
+        ? matchIpAgainstWhitelist(ipMeta.ip, whitelist)
         : null;
 
       return jsonResponse({
@@ -81,7 +84,9 @@ export async function onRequestGet(context) {
           logCount: result.logCount,
           canBypassCode: Boolean(matchedEntry),
           bypassReason: matchedEntry ? "whitelisted_wifi" : null,
-          clientIp,
+          clientIp: ipMeta.ip,
+          ipSource: ipMeta.source,
+          serverTime: new Date().toISOString(),
           sectionBypassEligible
         }
       }, 200, NO_STORE_HEADERS);

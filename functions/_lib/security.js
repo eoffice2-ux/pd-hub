@@ -12,7 +12,8 @@ export const NO_STORE_HEADERS = {
   "cache-control": "no-store, no-cache, must-revalidate, max-age=0",
   "pragma": "no-cache",
   "expires": "0",
-  "cdn-cache-control": "no-store"
+  "cdn-cache-control": "no-store",
+  "cloudflare-cdn-cache-control": "no-store"
 };
 
 export function jsonResponse(data, status = 200, extraHeaders = {}) {
@@ -56,13 +57,23 @@ export function timingSafeEqual(a, b) {
   return maxLen > 0 && diff === 0;
 }
 
+export function extractClientIpMeta(request) {
+  const headers = request?.headers;
+  const candidates = [
+    ["cf-connecting-ip", headers?.get("cf-connecting-ip")],
+    ["cf-connecting-ipv6", headers?.get("cf-connecting-ipv6")],
+    ["true-client-ip", headers?.get("true-client-ip")],
+    ["x-forwarded-for", headers?.get("x-forwarded-for")?.split(",")[0]]
+  ];
+  for (const [source, raw] of candidates) {
+    const ip = String(raw || "").trim().slice(0, 120);
+    if (ip) return { ip, source };
+  }
+  return { ip: "", source: "none" };
+}
+
 export function extractClientIp(request) {
-  return String(
-    request?.headers?.get("cf-connecting-ip") ||
-    request?.headers?.get("true-client-ip") ||
-    request?.headers?.get("x-forwarded-for")?.split(",")[0] ||
-    ""
-  ).trim().slice(0, 120);
+  return extractClientIpMeta(request).ip;
 }
 
 export function requireDebugToken(request, env = {}) {
