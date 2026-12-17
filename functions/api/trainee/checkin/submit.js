@@ -54,10 +54,9 @@ export async function onRequestPost(context) {
     }
 
     if (isPsql(env, "CHECKIN_LOG")) {
-      const [section, whitelist] = await Promise.all([
-        getSectionPsql(env, sectionId),
-        getCheckinIpWhitelist(env)
-      ]);
+      // Execute sequentially because /api/_middleware shares one request-scoped pg.Client
+      const section = await getSectionPsql(env, sectionId);
+      const whitelist = await getCheckinIpWhitelist(env);
       const bypassCodeVerified = isSectionBypassEligible(section) && Boolean(matchIpAgainstWhitelist(clientIp, whitelist));
 
       if (!inputCode && !bypassCodeVerified) {

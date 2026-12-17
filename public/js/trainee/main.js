@@ -2185,13 +2185,32 @@ let currentSectionDetectedIp = "";
 
 function renderCheckinWifiStatus() {
   const statusEl = document.getElementById("checkinWifiStatus");
+  const refreshBtn = document.getElementById("btnRefreshCheckinIp");
+  const showWifiUi = Boolean(
+    currentSectionCanBypassCode ||
+    (currentSectionBypassEligible && currentSectionBypassReason !== "section_not_eligible")
+  );
+  if (refreshBtn) {
+    refreshBtn.classList.toggle("d-none", !showWifiUi);
+  }
   if (!statusEl) return;
+
+  const ipBadgeHtml = currentSectionDetectedIp
+    ? `<span id="checkinDetectedIpBadge" class="badge bg-white text-dark border font-monospace">IP: ${escapeHtml(currentSectionDetectedIp)}</span>`
+    : "";
+
   if (currentSectionCanBypassCode) {
-    statusEl.className = "px-3 py-2 border-bottom small bg-success-subtle text-success fw-semibold";
-    statusEl.innerHTML = `<i class="fas fa-wifi me-1"></i>${escapeHtml(t("trainee.checkin.wifi_ready"))}`;
-  } else if (currentSectionBypassEligible) {
-    statusEl.className = "px-3 py-2 border-bottom small bg-light text-muted";
-    statusEl.innerHTML = `<i class="fas fa-key me-1"></i>${escapeHtml(t("trainee.checkin.wifi_code_required"))}`;
+    statusEl.className = "px-3 py-2 border-bottom small bg-success-subtle text-success fw-semibold d-flex flex-wrap align-items-center justify-content-between gap-2";
+    statusEl.innerHTML = `<span><i class="fas fa-wifi me-1"></i>${escapeHtml(t("trainee.checkin.wifi_ready"))}</span>${ipBadgeHtml}`;
+  } else if (showWifiUi) {
+    let reasonMsg = t("trainee.checkin.wifi_code_required");
+    if (currentSectionBypassReason === "ip_unavailable") {
+      reasonMsg = t("trainee.checkin.wifi_ip_unavailable");
+    } else if (currentSectionBypassReason === "whitelist_empty") {
+      reasonMsg = t("trainee.checkin.wifi_not_configured");
+    }
+    statusEl.className = "px-3 py-2 border-bottom small bg-light text-muted d-flex flex-wrap align-items-center justify-content-between gap-2";
+    statusEl.innerHTML = `<span><i class="fas fa-key me-1"></i>${escapeHtml(reasonMsg)}</span>${ipBadgeHtml}`;
   } else {
     statusEl.className = "px-3 py-2 border-bottom small d-none";
     statusEl.textContent = "";
@@ -2614,7 +2633,7 @@ function submitDirectBypassCheckin(slotId, btn) {
 
       if (needsCodeFallback) {
         currentSectionCanBypassCode = false;
-        currentSectionBypassReason = null;
+        currentSectionBypassReason = "ip_not_whitelisted";
         renderCheckinWifiStatus();
         if (btn) {
           btn.className = "btn btn-sm btn-outline-primary mt-2 w-100";

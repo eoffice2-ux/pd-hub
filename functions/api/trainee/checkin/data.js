@@ -3,7 +3,7 @@ import { getTraineeCheckinDataFromSheet } from "../../../_lib/trainee-gsheet.js"
 import { isPsql } from "../../../_lib/repos/repo-utils.js";
 import { getTraineeCheckinDataPsql } from "../../../_lib/repos/checkin-repo.js";
 import { getSectionPsql } from "../../../_lib/repos/section-repo.js";
-import { getCheckinIpWhitelist, isSectionBypassEligible, matchIpAgainstWhitelist } from "../../../_lib/checkin-ip-whitelist.js";
+import { getCheckinIpWhitelist, getSectionTypeNormalized, isSectionBypassEligible, matchIpAgainstWhitelist } from "../../../_lib/checkin-ip-whitelist.js";
 
 export async function onRequestGet(context) {
   const env = context.env || {};
@@ -38,11 +38,13 @@ export async function onRequestGet(context) {
           ],
           logs: [],
           canBypassCode: false,
-          bypassReason: null,
+          bypassReason: "section_not_eligible",
           clientIp: ipMeta.ip,
           ipSource: ipMeta.source,
           serverTime: new Date().toISOString(),
-          sectionBypassEligible: false
+          sectionBypassEligible: false,
+          sectionType: "",
+          whitelistCount: 0
         }
       }, 200, NO_STORE_HEADERS);
     }
@@ -61,15 +63,25 @@ export async function onRequestGet(context) {
         }, 403);
       }
 
-      const [section, whitelist] = await Promise.all([
-        getSectionPsql(env, sectionId),
-        getCheckinIpWhitelist(env)
-      ]);
+      // Execute sequentially because /api/_middleware shares one request-scoped pg.Client
+      const section = await getSectionPsql(env, sectionId);
+      const whitelist = await getCheckinIpWhitelist(env);
       const ipMeta = extractClientIpMeta(context.request);
+      const sectionType = getSectionTypeNormalized(section);
       const sectionBypassEligible = isSectionBypassEligible(section);
-      const matchedEntry = sectionBypassEligible
+      const matchedEntry = sectionBypassEligible && ipMeta.ip && whitelist.length > 0
         ? matchIpAgainstWhitelist(ipMeta.ip, whitelist)
         : null;
+      let bypassReason = "ip_not_whitelisted";
+      if (!sectionBypassEligible) {
+        bypassReason = "section_not_eligible";
+      } else if (!ipMeta.ip) {
+        bypassReason = "ip_unavailable";
+      } else if (whitelist.length === 0) {
+        bypassReason = "whitelist_empty";
+      } else if (matchedEntry) {
+        bypassReason = "whitelisted_wifi";
+      }
 
       return jsonResponse({
         success: true,
@@ -83,11 +95,13 @@ export async function onRequestGet(context) {
           planCount: result.planCount,
           logCount: result.logCount,
           canBypassCode: Boolean(matchedEntry),
-          bypassReason: matchedEntry ? "whitelisted_wifi" : null,
+          bypassReason,
           clientIp: ipMeta.ip,
           ipSource: ipMeta.source,
           serverTime: new Date().toISOString(),
-          sectionBypassEligible
+          sectionBypassEligible,
+          sectionType,
+          whitelistCount: whitelist.length
         }
       }, 200, NO_STORE_HEADERS);
     }
