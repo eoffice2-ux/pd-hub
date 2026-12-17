@@ -641,7 +641,12 @@
             <div class="p-3 bg-light border rounded-3 mb-3">
               <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
                 <span class="small fw-bold" data-i18n="report.ipwl.current_lbl">IP công cộng hiện tại của bạn:</span>
-                <code id="ipwlCurrentIp" class="px-2 py-1 bg-white border rounded small fw-bold text-primary">-</code>
+                <div class="d-flex align-items-center gap-2">
+                  <code id="ipwlCurrentIp" class="px-2 py-1 bg-white border rounded small fw-bold text-primary">-</code>
+                  <button type="button" id="btnIpwlRefreshIp" class="btn btn-outline-secondary btn-sm py-0 px-2" onclick="refreshCurrentPublicIp(this)" data-i18n-title="report.ipwl.refresh_title" title="Kiểm tra lại IP công cộng hiện tại">
+                    <i class="fas fa-sync-alt me-1"></i><span data-i18n="report.ipwl.refresh_btn">Làm mới IP</span>
+                  </button>
+                </div>
               </div>
               <div class="row g-2 align-items-center">
                 <div class="col-md-7">

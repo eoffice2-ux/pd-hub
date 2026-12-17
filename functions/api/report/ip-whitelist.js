@@ -1,6 +1,7 @@
 import {
   extractClientIp,
   jsonResponse,
+  NO_STORE_HEADERS,
   readJson,
   requireSessionScope
 } from "../../_lib/security.js";
@@ -26,9 +27,9 @@ export async function onRequestGet(context) {
         currentIp: extractClientIp(context.request),
         entries
       }
-    });
+    }, 200, NO_STORE_HEADERS);
   } catch (err) {
-    return jsonResponse({ success: false, error: err?.message || "Failed to load IP whitelist." }, 500);
+    return jsonResponse({ success: false, error: err?.message || "Failed to load IP whitelist." }, 500, NO_STORE_HEADERS);
   }
 }
 
@@ -83,9 +84,9 @@ export async function onRequestPost(context) {
         entry: newEntry,
         entries: updated
       }
-    });
+    }, 200, NO_STORE_HEADERS);
   } catch (err) {
-    return jsonResponse({ success: false, error: err?.message || "Failed to add IP to whitelist." }, 500);
+    return jsonResponse({ success: false, error: err?.message || "Failed to add IP to whitelist." }, 500, NO_STORE_HEADERS);
   }
 }
 
@@ -132,8 +133,8 @@ export async function onRequestDelete(context) {
         removed,
         entries: updated
       }
-    });
+    }, 200, NO_STORE_HEADERS);
   } catch (err) {
-    return jsonResponse({ success: false, error: err?.message || "Failed to delete whitelist entry." }, 500);
+    return jsonResponse({ success: false, error: err?.message || "Failed to delete whitelist entry." }, 500, NO_STORE_HEADERS);
   }
 }

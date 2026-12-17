@@ -8,12 +8,19 @@ export function normalizeEmail(value) {
   return String(value || "").toLowerCase().replace(/\s/g, "").trim();
 }
 
+export const NO_STORE_HEADERS = {
+  "cache-control": "no-store, no-cache, must-revalidate, max-age=0",
+  "pragma": "no-cache",
+  "expires": "0",
+  "cdn-cache-control": "no-store"
+};
+
 export function jsonResponse(data, status = 200, extraHeaders = {}) {
   return new Response(JSON.stringify(data), {
     status,
     headers: {
       "content-type": "application/json;charset=UTF-8",
-      "cache-control": "no-store",
+      ...NO_STORE_HEADERS,
       "x-content-type-options": "nosniff",
       ...extraHeaders
     }
@@ -52,6 +59,7 @@ export function timingSafeEqual(a, b) {
 export function extractClientIp(request) {
   return String(
     request?.headers?.get("cf-connecting-ip") ||
+    request?.headers?.get("true-client-ip") ||
     request?.headers?.get("x-forwarded-for")?.split(",")[0] ||
     ""
   ).trim().slice(0, 120);

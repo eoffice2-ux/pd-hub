@@ -3708,14 +3708,23 @@ function renderIpWhitelistTable(entries = []) {
   `).join("");
 }
 
-async function loadIpWhitelist() {
+async function loadIpWhitelist({ showFeedback = false, refreshBtn = null } = {}) {
   const ipEl = document.getElementById("ipwlCurrentIp");
   const quickBtn = document.getElementById("btnIpwlQuickAdd");
+  const iconEl = refreshBtn?.querySelector?.("i");
+  if (refreshBtn) refreshBtn.disabled = true;
+  if (iconEl) iconEl.classList.add("fa-spin");
+  currentDetectedPublicIp = "";
   try {
     const token = getReportToken();
-    const res = await fetch("/api/report/ip-whitelist", {
+    const res = await fetch(`/api/report/ip-whitelist?t=${Date.now()}`, {
+      cache: "no-store",
       credentials: "same-origin",
-      headers: token ? { Authorization: `Bearer ${token}` } : {}
+      headers: {
+        "cache-control": "no-cache",
+        pragma: "no-cache",
+        ...(token ? { Authorization: `Bearer ${token}` } : {})
+      }
     });
     const json = await res.json().catch(() => ({}));
     if (!res.ok || !json.success) throw new Error(json?.error || "Failed to load IP whitelist.");
@@ -3724,9 +3733,22 @@ async function loadIpWhitelist() {
     if (ipEl) ipEl.textContent = currentDetectedPublicIp || "Unavailable";
     if (quickBtn) quickBtn.disabled = !currentDetectedPublicIp;
     renderIpWhitelistTable(cachedIpWhitelist);
+    if (showFeedback && currentDetectedPublicIp) {
+      showStaffModalMsg("ipwlMsg", t("report.ipwl.refreshed", { ip: currentDetectedPublicIp }), "success");
+    }
   } catch (err) {
+    if (ipEl) ipEl.textContent = "Unavailable";
+    if (quickBtn) quickBtn.disabled = true;
     showStaffModalMsg("ipwlMsg", err?.message || String(err));
+  } finally {
+    if (refreshBtn) refreshBtn.disabled = false;
+    if (iconEl) iconEl.classList.remove("fa-spin");
   }
+}
+
+async function refreshCurrentPublicIp(btn) {
+  showStaffModalMsg("ipwlMsg", "");
+  await loadIpWhitelist({ showFeedback: true, refreshBtn: btn });
 }
 
 async function openIpWhitelistModal() {
@@ -3912,6 +3934,7 @@ Object.assign(window, {
   searchBizOrganizations,
   filterBusinessRoles,
   openIpWhitelistModal,
+  refreshCurrentPublicIp,
   addCurrentIpToWhitelist,
   addManualIpToWhitelist,
   confirmDeleteIpWhitelist

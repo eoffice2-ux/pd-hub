@@ -1,4 +1,4 @@
-import { extractClientIp, isPdadminPreviewOnly, jsonResponse, requireTraineeSession } from "../../../_lib/security.js";
+import { extractClientIp, isPdadminPreviewOnly, jsonResponse, NO_STORE_HEADERS, requireTraineeSession } from "../../../_lib/security.js";
 import { getTraineeCheckinDataFromSheet } from "../../../_lib/trainee-gsheet.js";
 import { isPsql } from "../../../_lib/repos/repo-utils.js";
 import { getTraineeCheckinDataPsql } from "../../../_lib/repos/checkin-repo.js";
@@ -37,9 +37,11 @@ export async function onRequestGet(context) {
           ],
           logs: [],
           canBypassCode: false,
-          bypassReason: null
+          bypassReason: null,
+          clientIp: extractClientIp(context.request),
+          sectionBypassEligible: false
         }
-      });
+      }, 200, NO_STORE_HEADERS);
     }
 
     if (isPsql(env, "CHECKIN_PLAN")) {
@@ -61,7 +63,8 @@ export async function onRequestGet(context) {
         getCheckinIpWhitelist(env)
       ]);
       const clientIp = extractClientIp(context.request);
-      const matchedEntry = isSectionBypassEligible(section)
+      const sectionBypassEligible = isSectionBypassEligible(section);
+      const matchedEntry = sectionBypassEligible
         ? matchIpAgainstWhitelist(clientIp, whitelist)
         : null;
 
@@ -77,9 +80,11 @@ export async function onRequestGet(context) {
           planCount: result.planCount,
           logCount: result.logCount,
           canBypassCode: Boolean(matchedEntry),
-          bypassReason: matchedEntry ? "whitelisted_wifi" : null
+          bypassReason: matchedEntry ? "whitelisted_wifi" : null,
+          clientIp,
+          sectionBypassEligible
         }
-      });
+      }, 200, NO_STORE_HEADERS);
     }
 
     const result = await getTraineeCheckinDataFromSheet(env, auth.session.email, sectionId);
