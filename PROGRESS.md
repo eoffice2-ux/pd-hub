@@ -1,15 +1,14 @@
 # Project Progress
-- **Goal:** Production Stable — M10.5a (`ADM-01`–`ADM-27`) & M11 (Public IP Whitelist Check-in Bypass + No-Store/Refresh IP) live on `main`.
-- **Last Updated:** 2026-12-17 09:12
+- **Goal:** Production Stable — M10.5a (`ADM-01`–`ADM-27`), M11 (Public IP Whitelist Bypass), and Home Auth/Header Sync live on `main` & `origin/main`.
+- **Last Updated:** 2026-12-17 09:20
 
 ## Completed
-- [x] M0–M10.5b: Unified Hub, RBAC/OAuth SSO, M10.5a (`ADM-01`–`ADM-27` incl. `ADM-26` `DEBUG_TOKEN` cross-tab fix), i18n & `/docs/*.md` (`functions/`, `public/`)
-- [x] M11.1–M11.4.2: IPv4/IPv6+CIDR whitelist CRUD, server-side `Industry`/`Community` bypass, `/report` & `/trainee/` Refresh IP UI, `NO_STORE_HEADERS`, `/js/*` revalidation (`03ab0c7`)
-- [x] Preview & Production Release (`main` @ `7b33198`): Merged `feat/checkin-ip-whitelist-bypass` into `main`, deployed `--branch=production` (`https://e3487e19.pd-onestop.pages.dev` / `https://pd-onestop.pages.dev`); live `/api/health` (`200`), `/api/report/ip-whitelist` (`401`, `cloudflare-cdn-cache-control: no-store`), `uat-post-patch` (`13/13`), and `test-ip-whitelist-e2e` (`7/7`) passed.
+- [x] M0–M10.5b: Unified Hub, RBAC/OAuth SSO, M10.5a (`ADM-01`–`ADM-27` incl. `ADM-26` `DEBUG_TOKEN` fix), i18n & `/docs/*.md` (`functions/`, `public/`)
+- [x] M11.1–M11.4.2: IPv4/IPv6+CIDR whitelist CRUD, server-side `Industry`/`Community` bypass, `/report` & `/trainee/` Refresh IP UI, `NO_STORE_HEADERS`, `/js/*` revalidation (`7b33198`)
+- [x] Hotfix (`fix/home-auth-header-desync` -> `main` @ `a4bd801`): Enforced `/api/auth/me` single source of truth across `portal-switcher.js` & `home/main.js`, added `pd_session` cookie fallback in `functions/api/auth/me.js`, deployed `--branch=production` (`https://78cf4438.pd-onestop.pages.dev` / `https://pd-onestop.pages.dev`); live `/api/health` (`200`) & `uat-post-patch.mjs` (`14/14`) passed.
 
 ## In Progress / Stopped At
-- [x] All planned milestones (`M0`–`M11`) shipped to Production.
+- [x] All milestones and hotfixes merged, deployed to Production, verified, and pushed to `origin/main`.
 
 ## Next Steps
-1. Optional: Run interactive authenticated Wi-Fi/4G check-in & `?debug=1` verification on `https://pd-onestop.pages.dev`.
-2. Push `main` to remote origin when ready (`git push origin main`).
+1. Monitor Production (`https://pd-onestop.pages.dev`) for any follow-up requests.
