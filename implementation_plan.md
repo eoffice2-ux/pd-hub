@@ -1,6 +1,6 @@
 # PD One-Stop Hub — Root Cleanup, Full Audit & Refactoring Plan
 
-> **Active Codebase:** `d:\Google Antigravity\PD Onestop\3. Cloudflare PDHub\step 44 - Production Stable`  
+> **Active Codebase:** `d:\Google Antigravity\261030 PD Onestop\3. Cloudflare PDHub\step 44 - Production Stable`  
 > **Stack:** Cloudflare Pages + Pages Functions (`nodejs_compat`), PostgreSQL via `env.HYPERDRIVE` (`pg ^8.13.0`), Google Sheets v4 fallback, Brevo + GAS email rotation.  
 > **Status:** Draft for Review — **No code changes or file moves will occur until approved.**
 
@@ -522,34 +522,34 @@ $env:UAT_BASE_URL = "http://127.0.0.1:8788"; node test-script/uat-post-patch.mjs
 > **Scope:** `P1` (`ADM-01`–`ADM-08`), `P2` (`ADM-10`–`ADM-21`), `P3` (`ADM-24`, `ADM-26`, `ADM-27`). Do **not** deploy to `--branch production`.
 
 #### Backend Guardrails & Fixes
-- [ ] **`ADM-01` (Anti-Self-Lockout — `functions/api/admin/roles.js`):** In `onRequestPost` and `onRequestDelete`, compare normalized `targetEmail` against the authenticated caller's email (`auth.session.email`); reject with HTTP `400` (`{ success: false, error: "Cannot remove or downgrade your own admin/super_user role." }`) if the caller attempts to delete their own row or remove `admin`/`super_user` from their own roles.
-- [ ] **`ADM-03`, `ADM-04`, `ADM-10`, `ADM-24` (Operational Status — `functions/api/admin/status.js`, `functions/_lib/data-source.js`):**
-  - Update `summary.overall` in quick check (`deep=false`) to `"degraded"` when `psql === "not_configured"` (with active `psql` tables), `googleSheets === "missing_config"`, `logs.ok === false`, or `emailOtpLogsResult.ok === false`.
+- [x] **`ADM-01` (Anti-Self-Lockout — `functions/api/admin/roles.js`):** In `onRequestPost` and `onRequestDelete`, compare normalized `targetEmail` against the authenticated caller's email (`auth.session.email`); reject with HTTP `400` (`{ success: false, error: "Cannot remove or downgrade your own admin/super_user role." }`) if the caller attempts to delete their own row or remove `admin`/`super_user` from their own roles.
+- [x] **`ADM-03`, `ADM-04`, `ADM-10`, `ADM-24` (Operational Status — `functions/api/admin/status.js`, `functions/_lib/data-source.js`):**
+  - Update `summary.overall` in quick check (`deep=false`) to `"degraded"` when `psql === "not_configured"` (with active `psql` tables), `googleSheets === "missing_config"` (with active `gsheet` tables), `logs.ok === false`, or `emailOtpLogsResult.ok === false`.
   - Add `SYSTEM_SETTINGS` (`public.pdc_system_settings`) to `TABLES` in `functions/_lib/data-source.js`, and populate `components.sources` from `tables` (all active tables, not just 7).
   - Accept `role === "super_user"` in `status.js` fallback role check (`ADM-24`).
-- [ ] **`ADM-12` (Hyperdrive Pool Reuse — `functions/_lib/postgres.js`):** Update `testPostgresConnection(env)` to reuse the request-scoped `pg.Client` when inside `runWithRequestDb` (falling back to `withPostgresClient` only outside request context).
-- [ ] **`ADM-16` (Batch Reassign Guard — `functions/_lib/repos/pending-org-repo.js`):** Reject empty `traineeEmails: []` with a `400` validation error unless an explicit `reassignAllByOrg: true` flag is provided; validate `targetCompanyId` against `oce_industry_list` and check name-matched trainees before auto-verifying `pdc_pending_organizations`.
-- [ ] **`ADM-26` (RBAC Error Handling — `functions/api/admin/rbac.js`):** Wrap `onRequestPost` `saveRbacPolicy` in `try/catch` returning structured `500` JSON on DB failure.
+- [x] **`ADM-12` (Hyperdrive Pool Reuse — `functions/_lib/postgres.js`):** Update `testPostgresConnection(env)` to reuse the request-scoped `pg.Client` when inside `runWithRequestDb` (falling back to `withPostgresClient` only outside request context).
+- [x] **`ADM-16` (Batch Reassign Guard — `functions/_lib/repos/pending-org-repo.js`):** Reject empty `traineeEmails: []` with a `400` validation error unless an explicit `reassignAllByOrg: true` flag is provided; validate `targetCompanyId` against `oce_industry_list` and check name-matched trainees before auto-verifying `pdc_pending_organizations`.
+- [x] **`ADM-26` (RBAC Error Handling — `functions/api/admin/rbac.js`):** Wrap `onRequestPost` `saveRbacPolicy` in `try/catch` returning structured `500` JSON on DB failure.
 
 #### Frontend Logic, Status, Broken Views & Responsive Fixes
-- [ ] **`ADM-01` & `ADM-02` (Auth & Self-Lockout UI — `public/js/admin/main.js`):**
+- [x] **`ADM-01` & `ADM-02` (Auth & Self-Lockout UI — `public/js/admin/main.js`):**
   - Allow cookie-only `/api/auth/me` sessions to call `/api/admin/*` seamlessly via `credentials: "same-origin"` without requiring `localStorage` `pdhub_admin_token` or triggering `logoutAdmin()` in `loadStatus()` / `api()`.
   - Disable/guard self-demotion in `#editUserRoleModal` (`openEditUserModal` / `saveModalUserRoles`) and `removeRole()`/`doRemoveRole()` when `targetEmail === currentAdminEmail`.
-  - Add `pdadmin` redirect alongside `report_viewer` in `submitAdminPin` & `finalizeAdminLogin` (`ADM-13`), and handle `DEBUG_TOKEN` cleanly across tabs (`ADM-26`).
-- [ ] **`ADM-04`, `ADM-05`, `ADM-11` (Operational Status UI — `public/js/admin/main.js`):**
+  - Add `pdadmin` redirect alongside `report_viewer` in `submitAdminPin` & `finalizeAdminLogin` (`ADM-13`), and handle `DEBUG_TOKEN` cleanly across tabs (`ADM-26` via `sessionStorage` `pdhub_admin_debug_token` + `x-debug-token` propagation & `?debug=1` boot guard).
+- [x] **`ADM-04`, `ADM-05`, `ADM-11` (Operational Status UI — `public/js/admin/main.js`):**
   - Label Brevo/GAS1/GAS2/Keepalive env-var checks honestly as `"Configured"` / `"Not configured"` (not `"Active: Yes"`) on quick check (`deep=false`).
   - Render a dedicated visual card for `data.deepChecks` (`postgresConnection`, `coreSpreadsheet`, `feedbackSpreadsheet`, `durationMs`, `error`).
   - Render `null` 24h KPI metrics as `"—"` (`warn`) instead of `"0"` (`ok`), expand small arrays/empty strings cleanly in `component()`, and wrap `renderTables()` in `overflow-x: auto`.
-- [ ] **`ADM-14`, `ADM-15`, `ADM-17`, `ADM-18`, `ADM-19`, `ADM-20` (Role Matrix, Modals & Dead Code — `public/js/admin/main.js`, `public/admin/index.html`):**
+- [x] **`ADM-14`, `ADM-15`, `ADM-17`, `ADM-18`, `ADM-19`, `ADM-20` (Role Matrix, Modals & Dead Code — `public/js/admin/main.js`, `public/admin/index.html`):**
   - Clear `dataset.companyId`/`dataset.companyName` when typing in `#roleClientCompany`/`#modalRoleClientCompany`, and clear/populate `#modalRoleClientCompany` before `toggleModalClientOrg()` in `openEditUserModal`.
   - Replace broken `escapeHtml(val).replace(/'/g, "\\'")` inside inline `onclick="..."` with `data-*` attributes + delegated event listeners (or safe `JSON.stringify` encoding) across Role Matrix, company autocomplete, Pending Orgs, and Batch Reassign (`ADM-15`).
   - Fix `loadOAuthSettings()` `catch` block so errors show `"Error"` / `"Restricted"` badge instead of green `"Active"` (`ADM-17`).
   - Remove dead `loadArchitecture()` (`ADM-18`); replace native `alert()` in `doRemoveRole` / `executeBatchReassignment` with inline UI messages (`ADM-19`); preserve `<span data-i18n="common.profile">` inside `#profileBtn` (`ADM-20`).
-- [ ] **`ADM-06`, `ADM-07`, `ADM-08`, `ADM-19`, `ADM-21`, `ADM-26`, `ADM-27` (HTML, CSS & Mobile `390x844` — `public/admin/index.html`, `public/css/portal-admin.css`):**
+- [x] **`ADM-06`, `ADM-07`, `ADM-08`, `ADM-19`, `ADM-21`, `ADM-26`, `ADM-27` (HTML, CSS & Mobile `390x844` — `public/admin/index.html`, `public/css/portal-admin.css`):**
   - Fix Domain 2 copy box in `panelOauth` to `https://pd-onestop.pages.dev` and merge duplicate `class` attributes on the 3 OAuth `<label>` elements (`ADM-06`).
   - Fix sticky collision between `#adminTopNav` and `.admin-nav` on mobile (`ADM-07`), collapse the 4 inline `1fr 1fr` grids to `1fr` on `< 768px` (`ADM-08`), update stale table overflow selectors in `portal-admin.css` to `#logRecent, #logEmailOtp, #pendingOrgsTable` (`ADM-21`), and replace `var(--line)` with `var(--pd-border)`.
   - Raise `#batchReassignOrgModal`, `#editPendingOrgModal`, `#setupPinModal` above `#portalSwitcherMenu` (`z-index: 10070+`), add `max-width: 92vw` & ESC close to `#setupPinModal`, and hide `#sortPendingOrgs_*` in `all_trainees` view (`ADM-19`, `ADM-26`, `ADM-27`).
-- [ ] **Verification & Preview Deploy (`M10.5a` Gate):**
+- [x] **Verification & Preview Deploy (`M10.5a` Gate):**
   - Run `audit-dom-ids.mjs`, `audit-esm-syntax.mjs`, `test-oauth-multirole.mjs`, `test-operational-logs-enhancements.mjs`, and `uat-post-patch.mjs`.
   - Deploy to Preview (`npx wrangler pages deploy public --branch dev`) and run Independent QA Verifier (`flash`) on `https://dev.pd-onestop.pages.dev/admin/` (Desktop `1440x900` & Mobile `390x844`).
 
@@ -580,6 +580,8 @@ $env:UAT_BASE_URL = "http://127.0.0.1:8788"; node test-script/uat-post-patch.mjs
 - [x] **M11.2:** Update `functions/api/trainee/checkin/{data,submit}.js` and `functions/_lib/repos/checkin-repo.js` (`node --check` passed).
 - [x] **M11.3:** Update `/report` IP Wi-Fi modal (`public/report.html`, `public/css/portal-report.css`, `public/js/report/main.js`, `public/js/shared/i18n-report.js`) and `/trainee/` 1-tap check-in + fallback (`public/js/trainee/main.js`, `public/js/shared/i18n-trainee.js`).
 - [x] **Static/Unit QA & Commit (`993567b`):** `audit-esm-syntax.mjs` (`16/16`), `audit-dom-ids.mjs` (`122/122` on `report.html`, 0 chained deref errors), `test-oauth-multirole.mjs` (`39/39`), `uat-post-patch.mjs` (`9/9`), and `Independent QA Verifier` static audit passed; committed on `feat/checkin-ip-whitelist-bypass`.
-- [ ] **M11.4 (Blocked by Wrangler non-interactive auth):** Deploy Preview `--branch=dev`, run `$env:UAT_BASE_URL="https://dev.pd-onestop.pages.dev"; node test-script/uat-post-patch.mjs`, and verify live UI on `/report` & `/trainee/`.
+- [x] **M11.4:** Preview deployed (`npx wrangler pages deploy public --project-name=pd-onestop --branch=dev` from `d284280` → `https://35135971.pd-onestop.pages.dev` / `https://dev.pd-onestop.pages.dev`), live `uat-post-patch.mjs` (`13/13` passed), live `/api/report/ip-whitelist` (`401`) & asset checks (`200`), and browser QA on `/report` & `/trainee/` (0 console/asset errors) passed. Awaiting user approval before merging to `main` and deploying `--branch=production`.
+- [x] **M11.4.1 (No-Store IP Caching Fix + Refresh IP UI):** Added `NO_STORE_HEADERS` (`Cache-Control: no-store, no-cache, must-revalidate, max-age=0`, `Pragma: no-cache`, `Expires: 0`, `CDN-Cache-Control: no-store`) + `true-client-ip` fallback (`functions/_lib/security.js`, `functions/api/report/ip-whitelist.js`, `functions/api/trainee/checkin/data.js`), `#btnIpwlRefreshIp` / `refreshCurrentPublicIp()` in `/report`, `#btnRefreshCheckinIp` / `#checkinWifiStatus` / `refreshCheckinIpStatus()` in `/trainee/`, and VI/EN i18n keys (`public/js/shared/i18n-{report,trainee}.js`). Committed `96bae43`, deployed `--branch=dev` (`https://87c1dd84.pd-onestop.pages.dev` / `https://dev.pd-onestop.pages.dev`), and verified `audit-esm-syntax` (`16/16`), `audit-dom-ids` (`0` errors), `test-oauth-multirole` (`39/39`), `uat-post-patch.mjs` (`13/13`), `test-ip-whitelist-e2e.mjs` (`7/7`), and browser QA (`0` console/asset errors).
+- [x] **M11.4.2 (CDN Cache-Control, `/js/*` Revalidation, `serverTime` & `ADM-26` `DEBUG_TOKEN` Cross-Tab Fix):** Added `Cloudflare-CDN-Cache-Control: no-store`, `cf-connecting-ipv6` fallback, `serverTime` + `ipSource`, `/js/*` `Cache-Control: no-cache, must-revalidate` (`public/_headers`), `...` loading state + `HH:mm:ss` timestamp in `#ipwlMsg` (`c71a487`), and `sessionStorage`-backed `x-debug-token` propagation across `/admin/` tabs (`ADM-26` in `public/js/admin/main.js`). Verified via live `curl -i` headers, all 6 automated scripts, and `/admin/` browser QA (`1440x900` & `390x844`).
 
 
