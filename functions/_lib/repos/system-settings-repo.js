@@ -20,6 +20,9 @@ export async function getSystemSetting(env, key, fallbackEnvKey = null) {
       if (val) return val;
     }
   } catch (err) {
+    if (String(env?.DB_MODE || "").toLowerCase() !== "mock") {
+      console.warn("getSystemSetting query fallback:", cleanKey, err?.message || err);
+    }
     // Table might not exist yet or connection error; fall through to env
   }
 

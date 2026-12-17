@@ -9,18 +9,52 @@ export const MAX_IPV4_PREFIX = 32;
 export const MIN_IPV6_PREFIX = 48;
 export const MAX_IPV6_PREFIX = 128;
 
+function normalizeSectionTypeValue(value) {
+  return String(value || "")
+    .toLowerCase()
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+export function getSectionTypeCandidates(section) {
+  if (!section || typeof section !== "object") return [];
+  const rawValues = [
+    section["section type"],
+    section["section trainee type"],
+    section["section_type"],
+    section["section_trainee_type"],
+    section["trainee type"],
+    section.sectionType,
+    section.traineeType
+  ];
+  const candidates = [];
+  const seen = new Set();
+  for (const val of rawValues) {
+    const normalized = normalizeSectionTypeValue(val);
+    if (normalized && !seen.has(normalized)) {
+      seen.add(normalized);
+      candidates.push(normalized);
+    }
+  }
+  return candidates;
+}
+
+function isCandidateBypassEligible(candidate) {
+  if (!candidate) return false;
+  if (BYPASS_ELIGIBLE_SECTION_TYPES.has(candidate)) return true;
+  if (/\b(industry|community)\b/i.test(candidate)) return true;
+  return candidate.includes("industry") || candidate.includes("community");
+}
+
 export function getSectionTypeNormalized(section) {
-  if (!section || typeof section !== "object") return "";
-  return String(
-    section["section type"] ||
-    section["section trainee type"] ||
-    section["section_type"] ||
-    ""
-  ).toLowerCase().trim();
+  const candidates = getSectionTypeCandidates(section);
+  if (candidates.length === 0) return "";
+  const eligible = candidates.find(isCandidateBypassEligible);
+  return eligible || candidates[0];
 }
 
 export function isSectionBypassEligible(section) {
-  return BYPASS_ELIGIBLE_SECTION_TYPES.has(getSectionTypeNormalized(section));
+  return getSectionTypeCandidates(section).some(isCandidateBypassEligible);
 }
 
 function parseIpv4Int(str) {
@@ -216,8 +250,17 @@ export function parseAndValidateIpOrCidr(raw) {
 }
 
 function parseExactClientIp(clientIp) {
-  const addr = String(clientIp || "").trim();
+  let addr = String(clientIp || "").trim();
   if (!addr || addr.includes("/")) return null;
+  const bracketMatch = addr.match(/^\[([^\]]+)\](?::\d+)?$/);
+  if (bracketMatch) {
+    addr = bracketMatch[1].trim();
+  } else {
+    const ipv4PortMatch = addr.match(/^(\d{1,3}(?:\.\d{1,3}){3}):\d+$/);
+    if (ipv4PortMatch) {
+      addr = ipv4PortMatch[1];
+    }
+  }
   if (addr.includes(".") && !addr.includes(":")) {
     const v4 = parseIpv4Int(addr);
     return v4 === null ? null : { version: 4, value: v4 };
@@ -274,16 +317,17 @@ function sanitizeWhitelistEntries(rawList) {
   if (!Array.isArray(rawList)) return [];
   const out = [];
   for (const item of rawList) {
-    if (!item || typeof item !== "object") continue;
-    const ip = String(item.ip || "").trim();
+    const isStringItem = typeof item === "string";
+    if (!isStringItem && (!item || typeof item !== "object")) continue;
+    const ip = String(isStringItem ? item : (item.ip || "")).trim();
     const parsed = parseAndValidateIpOrCidr(ip);
     if (!parsed.ok) continue;
     out.push({
-      id: String(item.id || "").trim() || crypto.randomUUID(),
+      id: isStringItem ? crypto.randomUUID() : (String(item.id || "").trim() || crypto.randomUUID()),
       ip: parsed.normalized,
-      note: String(item.note || "").trim().slice(0, 120),
-      addedBy: String(item.addedBy || "").trim().toLowerCase(),
-      addedAt: String(item.addedAt || "").trim() || new Date().toISOString()
+      note: isStringItem ? "" : String(item.note || "").trim().slice(0, 120),
+      addedBy: isStringItem ? "" : String(item.addedBy || "").trim().toLowerCase(),
+      addedAt: isStringItem ? new Date().toISOString() : (String(item.addedAt || "").trim() || new Date().toISOString())
     });
   }
   return out;

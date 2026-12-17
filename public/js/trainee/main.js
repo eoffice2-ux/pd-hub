@@ -2147,26 +2147,23 @@ function showActiveSectionDetails(sectionId, courseName) {
 
 <div class="card mt-2 mb-3 border-0 shadow-sm" style="border-radius: 16px;">
   <div class="card-header bg-white fw-bold d-flex align-items-center justify-content-between gap-2" style="border-radius: 16px 16px 0 0; border-bottom: 2px solid #f8f9fa;">
-    <span><i class="fas fa-calendar-check text-primary me-2"></i> Attendance Check-in</span>
-    <button type="button" id="btnRefreshCheckinIp" class="btn btn-outline-secondary btn-sm py-0 px-2" onclick="refreshCheckinIpStatus(this)">
-      <i class="fas fa-sync-alt me-1"></i><span>${escapeHtml(t("trainee.checkin.refresh_ip"))}</span>
-    </button>
+    <span><i class="fas fa-calendar-check text-primary me-2"></i><span data-i18n="trainee.checkin.card_title">${escapeHtml(t("trainee.checkin.card_title"))}</span></span>
+    <span id="checkinWhitelistBadge" class="badge bg-success text-nowrap d-none"><i class="fas fa-wifi me-1"></i>Whitelist</span>
   </div>
-  <div id="checkinWifiStatus" class="px-3 py-2 border-bottom small d-none"></div>
   <div class="card-body p-0">
     <div id="checkinSlotsContainer" class="p-4 text-center text-muted">
       <div class="spinner-border spinner-border-sm text-primary" role="status"></div> 
-      <span class="ms-2">Loading slots...</span>
+      <span class="ms-2" data-i18n="trainee.checkin.loading_slots">${escapeHtml(t("trainee.checkin.loading_slots"))}</span>
     </div>
   </div>
 </div>
 
 <button class="btn btn-info text-white border-0 shadow-sm w-100 py-2 fw-bold mb-3" style="border-radius: 10px;" onclick="viewActiveForms('${sectionId}')">
-  <i class="fas fa-clipboard-list me-2"></i> View Active Forms
+  <i class="fas fa-clipboard-list me-2"></i><span data-i18n="trainee.checkin.view_active_forms">${escapeHtml(t("trainee.checkin.view_active_forms"))}</span>
 </button>
 
 <button class="btn btn-light border shadow-sm w-100 py-2 text-dark fw-bold" style="border-radius: 10px;" onclick="switchView('viewActive', document.getElementById('navActive'))">
-  <i class="fas fa-arrow-left me-2"></i> Back to Active Courses
+  <i class="fas fa-arrow-left me-2"></i><span data-i18n="trainee.checkin.back_active">${escapeHtml(t("trainee.checkin.back_active"))}</span>
 </button>
     `;
 
@@ -2184,33 +2181,9 @@ let currentSectionBypassEligible = false;
 let currentSectionDetectedIp = "";
 
 function renderCheckinWifiStatus() {
-  const statusEl = document.getElementById("checkinWifiStatus");
-  if (!statusEl) return;
-  if (currentSectionCanBypassCode) {
-    statusEl.className = "px-3 py-2 border-bottom small bg-success-subtle text-success fw-semibold";
-    statusEl.innerHTML = `<i class="fas fa-wifi me-1"></i>${escapeHtml(t("trainee.checkin.wifi_ready"))}`;
-  } else if (currentSectionBypassEligible) {
-    statusEl.className = "px-3 py-2 border-bottom small bg-light text-muted";
-    statusEl.innerHTML = `<i class="fas fa-key me-1"></i>${escapeHtml(t("trainee.checkin.wifi_code_required"))}`;
-  } else {
-    statusEl.className = "px-3 py-2 border-bottom small d-none";
-    statusEl.textContent = "";
-  }
-}
-
-function refreshCheckinIpStatus(btn) {
-  const sectionId = document.getElementById("activeSectionId")?.value || currentActiveSectionId || "";
-  if (!sectionId) return;
-  const iconEl = btn?.querySelector?.("i");
-  if (btn) btn.disabled = true;
-  if (iconEl) iconEl.classList.add("fa-spin");
-  loadCheckinSlots(sectionId, true, (succeeded) => {
-    if (btn) btn.disabled = false;
-    if (iconEl) iconEl.classList.remove("fa-spin");
-    if (succeeded) {
-      showToast(t("trainee.checkin.ip_refreshed"), "info");
-    }
-  });
+  const badge = document.getElementById("checkinWhitelistBadge");
+  if (!badge) return;
+  badge.classList.toggle("d-none", !currentSectionCanBypassCode);
 }
 
 // 1. Fetch filtered data from the backend
@@ -2222,7 +2195,7 @@ function loadCheckinSlots(sectionId, bypassCache = false, onDone = null) {
 
   if (container) {
     container.innerHTML =
-      '<div class="p-4 text-center text-muted"><div class="spinner-border spinner-border-sm text-primary"></div><span class="ms-2">Loading slots...</span></div>';
+      `<div class="p-4 text-center text-muted"><div class="spinner-border spinner-border-sm text-primary"></div><span class="ms-2" data-i18n="trainee.checkin.loading_slots">${escapeHtml(t("trainee.checkin.loading_slots"))}</span></div>`;
   }
 
   // Call the new FAST backend function, passing the sectionId
@@ -2427,7 +2400,7 @@ function renderSlotsUI(slots) {
 
   if (!slots || slots.length === 0) {
     container.innerHTML =
-      '<div class="p-3 text-center text-muted">No check-in slots scheduled for this course.</div>';
+      `<div class="p-3 text-center text-muted" data-i18n="trainee.checkin.no_slots">${escapeHtml(t("trainee.checkin.no_slots"))}</div>`;
     return;
   }
 
@@ -2435,30 +2408,44 @@ function renderSlotsUI(slots) {
   slots.forEach((slot) => {
     let badgeHtml =
       slot.status === "Checked"
-        ? '<span class="badge bg-success"><i class="fas fa-check"></i> Checked</span>'
+        ? `<span class="badge bg-success"><i class="fas fa-check me-1"></i><span data-i18n="trainee.checkin.status_checked">${escapeHtml(t("trainee.checkin.status_checked"))}</span></span>`
         : slot.status === "Missed"
-          ? '<span class="badge bg-danger"><i class="fas fa-times"></i> Missed</span>'
-          : '<span class="badge bg-warning text-dark"><i class="fas fa-hourglass-half"></i> Pending</span>';
+          ? `<span class="badge bg-danger"><i class="fas fa-times me-1"></i><span data-i18n="trainee.checkin.status_missed">${escapeHtml(t("trainee.checkin.status_missed"))}</span></span>`
+          : slot.status === "Upcoming"
+            ? `<span class="badge bg-info text-dark"><i class="far fa-clock me-1"></i><span data-i18n="trainee.checkin.status_upcoming">${escapeHtml(t("trainee.checkin.status_upcoming"))}</span></span>`
+            : `<span class="badge bg-warning text-dark"><i class="fas fa-hourglass-half me-1"></i><span data-i18n="trainee.checkin.status_pending">${escapeHtml(t("trainee.checkin.status_pending"))}</span></span>`;
 
     let btnHtml = "";
     if (slot.status === "Pending") {
       if (slot.isClickable) {
         if (currentSectionCanBypassCode) {
-          btnHtml = `<button type="button" class="btn btn-sm btn-success mt-2 w-100 fw-semibold" onclick="submitDirectBypassCheckin('${slot.slotId}', this)"><i class="fas fa-wifi me-1"></i>${escapeHtml(t("trainee.checkin.wifi_btn"))}</button>`;
+          btnHtml = `<button type="button" class="btn btn-sm btn-success mt-2 w-100 fw-semibold" onclick="submitDirectBypassCheckin('${slot.slotId}', this)"><i class="fas fa-wifi me-1"></i><span data-i18n="trainee.checkin.wifi_btn">${escapeHtml(t("trainee.checkin.wifi_btn"))}</span></button>`;
         } else {
-          btnHtml = `<button class="btn btn-sm btn-outline-primary mt-2 w-100" onclick="openCheckinModal('${slot.slotId}')">Check-in Now</button>`;
+          btnHtml = `<button class="btn btn-sm btn-outline-primary mt-2 w-100" onclick="openCheckinModal('${slot.slotId}')"><span data-i18n="trainee.checkin.btn_now">${escapeHtml(t("trainee.checkin.btn_now"))}</span></button>`;
         }
       } else {
-        btnHtml = `<button class="btn btn-sm btn-light text-muted mt-2 w-100" disabled>Not Active Yet</button>`;
+        btnHtml = `<button class="btn btn-sm btn-light text-muted mt-2 w-100" disabled><span data-i18n="trainee.checkin.not_active_yet">${escapeHtml(t("trainee.checkin.not_active_yet"))}</span></button>`;
       }
     }
+
+    const typeLower = String(slot.type || "").toLowerCase().trim();
+    const typeHtml =
+      typeLower === "scheduled check-in"
+        ? `<span data-i18n="trainee.checkin.type_scheduled">${escapeHtml(t("trainee.checkin.type_scheduled"))}</span>`
+        : typeLower === "flexible check-in"
+          ? `<span data-i18n="trainee.checkin.type_flexible">${escapeHtml(t("trainee.checkin.type_flexible"))}</span>`
+          : escapeHtml(slot.type);
+    const timeWindowHtml =
+      slot.timeWindow === "All Day"
+        ? `<span data-i18n="trainee.checkin.all_day">${escapeHtml(t("trainee.checkin.all_day"))}</span>`
+        : escapeHtml(slot.timeWindow);
 
     html += `
   <li class="list-group-item px-3 py-3" data-slot-id="${slot.slotId}">
     <div class="d-flex justify-content-between align-items-start mb-1">
       <div>
-        <h6 class="mb-0 fw-bold">${slot.date}</h6>
-        <small class="text-muted"><i class="far fa-clock"></i> ${slot.timeWindow} (${slot.type})</small>
+        <h6 class="mb-0 fw-bold">${escapeHtml(slot.date)}</h6>
+        <small class="text-muted"><i class="far fa-clock me-1"></i>${timeWindowHtml} (${typeHtml})</small>
       </div>
       <div>${badgeHtml}</div>
     </div>
@@ -2484,7 +2471,7 @@ function markSlotAsChecked(slotId) {
   const badgeEl = li.querySelector(".badge");
   if (badgeEl) {
     badgeEl.className = "badge bg-success";
-    badgeEl.innerHTML = '<i class="fas fa-check"></i> Checked';
+    badgeEl.innerHTML = `<i class="fas fa-check me-1"></i><span data-i18n="trainee.checkin.status_checked">${escapeHtml(t("trainee.checkin.status_checked"))}</span>`;
   }
   // Remove check-in button
   const btn = li.querySelector("button");
@@ -2614,11 +2601,11 @@ function submitDirectBypassCheckin(slotId, btn) {
 
       if (needsCodeFallback) {
         currentSectionCanBypassCode = false;
-        currentSectionBypassReason = null;
+        currentSectionBypassReason = "ip_not_whitelisted";
         renderCheckinWifiStatus();
         if (btn) {
           btn.className = "btn btn-sm btn-outline-primary mt-2 w-100";
-          btn.innerHTML = "Check-in Now";
+          btn.innerHTML = `<span data-i18n="trainee.checkin.btn_now">${escapeHtml(t("trainee.checkin.btn_now"))}</span>`;
           btn.setAttribute("onclick", `openCheckinModal('${slotId}')`);
         }
         showToast(t("trainee.checkin.wifi_fallback"), "info");
@@ -3181,7 +3168,6 @@ Object.assign(window, {
   loadActiveSections,
   showActiveSectionDetails,
   loadCheckinSlots,
-  refreshCheckinIpStatus,
   openCheckinModal,
   submitCheckin,
   submitDirectBypassCheckin,
