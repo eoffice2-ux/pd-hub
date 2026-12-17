@@ -1,7 +1,9 @@
-import { isPdadminPreviewOnly, jsonResponse, requireTraineeSession } from "../../../_lib/security.js";
+import { extractClientIpMeta, isPdadminPreviewOnly, jsonResponse, NO_STORE_HEADERS, requireTraineeSession } from "../../../_lib/security.js";
 import { getTraineeCheckinDataFromSheet } from "../../../_lib/trainee-gsheet.js";
 import { isPsql } from "../../../_lib/repos/repo-utils.js";
 import { getTraineeCheckinDataPsql } from "../../../_lib/repos/checkin-repo.js";
+import { getSectionPsql } from "../../../_lib/repos/section-repo.js";
+import { getCheckinIpWhitelist, isSectionBypassEligible, matchIpAgainstWhitelist } from "../../../_lib/checkin-ip-whitelist.js";
 
 export async function onRequestGet(context) {
   const env = context.env || {};
@@ -19,6 +21,7 @@ export async function onRequestGet(context) {
 
   try {
     if (dbMode === "mock") {
+      const ipMeta = extractClientIpMeta(context.request);
       return jsonResponse({
         success: true,
         source: "mock",
@@ -33,9 +36,15 @@ export async function onRequestGet(context) {
           plans: [
             { "checkin slot id": "SLOT-DEMO-001", "section id": sectionId, "checkin code": "DEMO1", "checkin date": "2026-05-30", "checkin valid from": "08:00:00", "checkin valid to": "12:00:00", "checkin type": "Scheduled Check-In" }
           ],
-          logs: []
+          logs: [],
+          canBypassCode: false,
+          bypassReason: null,
+          clientIp: ipMeta.ip,
+          ipSource: ipMeta.source,
+          serverTime: new Date().toISOString(),
+          sectionBypassEligible: false
         }
-      });
+      }, 200, NO_STORE_HEADERS);
     }
 
     if (isPsql(env, "CHECKIN_PLAN")) {
@@ -52,6 +61,16 @@ export async function onRequestGet(context) {
         }, 403);
       }
 
+      const [section, whitelist] = await Promise.all([
+        getSectionPsql(env, sectionId),
+        getCheckinIpWhitelist(env)
+      ]);
+      const ipMeta = extractClientIpMeta(context.request);
+      const sectionBypassEligible = isSectionBypassEligible(section);
+      const matchedEntry = sectionBypassEligible
+        ? matchIpAgainstWhitelist(ipMeta.ip, whitelist)
+        : null;
+
       return jsonResponse({
         success: true,
         source: "psql",
@@ -62,9 +81,15 @@ export async function onRequestGet(context) {
           plans: result.plans,
           logs: result.logs,
           planCount: result.planCount,
-          logCount: result.logCount
+          logCount: result.logCount,
+          canBypassCode: Boolean(matchedEntry),
+          bypassReason: matchedEntry ? "whitelisted_wifi" : null,
+          clientIp: ipMeta.ip,
+          ipSource: ipMeta.source,
+          serverTime: new Date().toISOString(),
+          sectionBypassEligible
         }
-      });
+      }, 200, NO_STORE_HEADERS);
     }
 
     const result = await getTraineeCheckinDataFromSheet(env, auth.session.email, sectionId);

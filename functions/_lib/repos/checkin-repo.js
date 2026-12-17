@@ -176,11 +176,12 @@ export async function getTraineeCheckinDataPsql(env, email, sectionId, options =
   };
 }
 
-export async function submitTraineeCheckinPsql(env, email, sectionId, slotId, inputCode, dryRun = true) {
+export async function submitTraineeCheckinPsql(env, email, sectionId, slotId, inputCode, dryRun = true, options = {}) {
   const clean = cleanEmail(email);
   const safeSectionId = String(sectionId || "").trim();
   const safeSlotId = String(slotId || "").trim();
   const cleanInputCode = String(inputCode || "").toLowerCase().trim();
+  const bypassCodeVerified = Boolean(options?.bypassCodeVerified);
 
   const registration = await getRegistrationPsql(env, clean, safeSectionId, { bypassCache: true });
   if (!registration) {
@@ -205,7 +206,7 @@ export async function submitTraineeCheckinPsql(env, email, sectionId, slotId, in
   }
 
   const realCode = String(slot["checkin code"] || slot["checkin_code"] || "").toLowerCase().trim();
-  if (realCode !== cleanInputCode) {
+  if (!bypassCodeVerified && realCode !== cleanInputCode) {
     return {
       status: "Incorrect Code",
       message: "Incorrect check-in code. Please try again.",
@@ -267,6 +268,7 @@ export async function submitTraineeCheckinPsql(env, email, sectionId, slotId, in
     traineeEmail: clean,
     checkedIn: !dryRun,
     dryRun,
+    bypassedCode: bypassCodeVerified,
     timeWindow,
     updatedFields: ["section attendee id", "checkin slot id", "section id", "trainee id", "checkin time stamp"],
     updatedCellCount: 5,

@@ -9,7 +9,28 @@ applyI18n();
 const ADMIN_TOKEN_KEY = "pdhub_admin_token";
 const ADMIN_EXP_KEY = "pdhub_admin_exp";
 const ADMIN_EMAIL_KEY = "pdhub_admin_email";
+const ADMIN_DEBUG_TOKEN_KEY = "pdhub_admin_debug_token";
 let lastStatus = null;
+
+function getAdminDebugToken() {
+  try {
+    return String(sessionStorage.getItem(ADMIN_DEBUG_TOKEN_KEY) || "").trim();
+  } catch (_) {
+    return "";
+  }
+}
+function setAdminDebugToken(val) {
+  const clean = String(val || "").trim();
+  try {
+    if (clean) sessionStorage.setItem(ADMIN_DEBUG_TOKEN_KEY, clean);
+    else sessionStorage.removeItem(ADMIN_DEBUG_TOKEN_KEY);
+  } catch (_) {}
+}
+function clearAdminDebugToken() {
+  try {
+    sessionStorage.removeItem(ADMIN_DEBUG_TOKEN_KEY);
+  } catch (_) {}
+}
 
 function getAdminToken() {
   let token = localStorage.getItem(ADMIN_TOKEN_KEY) || "";
@@ -49,6 +70,7 @@ function setAdminSession(data) {
   }
 }
 function clearAdminSession() {
+  clearAdminDebugToken();
   if (window.clearMultiPortalSession) {
     try { window.clearMultiPortalSession(); } catch (_) {}
   }
@@ -126,7 +148,7 @@ async function boot() {
   } catch (_) {}
 
   localStorage.removeItem(ADMIN_TOKEN_KEY);
-  if (urlParams.get("local_login") === "1") {
+  if (urlParams.get("local_login") === "1" || urlParams.get("debug") === "1") {
     document.documentElement.classList.remove("auth-checking");
     return;
   }
@@ -434,18 +456,26 @@ async function loadStatus(deep, useDebug, retriedCookie = false) {
           "Please enter DEBUG_TOKEN for emergency access.",
           "warn",
         );
+      setAdminDebugToken(token);
       headers["x-debug-token"] = token;
-    } else if (!retriedCookie) {
-      const token = getAdminToken();
-      if (token) {
-        headers.Authorization = "Bearer " + token;
-        sentBearer = true;
+    } else {
+      const debugToken = getAdminDebugToken();
+      if (debugToken) headers["x-debug-token"] = debugToken;
+      if (!retriedCookie) {
+        const token = getAdminToken();
+        if (token) {
+          headers.Authorization = "Bearer " + token;
+          sentBearer = true;
+        }
       }
     }
     const res = await fetch(
       "/api/admin/status" + (deep ? "?deep=1" : ""),
       { headers, credentials: "same-origin" },
     );
+    if (res.status === 401 && useDebug) {
+      clearAdminDebugToken();
+    }
     if (res.status === 401 && !useDebug) {
       if (!retriedCookie && await canRecoverAdminCookie(sentBearer)) {
         return loadStatus(deep, useDebug, true);
@@ -1581,6 +1611,8 @@ async function apiBearerRequest(url, method, token, body, retriedCookie = false)
   if (body !== undefined) headers["content-type"] = "application/json";
   const effectiveToken = retriedCookie ? "" : token;
   if (effectiveToken) headers.Authorization = "Bearer " + effectiveToken;
+  const debugToken = getAdminDebugToken();
+  if (debugToken) headers["x-debug-token"] = debugToken;
   const res = await fetch(url, {
     method,
     headers,
@@ -2483,9 +2515,13 @@ async function loadRbacPolicy() {
 
   try {
     const token = getAdminToken();
+    const debugToken = getAdminDebugToken();
+    const headers = {};
+    if (token) headers.Authorization = `Bearer ${token}`;
+    if (debugToken) headers["x-debug-token"] = debugToken;
     const res = await fetch("/api/admin/rbac", {
       credentials: "same-origin",
-      headers: token ? { Authorization: `Bearer ${token}` } : {},
+      headers,
     });
     const json = await res.json();
     if (!res.ok || !json.success) throw new Error(json?.error || "Failed to load RBAC policy.");
@@ -2534,12 +2570,14 @@ async function saveRbacPolicyAdmin(btn) {
   if (btn) btn.disabled = true;
   try {
     const token = getAdminToken();
+    const debugToken = getAdminDebugToken();
     const res = await fetch("/api/admin/rbac", {
       method: "POST",
       credentials: "same-origin",
       headers: {
         "content-type": "application/json",
         ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        ...(debugToken ? { "x-debug-token": debugToken } : {}),
       },
       body: JSON.stringify({ policy }),
     });

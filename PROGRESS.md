@@ -1,17 +1,14 @@
 # Project Progress
-- **Goal:** Production Stable on `https://pd-onestop.centralhub.io.vn` (`main` @ `f93f071`).
-- **Last Updated:** 2026-12-16 09:18
+- **Goal:** Ship M10.5a (`ADM-26` fix) & M11 (Public IP Whitelist Check-in Bypass + No-Store/Refresh IP) to Production after `dev` gate verification.
+- **Last Updated:** 2026-12-17 09:10
 
 ## Completed
-- [x] M0–M10: Unified Hub, RBAC/OAuth SSO, Admin Audit Remediation & E2E Production Release (`3100031`) (`public/`, `functions/`)
-- [x] Subpage cookie-first auth hydration & direct check-in zero-flash (`4cba9cf`) (`public/js/trainee/main.js`)
-- [x] PDAdmin preview read-only mode, shared `/report` role assignment (`EIU`/`non-EIU` `clientScope`), full-roster assisted check-in (`011_add_checkin_source.sql`), `Withdrawn` soft-delete exclusion, 24h reminder cooldown & `pdc_app_logs` persistence (`1a7df73`) (`functions/`, `public/js/report/main.js`)
-- [x] GMT+7 PostgreSQL timestamp parsing (`pg` OID `1114`) & report ICT display (`45ab225`) (`functions/_lib/postgres.js`, `public/js/report/main.js`)
-- [x] Alert modal stacking (`z-index: 1070`), full `VI / EN` error/toast localization & `Professional Development Hub` top header branding (`f93f071`) (`public/js/shared/i18n*.js`, `public/js/{trainee,client}/main.js`)
+- [x] M0–M10.5b: Unified Hub, RBAC/OAuth SSO, M10.5a (`ADM-01`–`ADM-27` including `ADM-26` `DEBUG_TOKEN`), i18n & `/docs/*.md` (`functions/`, `public/`)
+- [x] M11.1–M11.4.2: IPv4/IPv6+CIDR whitelist CRUD, server-side check-in bypass, `/report` & `/trainee/` Refresh IP UI, `NO_STORE_HEADERS` (`Cloudflare-CDN-Cache-Control: no-store`), `/js/*` revalidation, `serverTime` (`c71a487`)
 
 ## In Progress / Stopped At
-- None (all releases merged to `main` and live on Production `https://pd-onestop.centralhub.io.vn`)
+- [ ] Verify 6 test scripts + Preview (`dev`) gate -> Merge `feat/checkin-ip-whitelist-bypass` to `main` & deploy Production (`--branch=production`)
 
 ## Next Steps
-1. Monitor Production health & audit logs.
-2. Start next feature/fix branch from `main` on request.
+1. Run all 6 automated scripts, commit on `feat/checkin-ip-whitelist-bypass`, deploy `--branch=dev`, and run live UAT on `https://dev.pd-onestop.pages.dev`.
+2. Merge to `main`, deploy `--branch=production`, and verify `https://pd-onestop.pages.dev`.
