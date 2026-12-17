@@ -1,7 +1,9 @@
-import { assertEmailAllowed, isPdadminPreviewOnly, jsonResponse, pdadminPreviewReadonlyResponse, readJson, requireTraineeSession } from "../../../_lib/security.js";
+import { assertEmailAllowed, extractClientIp, isPdadminPreviewOnly, jsonResponse, pdadminPreviewReadonlyResponse, readJson, requireTraineeSession } from "../../../_lib/security.js";
 import { submitTraineeCheckinToSheet } from "../../../_lib/trainee-gsheet.js";
 import { isPsql } from "../../../_lib/repos/repo-utils.js";
 import { submitTraineeCheckinPsql } from "../../../_lib/repos/checkin-repo.js";
+import { getSectionPsql } from "../../../_lib/repos/section-repo.js";
+import { getCheckinIpWhitelist, isSectionBypassEligible, matchIpAgainstWhitelist } from "../../../_lib/checkin-ip-whitelist.js";
 import { appendAppLog } from "../../../_lib/app-logs.js";
 
 export async function onRequestPost(context) {
@@ -25,10 +27,12 @@ export async function onRequestPost(context) {
 
   if (!sectionId) return jsonResponse({ success: false, error: "Missing sectionId." }, 400);
   if (!slotId) return jsonResponse({ success: false, error: "Missing slotId." }, 400);
-  if (!inputCode) return jsonResponse({ success: false, error: "Missing check-in code." }, 400);
+
+  const clientIp = extractClientIp(context.request);
 
   try {
     if (dbMode === "mock") {
+      if (!inputCode) return jsonResponse({ success: false, error: "Missing check-in code." }, 400);
       if (String(inputCode).toLowerCase().trim() !== "demo1") {
         await appendAppLog(env, { event: "attendance_checkin", scope: "trainee", email: auth.session.email, success: false, detail: JSON.stringify({ sectionId, slotId, reason: "Incorrect Code", mode: "mock" }), request: context.request });
         return jsonResponse({ success: false, source: "mock", dbMode, status: "Incorrect Code", message: "Incorrect check-in code.", sectionId, slotId }, 400);
@@ -50,14 +54,40 @@ export async function onRequestPost(context) {
     }
 
     if (isPsql(env, "CHECKIN_LOG")) {
-      const result = await submitTraineeCheckinPsql(env, auth.session.email, sectionId, slotId, inputCode, dryRun);
+      const [section, whitelist] = await Promise.all([
+        getSectionPsql(env, sectionId),
+        getCheckinIpWhitelist(env)
+      ]);
+      const bypassCodeVerified = isSectionBypassEligible(section) && Boolean(matchIpAgainstWhitelist(clientIp, whitelist));
+
+      if (!inputCode && !bypassCodeVerified) {
+        return jsonResponse({ success: false, error: "Missing check-in code." }, 400);
+      }
+
+      const result = await submitTraineeCheckinPsql(env, auth.session.email, sectionId, slotId, inputCode, dryRun, {
+        bypassCodeVerified
+      });
       const statusCode = result.status === "Forbidden" ? 403 :
         result.status === "Incorrect Code" ? 400 :
         result.status === "Time Window Closed" ? 400 :
         result.status === "Invalid Time Window" ? 400 :
         result.status === "Slot Not Found" ? 404 : 200;
 
-      await appendAppLog(env, { event: "attendance_checkin", scope: "trainee", email: auth.session.email, success: statusCode === 200, detail: JSON.stringify({ sectionId, slotId, status: result.status, dryRun }), request: context.request });
+      await appendAppLog(env, {
+        event: "attendance_checkin",
+        scope: "trainee",
+        email: auth.session.email,
+        success: statusCode === 200,
+        detail: JSON.stringify({
+          sectionId,
+          slotId,
+          status: result.status,
+          dryRun,
+          bypassedCode: bypassCodeVerified,
+          ip: clientIp
+        }),
+        request: context.request
+      });
 
       return jsonResponse({
         success: statusCode === 200,
@@ -68,6 +98,8 @@ export async function onRequestPost(context) {
         ...result
       }, statusCode);
     }
+
+    if (!inputCode) return jsonResponse({ success: false, error: "Missing check-in code." }, 400);
 
     const result = await submitTraineeCheckinToSheet(env, auth.session.email, sectionId, slotId, inputCode, dryRun);
     const statusCode = result.status === "Forbidden" ? 403 :

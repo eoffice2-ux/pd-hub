@@ -66,6 +66,14 @@
           >
             <i class="fas fa-user-tag me-1"></i><span data-i18n="report.btn.roles">Phân quyền</span>
           </button>
+          <button
+            type="button"
+            id="btnOpenIpWhitelist"
+            class="btn btn-outline-primary btn-sm fw-semibold hidden"
+            onclick="openIpWhitelistModal()"
+          >
+            <i class="fas fa-wifi me-1"></i><span data-i18n="report.btn.ip_whitelist">IP Wi-Fi</span>
+          </button>
           <a
             id="profileBtn"
             class="nav-link fw-bold hidden"
@@ -611,6 +619,95 @@
               </button>
             </div>
             <div id="checkinQrCopyMsg" class="small text-success fw-semibold hidden">Đã sao chép đường dẫn!</div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- IP WHITELIST MANAGEMENT MODAL -->
+    <div class="modal fade" id="ipWhitelistModal" tabindex="-1" aria-hidden="true">
+      <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
+        <div class="modal-content">
+          <div class="modal-header">
+            <h5 class="modal-title"><i class="fas fa-wifi me-2"></i><span data-i18n="report.ipwl.title">Danh sách IP Wi-Fi điểm danh (Industry / Community)</span></h5>
+            <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+          </div>
+          <div class="modal-body p-4">
+            <div id="ipwlMsg" class="alert d-none small py-2 px-3 mb-3"></div>
+            <p class="small text-muted mb-3" data-i18n="report.ipwl.desc">
+              Học viên thuộc lớp Industry hoặc Community truy cập từ IP đã lưu có thể điểm danh 1 chạm không cần nhập mã 6 số.
+            </p>
+
+            <div class="p-3 bg-light border rounded-3 mb-3">
+              <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
+                <span class="small fw-bold" data-i18n="report.ipwl.current_lbl">IP công cộng hiện tại của bạn:</span>
+                <code id="ipwlCurrentIp" class="px-2 py-1 bg-white border rounded small fw-bold text-primary">-</code>
+              </div>
+              <div class="row g-2 align-items-center">
+                <div class="col-md-7">
+                  <input type="text" id="ipwlQuickNote" class="form-control form-control-sm" maxlength="120" data-i18n-placeholder="report.ipwl.note_ph" placeholder="Ghi chú (vd: Wi-Fi Tòa B10 - Line VNPT)" />
+                </div>
+                <div class="col-md-5">
+                  <button type="button" id="btnIpwlQuickAdd" class="btn btn-primary btn-sm w-100 fw-semibold" onclick="addCurrentIpToWhitelist(this)">
+                    <i class="fas fa-plus-circle me-1"></i><span data-i18n="report.ipwl.quick_add">Thêm IP này vào danh sách</span>
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            <div class="p-3 bg-white border rounded-3 mb-3">
+              <div class="small fw-bold mb-2" data-i18n="report.ipwl.manual_lbl">Hoặc nhập thủ công IP / CIDR</div>
+              <div class="row g-2 align-items-center">
+                <div class="col-md-4">
+                  <input type="text" id="ipwlManualIp" class="form-control form-control-sm" data-i18n-placeholder="report.ipwl.manual_ip_ph" placeholder="203.113.10.5 hoặc /24" />
+                </div>
+                <div class="col-md-5">
+                  <input type="text" id="ipwlManualNote" class="form-control form-control-sm" maxlength="120" data-i18n-placeholder="report.ipwl.note_ph" placeholder="Ghi chú (vd: Wi-Fi Tòa B10 - Line VNPT)" />
+                </div>
+                <div class="col-md-3">
+                  <button type="button" id="btnIpwlManualAdd" class="btn btn-outline-primary btn-sm w-100 fw-semibold" onclick="addManualIpToWhitelist(this)">
+                    <i class="fas fa-save me-1"></i><span data-i18n="report.ipwl.manual_add">Thêm IP/CIDR</span>
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            <div class="table-responsive border rounded-3 bg-white" style="max-height: 280px; overflow-y: auto;">
+              <table class="table table-sm table-hover align-middle small mb-0">
+                <thead class="table-light sticky-top">
+                  <tr>
+                    <th data-i18n="report.ipwl.col_ip">IP / CIDR</th>
+                    <th data-i18n="report.ipwl.col_note">Ghi chú</th>
+                    <th data-i18n="report.ipwl.col_by">Người thêm</th>
+                    <th data-i18n="report.ipwl.col_at">Thời gian</th>
+                    <th class="text-end" data-i18n="report.ipwl.col_action">Thao tác</th>
+                  </tr>
+                </thead>
+                <tbody id="ipwlList"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- IP WHITELIST DELETE CONFIRM MODAL (Stacked above #ipWhitelistModal) -->
+    <div class="modal fade" id="ipWhitelistDeleteModal" tabindex="-1" aria-hidden="true">
+      <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content">
+          <div class="modal-header bg-danger text-white">
+            <h5 class="modal-title"><i class="fas fa-trash-alt me-2"></i><span data-i18n="report.ipwl.del_title">Xóa IP khỏi danh sách</span></h5>
+            <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+          </div>
+          <div class="modal-body p-4">
+            <div id="ipwlDeleteMsg" class="alert d-none small py-2 px-3 mb-3"></div>
+            <p id="ipwlDeletePrompt" class="small mb-3"></p>
+            <div class="d-flex justify-content-end gap-2">
+              <button type="button" class="btn btn-sm btn-outline-secondary" data-bs-dismiss="modal" data-i18n="common.cancel">Hủy</button>
+              <button type="button" id="btnConfirmDeleteIpwl" class="btn btn-sm btn-danger fw-semibold" onclick="confirmDeleteIpWhitelist(this)">
+                <i class="fas fa-trash-alt me-1"></i><span data-i18n="report.ipwl.del_confirm">Xác nhận xóa</span>
+              </button>
+            </div>
           </div>
         </div>
       </div>

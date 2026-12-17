@@ -2166,6 +2166,7 @@ function showActiveSectionDetails(sectionId, courseName) {
 let currentActiveSectionId = null;
 let pendingCheckinSlotId = null;
 let checkinModalInstance = null;
+let currentSectionCanBypassCode = false;
 
 // 1. Fetch filtered data from the backend
 function loadCheckinSlots(sectionId, bypassCache = false) {
@@ -2197,6 +2198,7 @@ function processDataAppSide(rawStringData, sectionId) {
   }
 
   const parsedDatabaseObject = JSON.parse(rawStringData);
+  currentSectionCanBypassCode = Boolean(parsedDatabaseObject.canBypassCode);
   const plansArray = parsedDatabaseObject.plans;
   const logsArray = parsedDatabaseObject.logs;
 
@@ -2378,7 +2380,11 @@ function renderSlotsUI(slots) {
     let btnHtml = "";
     if (slot.status === "Pending") {
       if (slot.isClickable) {
-        btnHtml = `<button class="btn btn-sm btn-outline-primary mt-2 w-100" onclick="openCheckinModal('${slot.slotId}')">Check-in Now</button>`;
+        if (currentSectionCanBypassCode) {
+          btnHtml = `<button type="button" class="btn btn-sm btn-success mt-2 w-100 fw-semibold" onclick="submitDirectBypassCheckin('${slot.slotId}', this)"><i class="fas fa-wifi me-1"></i>${escapeHtml(t("trainee.checkin.wifi_btn"))}</button>`;
+        } else {
+          btnHtml = `<button class="btn btn-sm btn-outline-primary mt-2 w-100" onclick="openCheckinModal('${slot.slotId}')">Check-in Now</button>`;
+        }
       } else {
         btnHtml = `<button class="btn btn-sm btn-light text-muted mt-2 w-100" disabled>Not Active Yet</button>`;
       }
@@ -2514,6 +2520,50 @@ function submitCheckin() {
       btn.disabled = false;
     })
     .processCheckIn(userEmail, sectionId, codeInput, slotId);
+}
+
+function submitDirectBypassCheckin(slotId, btn) {
+  const sectionId = document.getElementById("activeSectionId")?.value || currentActiveSectionId || "";
+  if (!sectionId || !slotId) return;
+
+  const originalHtml = btn ? btn.innerHTML : "";
+  if (btn) {
+    btn.innerHTML = `<span class="spinner-border spinner-border-sm me-1"></span>${escapeHtml(t("common.please_wait"))}`;
+    btn.disabled = true;
+  }
+
+  api.run
+    .withSuccessHandler(() => {
+      markSlotAsChecked(slotId);
+      showToast(t("trainee.msg.checkin_success"), "success");
+      setTimeout(() => loadCheckinSlots(sectionId, true), 1500);
+    })
+    .withFailureHandler((err) => {
+      if (btn) {
+        btn.innerHTML = originalHtml;
+        btn.disabled = false;
+      }
+      const errMsg = String(err?.message || "");
+      const payloadStatus = String(err?.payload?.status || "");
+      const needsCodeFallback =
+        payloadStatus === "Incorrect Code" ||
+        errMsg.toLowerCase().includes("check-in code");
+
+      if (needsCodeFallback) {
+        currentSectionCanBypassCode = false;
+        if (btn) {
+          btn.className = "btn btn-sm btn-outline-primary mt-2 w-100";
+          btn.innerHTML = "Check-in Now";
+          btn.setAttribute("onclick", `openCheckinModal('${slotId}')`);
+        }
+        showToast(t("trainee.checkin.wifi_fallback"), "info");
+        openCheckinModal(slotId);
+        return;
+      }
+
+      showToast(errMsg || t("trainee.err.checkin_failed"), "error");
+    })
+    .processCheckIn(userEmail, sectionId, "", slotId);
 }
 // --- END NEW CHECK-IN LOGIC ---
 // form hanlding
@@ -3068,6 +3118,7 @@ Object.assign(window, {
   loadCheckinSlots,
   openCheckinModal,
   submitCheckin,
+  submitDirectBypassCheckin,
   viewActiveForms,
   openFormRenderer,
   submitDynamicForm,

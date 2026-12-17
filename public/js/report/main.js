@@ -159,6 +159,18 @@ async function checkAutoLogin() {
   window.location.replace("/?next=" + encodeURIComponent(window.location.pathname + window.location.search));
 }
 
+function canManageIpWhitelist() {
+  const role = String(localStorage.getItem(REPORT_ROLE_KEY) || "").toLowerCase().trim();
+  if (role === "pdadmin" || role === "admin" || role === "super_user") return true;
+  try {
+    const arr = JSON.parse(localStorage.getItem("userRoles") || "[]");
+    if (Array.isArray(arr)) {
+      return arr.some((r) => ["pdadmin", "admin", "super_user"].includes(String(r || "").toLowerCase().trim()));
+    }
+  } catch (_) {}
+  return false;
+}
+
 function showPane(id) {
   document
     .getElementById("loginCard")
@@ -171,6 +183,8 @@ function showPane(id) {
     .classList.toggle("hidden", id !== "reportProfile");
   const qrBtn = document.getElementById("btnShowCheckinQr");
   if (qrBtn) qrBtn.classList.toggle("hidden", id === "loginCard");
+  const ipwlBtn = document.getElementById("btnOpenIpWhitelist");
+  if (ipwlBtn) ipwlBtn.classList.toggle("hidden", id === "loginCard" || !canManageIpWhitelist());
   const topNav = document.getElementById("reportTopNav");
   if (topNav) topNav.classList.toggle("hidden", id === "loginCard");
 }
@@ -584,6 +598,10 @@ async function loadReportData(retriedCookie = false, loadingText = "Đang tải 
     const bizBtn = document.getElementById("btnOpenBusinessRoles");
     if (bizBtn) {
       bizBtn.classList.toggle("hidden", !livePermissions.assign_business_roles);
+    }
+    const ipwlBtn = document.getElementById("btnOpenIpWhitelist");
+    if (ipwlBtn) {
+      ipwlBtn.classList.toggle("hidden", !canManageIpWhitelist());
     }
     renderCards();
   } catch (err) {
@@ -1411,6 +1429,10 @@ async function refreshClassDetail(btnEl) {
     const bizBtn = document.getElementById("btnOpenBusinessRoles");
     if (bizBtn) {
       bizBtn.classList.toggle("hidden", !livePermissions.assign_business_roles);
+    }
+    const ipwlBtn = document.getElementById("btnOpenIpWhitelist");
+    if (ipwlBtn) {
+      ipwlBtn.classList.toggle("hidden", !canManageIpWhitelist());
     }
     renderCards();
 
@@ -2468,7 +2490,8 @@ function bindStackedModalLayering(modalEl) {
   });
   modalEl.addEventListener("hidden.bs.modal", () => {
     const detailEl = document.getElementById("classDetailModal");
-    if (detailEl?.classList.contains("show")) {
+    const ipwlEl = document.getElementById("ipWhitelistModal");
+    if (detailEl?.classList.contains("show") || ipwlEl?.classList.contains("show")) {
       document.body.classList.add("modal-open");
     }
   });
@@ -3634,6 +3657,188 @@ async function deleteBusinessRoleEntry(email) {
   }
 }
 
+let cachedIpWhitelist = [];
+let currentDetectedPublicIp = "";
+let pendingDeleteIpwlId = "";
+
+function formatIpwlTime(iso) {
+  if (!iso) return "-";
+  try {
+    return new Intl.DateTimeFormat("en-GB", {
+      timeZone: "Asia/Ho_Chi_Minh",
+      day: "2-digit",
+      month: "2-digit",
+      year: "numeric",
+      hour: "2-digit",
+      minute: "2-digit",
+      hour12: false
+    }).format(new Date(iso));
+  } catch (_) {
+    return String(iso);
+  }
+}
+
+function renderIpWhitelistTable(entries = []) {
+  const tbody = document.getElementById("ipwlList");
+  if (!tbody) return;
+  if (!tbody.dataset.delegatedBound) {
+    tbody.dataset.delegatedBound = "1";
+    tbody.addEventListener("click", (e) => {
+      const btn = e.target?.closest?.(".js-del-ipwl");
+      if (!btn) return;
+      openDeleteIpWhitelistModal(btn.dataset.id || "", btn.dataset.ip || "");
+    });
+  }
+  if (!Array.isArray(entries) || entries.length === 0) {
+    tbody.innerHTML = `<tr><td colspan="5" class="text-center text-muted py-3">${escapeHtml(t("report.ipwl.empty"))}</td></tr>`;
+    return;
+  }
+  tbody.innerHTML = entries.map((item) => `
+    <tr>
+      <td><code class="fw-semibold text-primary">${escapeHtml(item.ip)}</code></td>
+      <td>${escapeHtml(item.note || "-")}</td>
+      <td class="text-muted">${escapeHtml(item.addedBy || "-")}</td>
+      <td class="text-muted text-nowrap">${escapeHtml(formatIpwlTime(item.addedAt))}</td>
+      <td class="text-end">
+        <button type="button" class="btn btn-outline-danger btn-sm py-0 px-2 js-del-ipwl" data-id="${escapeHtml(item.id)}" data-ip="${escapeHtml(item.ip)}">
+          <i class="fas fa-trash-alt me-1"></i>${escapeHtml(t("report.ipwl.del_btn"))}
+        </button>
+      </td>
+    </tr>
+  `).join("");
+}
+
+async function loadIpWhitelist() {
+  const ipEl = document.getElementById("ipwlCurrentIp");
+  const quickBtn = document.getElementById("btnIpwlQuickAdd");
+  try {
+    const token = getReportToken();
+    const res = await fetch("/api/report/ip-whitelist", {
+      credentials: "same-origin",
+      headers: token ? { Authorization: `Bearer ${token}` } : {}
+    });
+    const json = await res.json().catch(() => ({}));
+    if (!res.ok || !json.success) throw new Error(json?.error || "Failed to load IP whitelist.");
+    currentDetectedPublicIp = String(json.data?.currentIp || "").trim();
+    cachedIpWhitelist = Array.isArray(json.data?.entries) ? json.data.entries : [];
+    if (ipEl) ipEl.textContent = currentDetectedPublicIp || "Unavailable";
+    if (quickBtn) quickBtn.disabled = !currentDetectedPublicIp;
+    renderIpWhitelistTable(cachedIpWhitelist);
+  } catch (err) {
+    showStaffModalMsg("ipwlMsg", err?.message || String(err));
+  }
+}
+
+async function openIpWhitelistModal() {
+  showStaffModalMsg("ipwlMsg", "");
+  const modalEl = document.getElementById("ipWhitelistModal");
+  if (modalEl && window.bootstrap?.Modal) {
+    window.bootstrap.Modal.getOrCreateInstance(modalEl).show();
+  }
+  await loadIpWhitelist();
+}
+
+async function submitIpWhitelistEntry({ ip, note, btn, clearInputIds = [] }) {
+  const cleanIp = String(ip || "").trim();
+  const cleanNote = String(note || "").trim();
+  if (!cleanIp) {
+    return showStaffModalMsg("ipwlMsg", t("report.ipwl.err_missing_ip"));
+  }
+  showStaffModalMsg("ipwlMsg", "");
+  if (btn) btn.disabled = true;
+  try {
+    const token = getReportToken();
+    const res = await fetch("/api/report/ip-whitelist", {
+      method: "POST",
+      credentials: "same-origin",
+      headers: {
+        "content-type": "application/json",
+        ...(token ? { Authorization: `Bearer ${token}` } : {})
+      },
+      body: JSON.stringify({ ip: cleanIp, note: cleanNote })
+    });
+    const json = await res.json().catch(() => ({}));
+    if (!res.ok || !json.success) throw new Error(json?.error || "Failed to add IP.");
+    cachedIpWhitelist = Array.isArray(json.data?.entries) ? json.data.entries : cachedIpWhitelist;
+    renderIpWhitelistTable(cachedIpWhitelist);
+    clearInputIds.forEach((id) => {
+      const el = document.getElementById(id);
+      if (el) el.value = "";
+    });
+    const savedIp = json.data?.entry?.ip || cleanIp;
+    showStaffModalMsg("ipwlMsg", t("report.ipwl.added", { ip: savedIp }), "success");
+  } catch (err) {
+    showStaffModalMsg("ipwlMsg", err?.message || String(err));
+  } finally {
+    if (btn) btn.disabled = false;
+  }
+}
+
+async function addCurrentIpToWhitelist(btn) {
+  const note = document.getElementById("ipwlQuickNote")?.value || "";
+  await submitIpWhitelistEntry({
+    ip: currentDetectedPublicIp,
+    note,
+    btn,
+    clearInputIds: ["ipwlQuickNote"]
+  });
+}
+
+async function addManualIpToWhitelist(btn) {
+  const ip = document.getElementById("ipwlManualIp")?.value || "";
+  const note = document.getElementById("ipwlManualNote")?.value || "";
+  await submitIpWhitelistEntry({
+    ip,
+    note,
+    btn,
+    clearInputIds: ["ipwlManualIp", "ipwlManualNote"]
+  });
+}
+
+function openDeleteIpWhitelistModal(id, ip) {
+  pendingDeleteIpwlId = String(id || "").trim();
+  showStaffModalMsg("ipwlDeleteMsg", "");
+  const promptEl = document.getElementById("ipwlDeletePrompt");
+  if (promptEl) {
+    promptEl.innerHTML = escapeHtml(t("report.ipwl.del_prompt", { ip: String(ip || "") }));
+  }
+  const btn = document.getElementById("btnConfirmDeleteIpwl");
+  if (btn) btn.disabled = !pendingDeleteIpwlId;
+  const modalEl = document.getElementById("ipWhitelistDeleteModal");
+  bindStackedModalLayering(modalEl);
+  if (modalEl && window.bootstrap?.Modal) {
+    window.bootstrap.Modal.getOrCreateInstance(modalEl).show();
+  }
+}
+
+async function confirmDeleteIpWhitelist(btn) {
+  if (!pendingDeleteIpwlId) return;
+  if (btn) btn.disabled = true;
+  try {
+    const token = getReportToken();
+    const res = await fetch(`/api/report/ip-whitelist?id=${encodeURIComponent(pendingDeleteIpwlId)}`, {
+      method: "DELETE",
+      credentials: "same-origin",
+      headers: token ? { Authorization: `Bearer ${token}` } : {}
+    });
+    const json = await res.json().catch(() => ({}));
+    if (!res.ok || !json.success) throw new Error(json?.error || "Failed to remove IP.");
+    cachedIpWhitelist = Array.isArray(json.data?.entries) ? json.data.entries : [];
+    renderIpWhitelistTable(cachedIpWhitelist);
+    const modalEl = document.getElementById("ipWhitelistDeleteModal");
+    if (modalEl && window.bootstrap?.Modal) {
+      window.bootstrap.Modal.getInstance(modalEl)?.hide();
+    }
+    const removedIp = json.data?.removed?.ip || "";
+    showStaffModalMsg("ipwlMsg", t("report.ipwl.deleted", { ip: removedIp }), "success");
+    pendingDeleteIpwlId = "";
+  } catch (err) {
+    showStaffModalMsg("ipwlDeleteMsg", err?.message || String(err));
+  } finally {
+    if (btn) btn.disabled = false;
+  }
+}
+
 sendAccessLog({
   page: "report",
   scope: "admin",
@@ -3705,5 +3910,9 @@ Object.assign(window, {
   filterBizDepartments,
   onBizDeptToggle,
   searchBizOrganizations,
-  filterBusinessRoles
+  filterBusinessRoles,
+  openIpWhitelistModal,
+  addCurrentIpToWhitelist,
+  addManualIpToWhitelist,
+  confirmDeleteIpWhitelist
 });

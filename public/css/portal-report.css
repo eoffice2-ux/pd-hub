@@ -114,11 +114,12 @@ main {
   display: none !important;
 }
 
-/* Stacked child modals opened from inside #classDetailModal */
+/* Stacked child modals opened from inside #classDetailModal or #ipWhitelistModal */
 #staffRegisterModal,
 #assistedCheckinModal,
 #feedbackReminderModal,
-#removeRegConfirmModal {
+#removeRegConfirmModal,
+#ipWhitelistDeleteModal {
   z-index: 1065;
 }
 
