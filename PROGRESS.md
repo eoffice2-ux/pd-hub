@@ -1,17 +1,18 @@
 # Project Progress
-- **Goal:** Production Stable on `https://pd-onestop.centralhub.io.vn` (`main` @ `f93f071`).
-- **Last Updated:** 2026-12-16 09:18
+- **Goal:** Ship Public IP Whitelist Check-in Code Bypass (`feat/checkin-ip-whitelist-bypass` @ `993567b`) to Cloudflare Pages Preview (`dev`).
+- **Last Updated:** 2026-12-17 08:21
 
 ## Completed
-- [x] M0–M10: Unified Hub, RBAC/OAuth SSO, Admin Audit Remediation & E2E Production Release (`3100031`) (`public/`, `functions/`)
-- [x] Subpage cookie-first auth hydration & direct check-in zero-flash (`4cba9cf`) (`public/js/trainee/main.js`)
-- [x] PDAdmin preview read-only mode, shared `/report` role assignment (`EIU`/`non-EIU` `clientScope`), full-roster assisted check-in (`011_add_checkin_source.sql`), `Withdrawn` soft-delete exclusion, 24h reminder cooldown & `pdc_app_logs` persistence (`1a7df73`) (`functions/`, `public/js/report/main.js`)
-- [x] GMT+7 PostgreSQL timestamp parsing (`pg` OID `1114`) & report ICT display (`45ab225`) (`functions/_lib/postgres.js`, `public/js/report/main.js`)
-- [x] Alert modal stacking (`z-index: 1070`), full `VI / EN` error/toast localization & `Professional Development Hub` top header branding (`f93f071`) (`public/js/shared/i18n*.js`, `public/js/{trainee,client}/main.js`)
+- [x] M0–M10: Unified Hub, RBAC/OAuth SSO, Admin Audit Remediation, i18n & Production Stable on `main` (`f93f071`) (`public/`, `functions/`)
+- [x] M11.1–M11.2: IPv4/IPv6+CIDR whitelist helper, `/api/report/ip-whitelist` RBAC CRUD, and server-side check-in bypass for `Industry`/`Community` (`functions/_lib/checkin-ip-whitelist.js`, `functions/api/report/ip-whitelist.js`, `functions/api/trainee/checkin/{data,submit}.js`, `functions/_lib/repos/checkin-repo.js`)
+- [x] M11.3: `/report` IP Wi-Fi management modal + `/trainee/` 1-tap Wi-Fi check-in & 4G fallback (`public/report.html`, `public/css/portal-report.css`, `public/js/{report,trainee}/main.js`, `public/js/shared/i18n-{report,trainee}.js`)
+- [x] Static/Unit QA & Commit: `audit-esm-syntax` (16/16), `audit-dom-ids` (122/122), `test-oauth-multirole` (39/39), `uat-post-patch` (9/9) passed; committed `993567b`
 
 ## In Progress / Stopped At
-- None (all releases merged to `main` and live on Production `https://pd-onestop.centralhub.io.vn`)
+- [ ] M11.4: Preview deploy (`npx wrangler pages deploy public --project-name=pd-onestop --branch=dev`) & live UAT on `https://dev.pd-onestop.pages.dev`
+- **Context/Blockers:** Non-interactive shell lacked `CLOUDFLARE_API_TOKEN` for Wrangler deploy; `main` untouched.
 
 ## Next Steps
-1. Monitor Production health & audit logs.
-2. Start next feature/fix branch from `main` on request.
+1. Deploy Preview (`--branch=dev`) with Wrangler auth (`CLOUDFLARE_API_TOKEN` or interactive `wrangler login`).
+2. Run `$env:UAT_BASE_URL="https://dev.pd-onestop.pages.dev"; node test-script/uat-post-patch.mjs` and browser QA on `/report` & `/trainee/`.
+3. Merge `feat/checkin-ip-whitelist-bypass` to `main` and deploy `--branch=production` after approval.

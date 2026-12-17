@@ -560,3 +560,26 @@ $env:UAT_BASE_URL = "http://127.0.0.1:8788"; node test-script/uat-post-patch.mjs
 - [x] **`ADM-09` & `ADM-23` (`/docs/*.md` Refresh):** Update `WEBHOOKS.md`, `SECURITY_AUTH.md`, `OVERVIEW.md`, `DATABASE_MAP.md`, `ENVIRONMENT_VARS.md`, and `CHANGELOG.md` with canonical `pd-onestop.centralhub.io.vn` URLs, `pdadmin`/`super_user`/Dynamic RBAC/OAuth SSO, `/api/auth/set-pin`, `pdc_system_settings`, `pdc_pending_organizations`, `system` log scope, and current env vars.
 - [x] **Verification & Preview Deploy (`M10.5b` Gate):** Re-run `audit-dom-ids.mjs`, `audit-esm-syntax.mjs`, deploy `--branch dev`, and verify `VI / EN` toggle + `/docs/*.md` rendering in browser.
 
+---
+
+## M11: Public IP Whitelist Check-in Code Bypass (Branch `feat/checkin-ip-whitelist-bypass`)
+
+> **Target Environment:** Preview only (`npx wrangler pages deploy public --project-name=pd-onestop --branch=dev` → `https://dev.pd-onestop.pages.dev`). Do **not** merge to `main` or deploy to `--branch production` until approved.
+
+### Milestone Roadmap
+
+| Milestone | Scope & Target Files | Inputs Confirmed | Definition of Done (DoD) | Verification Command |
+| :--- | :--- | :--- | :--- | :--- |
+| **M11.1: Shared IP Whitelist Helper & Management API** | `[NEW]` `functions/_lib/checkin-ip-whitelist.js`, `[NEW]` `functions/api/report/ip-whitelist.js` | CIDR `/16`–`/32` (IPv4) & `/48`–`/128` (IPv6); `pdc_system_settings` key `checkin_ip_whitelist_v1` | Exact + CIDR matcher works in Edge runtime; `GET`/`POST`/`DELETE /api/report/ip-whitelist` enforces `pdadmin`/`admin`/`super_user` (`403` for `report_viewer`/`client`), logs to `pdc_app_logs` | `node --check` on both files |
+| **M11.2: Server-Side Check-in Bypass Enforcement** | `[MODIFY]` `functions/api/trainee/checkin/data.js`, `functions/api/trainee/checkin/submit.js`, `functions/_lib/repos/checkin-repo.js` | Only `"industry"` / `"community"` section types eligible | `GET /data` returns `canBypassCode` + `bypassReason`; `POST /submit` independently re-verifies section type + `CF-Connecting-IP`, keeps `"checkin source" = 'self'`, logs `{ bypassedCode, ip }`, preserves `PDADMIN_PREVIEW_READONLY` | `node --check` + `Independent QA Verifier` static audit |
+| **M11.3: `/report` Management UI & `/trainee/` 1-Tap UX** | `[MODIFY]` `public/report.html`, `public/css/portal-report.css`, `public/js/report/main.js`, `public/js/shared/i18n-report.js`, `public/js/trainee/main.js`, `public/js/shared/i18n-trainee.js` | 1-tap `Check-in Now (Wi-Fi)` button directly on active slot row with auto-fallback to 6-digit modal | Role-gated `#btnOpenIpWhitelist`, `#ipWhitelistModal`, delegated `.js-del-ipwl` listener, `#ipWhitelistDeleteModal` (`z-index: 1065`), `VI / EN` keys, 1-tap Wi-Fi check-in + 4G fallback | `audit-esm-syntax.mjs` + `audit-dom-ids.mjs` + `test-oauth-multirole.mjs` + `uat-post-patch.mjs` |
+| **M11.4: Preview Deploy & Live UAT** | Preview branch `dev` (`993567b`) | Wrangler auth (`CLOUDFLARE_API_TOKEN` or interactive login) | Deployed to `https://dev.pd-onestop.pages.dev`; live `uat-post-patch.mjs` & browser QA pass | `npx wrangler pages deploy public --project-name=pd-onestop --branch=dev` + `UAT_BASE_URL=https://dev.pd-onestop.pages.dev node test-script/uat-post-patch.mjs` |
+
+### Execution Checklist
+- [x] **M11.1:** Create `functions/_lib/checkin-ip-whitelist.js` and `functions/api/report/ip-whitelist.js` (`node --check` passed).
+- [x] **M11.2:** Update `functions/api/trainee/checkin/{data,submit}.js` and `functions/_lib/repos/checkin-repo.js` (`node --check` passed).
+- [x] **M11.3:** Update `/report` IP Wi-Fi modal (`public/report.html`, `public/css/portal-report.css`, `public/js/report/main.js`, `public/js/shared/i18n-report.js`) and `/trainee/` 1-tap check-in + fallback (`public/js/trainee/main.js`, `public/js/shared/i18n-trainee.js`).
+- [x] **Static/Unit QA & Commit (`993567b`):** `audit-esm-syntax.mjs` (`16/16`), `audit-dom-ids.mjs` (`122/122` on `report.html`, 0 chained deref errors), `test-oauth-multirole.mjs` (`39/39`), `uat-post-patch.mjs` (`9/9`), and `Independent QA Verifier` static audit passed; committed on `feat/checkin-ip-whitelist-bypass`.
+- [ ] **M11.4 (Blocked by Wrangler non-interactive auth):** Deploy Preview `--branch=dev`, run `$env:UAT_BASE_URL="https://dev.pd-onestop.pages.dev"; node test-script/uat-post-patch.mjs`, and verify live UI on `/report` & `/trainee/`.
+
+
