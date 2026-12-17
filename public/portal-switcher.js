@@ -270,37 +270,53 @@
 
   let lastAuthData = null;
 
+  const LOCAL_AUTH_KEYS = [
+    "pdhub_admin_token", "pdhub_admin_exp", "pdhub_admin_email", "pdhub_admin_role",
+    "pdhub_admin_debug_token",
+    "pdhub_report_token", "pdhub_report_exp", "pdhub_report_email", "pdhub_report_role",
+    "pdc_trainee_token", "pdc_email",
+    "pdhub_session_token", "pdhub_session_email", "pdhub_session_time", "pdhub_session_expires_at",
+    "adminSessionToken", "sessionToken", "userRoles", "userEmail", "userName", "pdc_name",
+    "pd_user_email", "traineeEmail", "clientEmail", "adminEmail", "pd_client_ctx"
+  ];
+
+  function clearLocalAuthKeys() {
+    lastAuthData = null;
+    LOCAL_AUTH_KEYS.forEach((k) => {
+      try { localStorage.removeItem(k); } catch (_) {}
+      try { sessionStorage.removeItem(k); } catch (_) {}
+    });
+    const dropdown = document.getElementById("portalSwitcherDropdown");
+    if (dropdown) dropdown.remove();
+  }
+
+  window.clearLocalPortalAuth = clearLocalAuthKeys;
+
   function renderUserMenu(authData) {
     try {
-      if (authData) lastAuthData = authData;
       const headerInner = document.querySelector(".pd-oce-header-inner");
       if (!headerInner) return;
 
       renderLangToggle();
 
-      const email = String(
-        authData?.email ||
-        localStorage.getItem("userEmail") ||
-        localStorage.getItem("pdc_email") ||
-        localStorage.getItem("pdhub_session_email") ||
-        localStorage.getItem("pdhub_report_email") ||
-        localStorage.getItem("pdhub_admin_email") ||
-        ""
-      ).trim();
-
-      let roles = Array.isArray(authData?.roles) ? authData.roles : [];
-      if (roles.length === 0) {
-        try {
-          const parsed = JSON.parse(localStorage.getItem("userRoles") || "[]");
-          if (Array.isArray(parsed)) roles = parsed;
-        } catch (_) {}
+      const effectiveAuth = authData || lastAuthData;
+      if (!effectiveAuth || effectiveAuth.authenticated === false || !effectiveAuth.email) {
+        lastAuthData = null;
+        const existingDropdown = document.getElementById("portalSwitcherDropdown");
+        if (existingDropdown) existingDropdown.remove();
+        return;
       }
+
+      lastAuthData = { ...effectiveAuth, authenticated: true };
+
+      const email = String(effectiveAuth.email || "").trim();
+      const roles = Array.isArray(effectiveAuth.roles) ? effectiveAuth.roles : [];
 
       if (!email) return;
 
-      const permissions = authData?.permissions || {};
+      const permissions = effectiveAuth.permissions || {};
       const isAdmin = Boolean(
-        authData?.canAccessAdmin ||
+        effectiveAuth.canAccessAdmin ||
         roles.includes("admin") ||
         roles.includes("super_user")
       );
@@ -325,7 +341,7 @@
       `;
 
       if (roles.includes("client") || isAdmin) {
-        let clientCtx = authData?.clientContext;
+        let clientCtx = effectiveAuth?.clientContext;
         if (clientCtx === undefined) {
           try {
             const rawCtx = localStorage.getItem("pd_client_ctx");
@@ -412,21 +428,7 @@
   // Global helper to wipe sessions across all portals cleanly on logout
   window.clearMultiPortalSession = function () {
     try {
-      const keysToClear = [
-        "pdhub_admin_token", "pdhub_admin_exp", "pdhub_admin_email", "pdhub_admin_role",
-        "pdhub_report_token", "pdhub_report_exp", "pdhub_report_email", "pdhub_report_role",
-        "pdc_trainee_token", "pdc_email",
-        "pdhub_session_token", "pdhub_session_email", "pdhub_session_time", "pdhub_session_expires_at",
-        "adminSessionToken", "sessionToken", "userRoles", "userEmail", "userName", "pdc_name",
-        "traineeEmail", "clientEmail", "adminEmail", "pd_client_ctx"
-      ];
-      keysToClear.forEach((k) => {
-        try { localStorage.removeItem(k); } catch (_) {}
-        try { sessionStorage.removeItem(k); } catch (_) {}
-      });
-
-      const dropdown = document.getElementById("portalSwitcherDropdown");
-      if (dropdown) dropdown.remove();
+      clearLocalAuthKeys();
 
       // Clear legacy non-HttpOnly user cookie and call server-side HttpOnly logout
       document.cookie = "pd_user=; path=/; max-age=0; expires=Thu, 01 Jan 1970 00:00:00 GMT";
@@ -489,41 +491,37 @@
 
   async function autoInitUserMenu() {
     renderLangToggle();
-    const localEmail =
-      localStorage.getItem("userEmail") ||
-      localStorage.getItem("pdc_email") ||
-      localStorage.getItem("pdhub_session_email") ||
-      localStorage.getItem("pdhub_report_email") ||
-      localStorage.getItem("pdhub_admin_email") ||
-      "";
-    if (localEmail) {
-      renderUserMenu();
-      return;
-    }
     try {
       if (typeof fetch === "function") {
-        const res = await fetch("/api/auth/me", { credentials: "same-origin" });
-        const me = await res.json();
-        if (me?.authenticated && me.email) {
-          localStorage.setItem("userEmail", me.email);
-          if (Array.isArray(me.roles)) localStorage.setItem("userRoles", JSON.stringify(me.roles));
+        const res = await fetch("/api/auth/me", { credentials: "same-origin", cache: "no-store" });
+        const me = await res.json().catch(() => ({}));
+        if (res.ok && me?.authenticated && me.email) {
+          try {
+            localStorage.setItem("userEmail", me.email);
+            if (Array.isArray(me.roles)) localStorage.setItem("userRoles", JSON.stringify(me.roles));
+            if (me.clientContext !== undefined) {
+              if (me.clientContext) localStorage.setItem("pd_client_ctx", JSON.stringify(me.clientContext));
+              else localStorage.removeItem("pd_client_ctx");
+            }
+          } catch (_) {}
           renderUserMenu(me);
+          return;
         }
+        clearLocalAuthKeys();
       }
-    } catch (_) {}
+    } catch (_) {
+      if (!lastAuthData?.authenticated) {
+        const dropdown = document.getElementById("portalSwitcherDropdown");
+        if (dropdown) dropdown.remove();
+      }
+    }
   }
 
   window.addEventListener("pd:langchange", function (e) {
     updateLangToggleUI(e?.detail?.lang || getActiveLang());
-    const email =
-      lastAuthData?.email ||
-      localStorage.getItem("userEmail") ||
-      localStorage.getItem("pdc_email") ||
-      localStorage.getItem("pdhub_session_email") ||
-      localStorage.getItem("pdhub_report_email") ||
-      localStorage.getItem("pdhub_admin_email") ||
-      "";
-    if (email) renderUserMenu(lastAuthData);
+    if (lastAuthData?.authenticated && lastAuthData?.email) {
+      renderUserMenu(lastAuthData);
+    }
   });
 
   if (document.readyState === "loading") {
