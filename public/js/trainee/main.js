@@ -2148,11 +2148,8 @@ function showActiveSectionDetails(sectionId, courseName) {
 <div class="card mt-2 mb-3 border-0 shadow-sm" style="border-radius: 16px;">
   <div class="card-header bg-white fw-bold d-flex align-items-center justify-content-between gap-2" style="border-radius: 16px 16px 0 0; border-bottom: 2px solid #f8f9fa;">
     <span><i class="fas fa-calendar-check text-primary me-2"></i> Attendance Check-in</span>
-    <button type="button" id="btnRefreshCheckinIp" class="btn btn-outline-secondary btn-sm py-0 px-2" onclick="refreshCheckinIpStatus(this)">
-      <i class="fas fa-sync-alt me-1"></i><span>${escapeHtml(t("trainee.checkin.refresh_ip"))}</span>
-    </button>
+    <span id="checkinWhitelistBadge" class="badge bg-success text-nowrap d-none"><i class="fas fa-wifi me-1"></i>Whitelist</span>
   </div>
-  <div id="checkinWifiStatus" class="px-3 py-2 border-bottom small d-none"></div>
   <div class="card-body p-0">
     <div id="checkinSlotsContainer" class="p-4 text-center text-muted">
       <div class="spinner-border spinner-border-sm text-primary" role="status"></div> 
@@ -2184,52 +2181,9 @@ let currentSectionBypassEligible = false;
 let currentSectionDetectedIp = "";
 
 function renderCheckinWifiStatus() {
-  const statusEl = document.getElementById("checkinWifiStatus");
-  const refreshBtn = document.getElementById("btnRefreshCheckinIp");
-  const showWifiUi = Boolean(
-    currentSectionCanBypassCode ||
-    (currentSectionBypassEligible && currentSectionBypassReason !== "section_not_eligible")
-  );
-  if (refreshBtn) {
-    refreshBtn.classList.toggle("d-none", !showWifiUi);
-  }
-  if (!statusEl) return;
-
-  const ipBadgeHtml = currentSectionDetectedIp
-    ? `<span id="checkinDetectedIpBadge" class="badge bg-white text-dark border font-monospace">IP: ${escapeHtml(currentSectionDetectedIp)}</span>`
-    : "";
-
-  if (currentSectionCanBypassCode) {
-    statusEl.className = "px-3 py-2 border-bottom small bg-success-subtle text-success fw-semibold d-flex flex-wrap align-items-center justify-content-between gap-2";
-    statusEl.innerHTML = `<span><i class="fas fa-wifi me-1"></i>${escapeHtml(t("trainee.checkin.wifi_ready"))}</span>${ipBadgeHtml}`;
-  } else if (showWifiUi) {
-    let reasonMsg = t("trainee.checkin.wifi_code_required");
-    if (currentSectionBypassReason === "ip_unavailable") {
-      reasonMsg = t("trainee.checkin.wifi_ip_unavailable");
-    } else if (currentSectionBypassReason === "whitelist_empty") {
-      reasonMsg = t("trainee.checkin.wifi_not_configured");
-    }
-    statusEl.className = "px-3 py-2 border-bottom small bg-light text-muted d-flex flex-wrap align-items-center justify-content-between gap-2";
-    statusEl.innerHTML = `<span><i class="fas fa-key me-1"></i>${escapeHtml(reasonMsg)}</span>${ipBadgeHtml}`;
-  } else {
-    statusEl.className = "px-3 py-2 border-bottom small d-none";
-    statusEl.textContent = "";
-  }
-}
-
-function refreshCheckinIpStatus(btn) {
-  const sectionId = document.getElementById("activeSectionId")?.value || currentActiveSectionId || "";
-  if (!sectionId) return;
-  const iconEl = btn?.querySelector?.("i");
-  if (btn) btn.disabled = true;
-  if (iconEl) iconEl.classList.add("fa-spin");
-  loadCheckinSlots(sectionId, true, (succeeded) => {
-    if (btn) btn.disabled = false;
-    if (iconEl) iconEl.classList.remove("fa-spin");
-    if (succeeded) {
-      showToast(t("trainee.checkin.ip_refreshed"), "info");
-    }
-  });
+  const badge = document.getElementById("checkinWhitelistBadge");
+  if (!badge) return;
+  badge.classList.toggle("d-none", !currentSectionCanBypassCode);
 }
 
 // 1. Fetch filtered data from the backend
@@ -3200,7 +3154,6 @@ Object.assign(window, {
   loadActiveSections,
   showActiveSectionDetails,
   loadCheckinSlots,
-  refreshCheckinIpStatus,
   openCheckinModal,
   submitCheckin,
   submitDirectBypassCheckin,
