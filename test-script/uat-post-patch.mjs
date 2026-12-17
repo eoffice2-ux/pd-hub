@@ -336,6 +336,118 @@ await test("should_validate_m7_auth_me_sanitize_next_and_rbac_anti_lockout_and_e
   assert(reportDataSrc.includes("feedback_reminder_sent") && reportDataSrc.includes("lastRemindedAt"));
 });
 
+await test("should_clear_stale_localstorage_and_hide_user_badge_when_auth_me_unauthenticated_and_fallback_to_cookie", async () => {
+  const vm = await import("node:vm");
+  const { onRequestGet: authMeGet } = await import("../functions/api/auth/me.js");
+  const env = { DB_MODE: "mock", API_SESSION_SECRET: "uat-auth-me-secret-32chars-minimum" };
+
+  // 1) Backend: expired/invalid Bearer token must fall back to valid HttpOnly pd_session cookie
+  const issued = await issueSessionToken("eoffice2@eiu.edu.vn", env, "trainee", ["trainee"]);
+  const meFallbackRes = await authMeGet({
+    request: new Request("https://dev.pd-onestop.pages.dev/api/auth/me", {
+      headers: {
+        authorization: "Bearer invalid.expired.sig",
+        cookie: `pd_session=${encodeURIComponent(issued.token)}`
+      }
+    }),
+    env
+  });
+  assert.equal(meFallbackRes.status, 200);
+  const meFallbackJson = await meFallbackRes.json();
+  assert.equal(meFallbackJson.authenticated, true);
+  assert.equal(meFallbackJson.email, "eoffice2@eiu.edu.vn");
+
+  // 2) Frontend: stale localStorage keys with unauthenticated /api/auth/me must clear storage & hide badge
+  const makeStorage = (initial = {}) => {
+    const map = new Map(Object.entries(initial));
+    return {
+      getItem: (k) => (map.has(k) ? map.get(k) : null),
+      setItem: (k, v) => map.set(k, String(v)),
+      removeItem: (k) => map.delete(k),
+      _map: map
+    };
+  };
+  const localStorage = makeStorage({
+    userEmail: "eoffice2@eiu.edu.vn",
+    pdhub_admin_email: "eoffice2@eiu.edu.vn",
+    pd_user_email: "eoffice2@eiu.edu.vn",
+    pdc_email: "eoffice2@eiu.edu.vn",
+    sessionToken: "stale-token"
+  });
+  const sessionStorage = makeStorage({ pdhub_admin_debug_token: "stale-dbg" });
+
+  let badgeAppended = false;
+  let dropdownRemoved = false;
+  const headerInner = {
+    querySelector: () => null,
+    insertBefore: () => {},
+    appendChild: (el) => {
+      if (el?.id === "portalSwitcherDropdown") badgeAppended = true;
+    }
+  };
+  const existingNodes = new Map([
+    ["portalSwitcherDropdown", { id: "portalSwitcherDropdown", remove: () => { dropdownRemoved = true; existingNodes.delete("portalSwitcherDropdown"); } }]
+  ]);
+  const makeEl = (tag) => ({
+    tagName: tag,
+    id: "",
+    className: "",
+    textContent: "",
+    innerHTML: "",
+    classList: { toggle: () => {}, add: () => {}, remove: () => {}, contains: () => false },
+    setAttribute: () => {},
+    getAttribute: () => null,
+    addEventListener: () => {},
+    querySelector: () => null,
+    querySelectorAll: () => []
+  });
+
+  const sandbox = {
+    window: {
+      location: { pathname: "/", replace: () => {} },
+      addEventListener: () => {}
+    },
+    document: {
+      readyState: "complete",
+      cookie: "",
+      head: { appendChild: () => {} },
+      getElementById: (id) => existingNodes.get(id) || null,
+      querySelector: (sel) => (sel === ".pd-oce-header-inner" ? headerInner : null),
+      createElement: makeEl,
+      addEventListener: () => {}
+    },
+    localStorage,
+    sessionStorage,
+    fetch: async () => ({
+      ok: true,
+      json: async () => ({ authenticated: false, email: "", roles: [] })
+    }),
+    console
+  };
+  sandbox.window.document = sandbox.document;
+  sandbox.window.localStorage = localStorage;
+  sandbox.window.sessionStorage = sessionStorage;
+
+  const switcherCode = fs.readFileSync(path.join(process.cwd(), "public/portal-switcher.js"), "utf8");
+  vm.runInNewContext(switcherCode, sandbox, { filename: "portal-switcher.js" });
+  await new Promise((r) => setTimeout(r, 20));
+
+  assert.equal(badgeAppended, false, "portal-switcher must NOT render user badge when /api/auth/me returns authenticated:false");
+  assert.equal(dropdownRemoved, true, "portal-switcher must remove any existing #portalSwitcherDropdown");
+  assert.equal(localStorage.getItem("userEmail"), null);
+  assert.equal(localStorage.getItem("pdhub_admin_email"), null);
+  assert.equal(localStorage.getItem("pd_user_email"), null);
+  assert.equal(localStorage.getItem("pdc_email"), null);
+  assert.equal(localStorage.getItem("sessionToken"), null);
+  assert.equal(sessionStorage.getItem("pdhub_admin_debug_token"), null);
+
+  // 3) Home module checks: showUnauthenticated clears local auth & hydrateHubSession guards next !== "/"
+  const homeJs = fs.readFileSync(path.join(process.cwd(), "public/js/home/main.js"), "utf8");
+  assert(homeJs.includes("window.clearLocalPortalAuth"), "home/main.js must invoke clearLocalPortalAuth in showUnauthenticated");
+  assert(homeJs.includes('cache: "no-store"'), "home/main.js hydrateHubSession must use cache: no-store");
+  assert(homeJs.includes('next !== "/"'), "home/main.js must guard against self-redirecting to /");
+});
+
 // --- Part B: Live HTTP Checks against Wrangler Pages Dev (when UAT_BASE_URL set) ---
 
 const baseUrl = String(process.env.UAT_BASE_URL || "").replace(/\/+$/, "");

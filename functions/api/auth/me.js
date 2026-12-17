@@ -3,51 +3,57 @@ import { getUserRoles } from "../../_lib/user-roles.js";
 import { getRbacPolicy, resolveUserPermissions } from "../../_lib/auth/rbac-service.js";
 import { resolveClientAccessContextPsql } from "../../_lib/repos/client-repo.js";
 
-function extractSessionToken(request) {
+function extractAuthTokens(request) {
   const authHeader = request.headers.get("authorization") || "";
+  let bearerToken = "";
   if (authHeader.startsWith("Bearer ")) {
-    const bearer = authHeader.slice(7).trim();
-    if (bearer) return bearer;
+    bearerToken = authHeader.slice(7).trim();
   }
+  let cookieToken = "";
   const cookieHeader = request.headers.get("cookie") || "";
   const match = cookieHeader.match(/(?:^|;\s*)pd_session=([^;]+)/);
   if (match) {
     try {
-      return decodeURIComponent(match[1].trim());
+      cookieToken = decodeURIComponent(match[1].trim());
     } catch (_) {
-      return match[1].trim();
+      cookieToken = match[1].trim();
     }
   }
-  return "";
+  return { bearerToken, cookieToken };
+}
+
+function unauthenticatedMeResponse() {
+  return jsonResponse({
+    success: true,
+    authenticated: false,
+    email: "",
+    roles: [],
+    permissions: resolveUserPermissions([], null, false),
+    canAccessAdmin: false,
+    expiresAt: null
+  });
 }
 
 export async function onRequestGet(context) {
   const env = context.env || {};
-  const token = extractSessionToken(context.request);
+  const { bearerToken, cookieToken } = extractAuthTokens(context.request);
 
-  if (!token) {
-    return jsonResponse({
-      success: true,
-      authenticated: false,
-      email: "",
-      roles: [],
-      permissions: resolveUserPermissions([], null, false),
-      canAccessAdmin: false,
-      expiresAt: null
-    });
+  if (!bearerToken && !cookieToken) {
+    return unauthenticatedMeResponse();
   }
 
-  const verified = await verifySessionToken(token, env);
-  if (!verified.ok || !verified.session?.email) {
-    return jsonResponse({
-      success: true,
-      authenticated: false,
-      email: "",
-      roles: [],
-      permissions: resolveUserPermissions([], null, false),
-      canAccessAdmin: false,
-      expiresAt: null
-    });
+  let verified = null;
+  if (bearerToken) {
+    const res = await verifySessionToken(bearerToken, env);
+    if (res.ok && res.session?.email) verified = res;
+  }
+  if (!verified && cookieToken && cookieToken !== bearerToken) {
+    const res = await verifySessionToken(cookieToken, env);
+    if (res.ok && res.session?.email) verified = res;
+  }
+
+  if (!verified || !verified.ok || !verified.session?.email) {
+    return unauthenticatedMeResponse();
   }
 
   const email = verified.session.email;

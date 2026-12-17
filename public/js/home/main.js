@@ -125,6 +125,9 @@ function renderAuthorizedPortals(me) {
 }
 
 function showUnauthenticated() {
+  lastAuthMe = null;
+  if (window.clearLocalPortalAuth) window.clearLocalPortalAuth();
+  document.getElementById("portalSwitcherDropdown")?.remove();
   document.documentElement.classList.remove("auth-checking");
   $("hubPortalSection")?.classList.add("d-none");
   $("hubAuthSection")?.classList.remove("d-none");
@@ -135,9 +138,9 @@ async function hydrateHubSession() {
   const token = localStorage.getItem("sessionToken") || localStorage.getItem("pdc_trainee_token") || "";
   const headers = token ? { Authorization: `Bearer ${token}` } : {};
   try {
-    const res = await fetch("/api/auth/me", { credentials: "same-origin", headers });
-    const json = await res.json();
-    if (json?.authenticated) {
+    const res = await fetch("/api/auth/me", { credentials: "same-origin", cache: "no-store", headers });
+    const json = await res.json().catch(() => ({}));
+    if (res.ok && json?.authenticated && json?.email) {
       if (json.roles) localStorage.setItem("userRoles", JSON.stringify(json.roles));
       if (json.email) localStorage.setItem("userEmail", json.email);
       if (json.clientContext !== undefined) {
@@ -147,7 +150,7 @@ async function hydrateHubSession() {
         } catch (_) {}
       }
       const next = getNextParam();
-      if (next) {
+      if (next && next !== "/" && next !== "/index.html") {
         window.location.replace(next);
         return;
       }
