@@ -1,6 +1,8 @@
+import { jsonResponse } from "../_lib/security.js";
+
 export async function onRequestGet(context) {
   const env = context.env || {};
-  return new Response(JSON.stringify({
+  return jsonResponse({
     success: true,
     service: "PD One-Stop Hub API",
     message: "Cloudflare Pages Functions backend is running.",
@@ -26,11 +28,5 @@ export async function onRequestGet(context) {
       header: "Authorization: Bearer <session_token>",
       note: "Set API_SESSION_SECRET in Cloudflare before production. Current mock uses dev fallback if not set."
     }
-  }, null, 2), {
-    headers: {
-      "content-type": "application/json;charset=UTF-8",
-      "cache-control": "no-store",
-      "x-content-type-options": "nosniff"
-    }
-  });
+  }, 200);
 }

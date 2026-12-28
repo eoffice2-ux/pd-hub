@@ -4,11 +4,15 @@
  */
 
 import assert from "node:assert/strict";
+import fs from "node:fs";
 import { createApiClient, ApiError } from "../public/js/shared/api-client.js";
 import { mountExistingModal, getTopModalZIndex } from "../public/js/shared/ui/modal-engine.js";
 import { createCombobox } from "../public/js/shared/ui/combobox.js";
 import { initTabs, showTab } from "../public/js/shared/ui/tabs.js";
 import { bindDataActions, bindDigitsOnly } from "../public/js/shared/ui/form-utils.js";
+import { escapeHtml } from "../functions/_lib/html-escape.js";
+import { onRequestGet as healthGet } from "../functions/api/health.js";
+import { onRequestPost as logoutPost } from "../functions/api/auth/logout.js";
 
 let passed = 0;
 async function test(name, fn) {
@@ -121,6 +125,34 @@ await test("createApiClient: Bearer injection, success:false throw, and 200 {ok:
   } finally {
     globalThis.fetch = origFetch;
   }
+});
+
+await test("Wave 2 backend: shared html-escape, health, logout cookies & roles.js reuse", async () => {
+  assert.equal(escapeHtml(`<script>'\"&`), "&lt;script&gt;&#39;&quot;&amp;");
+
+  const healthRes = await healthGet({ env: { DB_MODE: "psql" } });
+  assert.equal(healthRes.status, 200);
+  assert.match(healthRes.headers.get("cache-control") || "", /no-store/);
+  assert.equal(healthRes.headers.get("x-content-type-options"), "nosniff");
+  const healthJson = await healthRes.json();
+  assert.equal(healthJson.success, true);
+  assert.equal(healthJson.dbMode, "psql");
+  assert.ok(healthJson.timestamp);
+
+  const logoutRes = await logoutPost({ request: new Request("https://dev.pd-onestop.pages.dev/api/auth/logout", { method: "POST" }) });
+  assert.equal(logoutRes.status, 200);
+  assert.match(logoutRes.headers.get("cache-control") || "", /no-store/);
+  assert.equal(logoutRes.headers.get("x-content-type-options"), "nosniff");
+  const setCookies = typeof logoutRes.headers.getSetCookie === "function"
+    ? logoutRes.headers.getSetCookie()
+    : [logoutRes.headers.get("set-cookie") || ""];
+  const joined = setCookies.join(" | ");
+  assert.ok(joined.includes("pd_session="), "logout must clear pd_session");
+  assert.ok(joined.includes("pd_user="), "logout must clear pd_user");
+
+  const rolesSrc = fs.readFileSync("functions/api/admin/roles.js", "utf8");
+  assert.ok(rolesSrc.includes("assignUserRolesShared"), "roles.js must reuse assignUserRolesShared");
+  assert.ok(rolesSrc.includes("revokeUserRolesShared"), "roles.js must reuse revokeUserRolesShared");
 });
 
 console.log(`\nResult: ${passed} passed, 0 failed.`);

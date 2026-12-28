@@ -1,4 +1,5 @@
 import { jsonResponse, normalizeEmail, readJson, requirePermission } from "../../_lib/security.js";
+import { escapeHtml } from "../../_lib/html-escape.js";
 import { sendEmail } from "../../_lib/email-sender.js";
 import { appendAppLog } from "../../_lib/app-logs.js";
 import { queryPostgres } from "../../_lib/postgres.js";
@@ -6,10 +7,6 @@ import { listActiveRegistrationsForSectionPsql } from "../../_lib/repos/registra
 import { getTraineeProfilePsql } from "../../_lib/repos/trainee-profile-repo.js";
 
 const COOLDOWN_MS = 24 * 60 * 60 * 1000;
-
-function escapeHtml(value) {
-  return String(value || "").replace(/[&<>'"]/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", "'": "&#39;", '"': "&quot;" }[ch]));
-}
 
 export async function onRequestPost(context) {
   const env = context.env || {};

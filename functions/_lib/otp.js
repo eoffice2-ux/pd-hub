@@ -2,6 +2,7 @@ import { appendSheetValues, batchUpdateSheetValues, getCoreSpreadsheetId, getShe
 import { normalizeEmail } from "./security.js";
 import { logEmailAttempt } from "./repos/email-log-repo.js";
 import { formatVietnamLocal, nowVietnamLocal } from "./repos/repo-utils.js";
+import { escapeHtml } from "./html-escape.js";
 import { sendEmail } from "./email-sender.js";
 import { queryPostgres } from "./postgres.js";
 import { getTableSource } from "./data-source.js";
@@ -289,8 +290,4 @@ function buildOtpHtml({ appName, otp, ttlMinutes }) {
     </div>
     <p style="font-size:13px;color:#6b7280;">This code expires in ${ttlMinutes} minutes. If you did not request this code, you can ignore this email.</p>
   </div>`;
-}
-
-function escapeHtml(value) {
-  return String(value || "").replace(/[&<>'"]/g, ch => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", "'": "&#39;", '"': "&quot;" }[ch]));
 }

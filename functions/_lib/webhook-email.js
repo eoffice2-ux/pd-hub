@@ -1,6 +1,4 @@
-function escapeHtml(value) {
-  return String(value ?? "").replace(/[&<>'"]/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", "'": "&#39;", '"': "&quot;" }[ch]));
-}
+import { escapeHtml } from "./html-escape.js";
 
 function escapeMultiline(value) {
   return escapeHtml(String(value ?? "").replace(/<br\s*\/?>/gi, "\n")).replace(/\n/g, "<br>");

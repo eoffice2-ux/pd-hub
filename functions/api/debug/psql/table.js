@@ -2,16 +2,6 @@ import { jsonResponse, requireDebugToken } from "../../../_lib/security.js";
 import { TABLES, describeTable, getTablePsqlName, quoteIdentifierPath } from "../../../_lib/data-source.js";
 import { assertPostgresEnv, queryPostgres, enhancePostgresError } from "../../../_lib/postgres.js";
 
-function json(data, status = 200) {
-  return new Response(JSON.stringify(data, null, 2), {
-    status,
-    headers: {
-      "content-type": "application/json; charset=utf-8",
-      "cache-control": "no-store"
-    }
-  });
-}
-
 function normalizeTableKey(value) {
   return String(value || "").trim().toUpperCase();
 }
@@ -108,7 +98,7 @@ export async function onRequestGet({ request, env }) {
 
   const missing = assertPostgresEnv(env);
   if (missing.length) {
-    return json({ success: false, psqlConfigured: false, missing }, 500);
+    return jsonResponse({ success: false, psqlConfigured: false, missing }, 500);
   }
 
   try {
@@ -122,11 +112,11 @@ export async function onRequestGet({ request, env }) {
           results.push({ tableKey, success: false, error: e.message, code: e.code, hint: e.hint, ...describeTable(env, tableKey) });
         }
       }
-      return json({ success: true, mode: "all", tableCount: results.length, results });
+      return jsonResponse({ success: true, mode: "all", tableCount: results.length, results });
     }
 
     if (!key) {
-      return json({
+      return jsonResponse({
         success: false,
         error: "Missing table key. Use ?key=ORGANIZATION or ?all=1.",
         availableKeys: Object.keys(TABLES)
@@ -134,10 +124,10 @@ export async function onRequestGet({ request, env }) {
     }
 
     const result = await inspectOneTable(env, key, { sample, limit });
-    return json({ success: true, result });
+    return jsonResponse({ success: true, result });
   } catch (err) {
     const e = enhancePostgresError(err);
-    return json({
+    return jsonResponse({
       success: false,
       tableKey: key || null,
       error: e.message,

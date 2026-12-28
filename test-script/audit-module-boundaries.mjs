@@ -15,15 +15,7 @@ const KNOWN_PORTALS = ["home", "trainee", "client", "report", "admin", "pd"];
 // Documented legacy baseline allowlist (existing Production files queued for Waves 2–6b).
 // New files (especially /pd/) have ZERO exemptions.
 const LEGACY_ALLOWLIST = {
-  bannedDuplicate: new Set([
-    "functions/api/health.js",
-    "functions/api/auth/logout.js",
-    "functions/api/debug/psql/table.js",
-    "functions/api/auth/oauth/callback.js",
-    "functions/api/report/feedback-reminder.js",
-    "functions/_lib/otp.js",
-    "functions/_lib/webhook-email.js"
-  ]),
+  bannedDuplicate: new Set([]),
   cssZIndex: new Set([
     "public/css/portal-trainee.css",
     "public/css/portal-client.css",
@@ -48,7 +40,7 @@ const THRESHOLDS = {
   maxWindowExports: 209,
   maxInlineHandlers: 248,
   maxBootstrapJsTags: 3,
-  maxIndigoHex: 14,
+  maxIndigoHex: 13,
   maxPortalJsLines: 600
 };
 
@@ -123,13 +115,15 @@ export function checkBannedPatterns(filePath, sourceText) {
   const violations = [];
   const lines = String(sourceText || "").split(/\r?\n/);
 
-  const isSharedFe = normalized.startsWith("public/js/shared/");
+  const isSharedEscape =
+    normalized.startsWith("public/js/shared/") ||
+    normalized === "functions/_lib/html-escape.js";
   const isApi = normalized.startsWith("functions/api/");
   const isBackend = normalized.startsWith("functions/");
 
   lines.forEach((line, idx) => {
-    if (!isSharedFe && /\bfunction\s+escapeHtml\s*\(/.test(line)) {
-      violations.push(`${normalized}:${idx + 1}: Duplicate escapeHtml() outside public/js/shared/`);
+    if (!isSharedEscape && /\bfunction\s+escapeHtml\s*\(/.test(line)) {
+      violations.push(`${normalized}:${idx + 1}: Duplicate escapeHtml() outside shared helpers`);
     }
     if (isApi && /new\s+Response\s*\(\s*JSON\.stringify\s*\(/.test(line)) {
       violations.push(`${normalized}:${idx + 1}: Inline new Response(JSON.stringify(...)) — use http/response.js or jsonResponse()`);
@@ -257,12 +251,12 @@ function countMetrics() {
     const text = fs.readFileSync(file, "utf8");
     inlineHandlers += (text.match(/\bon(?:click|change|input|keydown|keyup|submit)\s*=/gi) || []).length;
     bootstrapJsTags += (text.match(/bootstrap\.bundle\.min\.js/gi) || []).length;
-    indigoHex += (text.match(/#(?:4f46e5|3730a3)\b/gi) || []).length;
+    indigoHex += (text.match(/#(?:4f46e5|3730a3)\b|rgba?\(\s*(?:79\s*,\s*70\s*,\s*229|55\s*,\s*48\s*,\s*163)\b/gi) || []).length;
   }
 
   for (const file of cssFiles) {
     const text = fs.readFileSync(file, "utf8");
-    indigoHex += (text.match(/#(?:4f46e5|3730a3)\b/gi) || []).length;
+    indigoHex += (text.match(/#(?:4f46e5|3730a3)\b|rgba?\(\s*(?:79\s*,\s*70\s*,\s*229|55\s*,\s*48\s*,\s*163)\b/gi) || []).length;
   }
 
   return { portalJs, windowExports, inlineHandlers, bootstrapJsTags, indigoHex };

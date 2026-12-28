@@ -3,7 +3,10 @@ import { sendAccessLog } from "/js/shared/access-log.js";
 import { t, applyI18n, onLangChange } from "/js/shared/i18n.js";
 import { getAuthorizedHomeCards } from "/js/shared/portal-registry.js";
 import { getSessionMe, clearSessionCache } from "/js/shared/auth-session.js";
+import { createApiClient } from "/js/shared/api-client.js";
 import "/js/shared/i18n-home.js";
+
+const homeApi = createApiClient({ retryAuth: false });
 
 sendAccessLog({ page: "home", scope: "home" });
 initScrollReveal();
@@ -139,13 +142,8 @@ async function handleEmailContinue() {
   showAlert("");
 
   try {
-    const res = await fetch(`/api/auth/access-type?email=${encodeURIComponent(email)}&portal=hub`);
-    const json = await res.json();
-    if (!res.ok || !json.success) {
-      showAlert(json?.error || t("home.err.account_check"));
-      return;
-    }
-    if (json.data?.hasPin) {
+    const json = await homeApi.get(`/api/auth/access-type?email=${encodeURIComponent(email)}&portal=hub`);
+    if (json?.data?.hasPin) {
       if ($("hubPinEmailLabel")) $("hubPinEmailLabel").textContent = email;
       setStep("pin");
       $("hubPinInput")?.focus();
@@ -153,7 +151,7 @@ async function handleEmailContinue() {
       await triggerSendOtp();
     }
   } catch (err) {
-    showAlert(err?.message || t("home.err.server"));
+    showAlert(err?.message || t("home.err.account_check"));
   } finally {
     if (btn) btn.disabled = false;
   }
@@ -163,21 +161,12 @@ async function triggerSendOtp() {
   if (!activeEmail) return;
   showAlert("");
   try {
-    const res = await fetch("/api/auth/send-otp", {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ email: activeEmail, scope: "hub" })
-    });
-    const json = await res.json();
-    if (!res.ok || !json.success) {
-      showAlert(json?.error || t("home.err.send_otp"));
-      return;
-    }
+    await homeApi.post("/api/auth/send-otp", { email: activeEmail, scope: "hub" });
     if ($("hubOtpEmailLabel")) $("hubOtpEmailLabel").textContent = activeEmail;
     setStep("otp");
     $("hubOtpInput")?.focus();
   } catch (err) {
-    showAlert(err?.message || t("home.err.send_otp_net"));
+    showAlert(err?.message || t("home.err.send_otp"));
   }
 }
 
@@ -192,14 +181,8 @@ async function handleVerifyPin() {
   showAlert("");
 
   try {
-    const res = await fetch("/api/auth/verify-pin", {
-      method: "POST",
-      credentials: "same-origin",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ email: activeEmail, pin, portal: "hub" })
-    });
-    const json = await res.json();
-    if (!res.ok || !json.success || !json.data?.ok) {
+    const json = await homeApi.post("/api/auth/verify-pin", { email: activeEmail, pin, portal: "hub" });
+    if (!json?.data?.ok) {
       showAlert(json?.error || t("home.err.pin_invalid"));
       return;
     }
@@ -223,17 +206,7 @@ async function handleVerifyOtp() {
   showAlert("");
 
   try {
-    const res = await fetch("/api/auth/verify-otp", {
-      method: "POST",
-      credentials: "same-origin",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ email: activeEmail, otp, scope: "hub" })
-    });
-    const json = await res.json();
-    if (!res.ok || !json.success) {
-      showAlert(json?.error || t("home.err.otp_invalid"));
-      return;
-    }
+    const json = await homeApi.post("/api/auth/verify-otp", { email: activeEmail, otp, scope: "hub" });
     if (window.syncMultiPortalSession) window.syncMultiPortalSession(json.data);
     await hydrateHubSession({ forceRefresh: true });
   } catch (err) {

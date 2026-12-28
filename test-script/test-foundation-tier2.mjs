@@ -51,8 +51,8 @@ async function runHomeTier2(browser) {
     }
   }
 
-  // H-1: OTP Send (200 / 400 / 409)
-  await runCase("H-1: POST /api/auth/send-otp (200/400/409)", async (page) => {
+  // H-1: OTP Send (400 / 401 / 409 / 200)
+  await runCase("H-1: POST /api/auth/send-otp (200/400/401/409)", async (page) => {
     let accessTypeCalls = 0;
     let otpMode = 400;
     await page.route("**/api/**", async (route) => {
@@ -72,12 +72,9 @@ async function runHomeTier2(browser) {
         const payload = JSON.parse(route.request().postData() || "{}");
         assert.equal(payload.email, "user@eiu.edu.vn");
         assert.equal(payload.scope, "hub");
-        if (otpMode === 400) {
-          return route.fulfill({ status: 400, contentType: "application/json", body: JSON.stringify({ success: false, error: "MOCK_OTP_400" }) });
-        }
-        if (otpMode === 409) {
-          return route.fulfill({ status: 409, contentType: "application/json", body: JSON.stringify({ success: false, error: "MOCK_OTP_409" }) });
-        }
+        if (otpMode === 400) return route.fulfill({ status: 400, contentType: "application/json", body: JSON.stringify({ success: false, error: "MOCK_OTP_400" }) });
+        if (otpMode === 401) return route.fulfill({ status: 401, contentType: "application/json", body: JSON.stringify({ success: false, error: "MOCK_OTP_401" }) });
+        if (otpMode === 409) return route.fulfill({ status: 409, contentType: "application/json", body: JSON.stringify({ success: false, error: "MOCK_OTP_409" }) });
         return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ success: true }) });
       }
       return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ success: true }) });
@@ -87,8 +84,11 @@ async function runHomeTier2(browser) {
     await page.fill("#hubEmailInput", "user@eiu.edu.vn");
 
     await page.click("#hubContinueBtn");
-    await page.waitForSelector("#hubAuthAlert:not(.d-none)");
-    assert.match(await page.textContent("#hubAuthAlert"), /MOCK_OTP_400/);
+    await page.waitForFunction(() => document.querySelector("#hubAuthAlert")?.textContent?.includes("MOCK_OTP_400"));
+
+    otpMode = 401;
+    await page.click("#hubContinueBtn");
+    await page.waitForFunction(() => document.querySelector("#hubAuthAlert")?.textContent?.includes("MOCK_OTP_401"));
 
     otpMode = 409;
     await page.click("#hubContinueBtn");
@@ -98,24 +98,18 @@ async function runHomeTier2(browser) {
     await page.click("#hubContinueBtn");
     await page.waitForSelector("#hubLoginStepOtp:not(.d-none)");
     assert.equal((await page.textContent("#hubOtpEmailLabel"))?.trim(), "user@eiu.edu.vn");
-    assert.ok(accessTypeCalls >= 3);
+    assert.ok(accessTypeCalls >= 4);
   });
 
-  // H-2: PIN Verify (200 ok:false / 401 / 200 ok:true)
-  await runCase("H-2: POST /api/auth/verify-pin (200 ok:false, 401, 200 ok:true)", async (page) => {
+  // H-2: PIN Verify (200 ok:false / 400 / 401 / 409 / 200 ok:true)
+  await runCase("H-2: POST /api/auth/verify-pin (200 ok:false, 400, 401, 409, 200 ok:true)", async (page) => {
     let authed = false;
     let pinMode = "bad_200";
     await page.route("**/api/**", async (route) => {
       const url = new URL(route.request().url());
       if (url.pathname === "/api/auth/me") {
-        if (!authed) {
-          return route.fulfill({ status: 401, contentType: "application/json", body: JSON.stringify({ authenticated: false }) });
-        }
-        return route.fulfill({
-          status: 200,
-          contentType: "application/json",
-          body: JSON.stringify({ authenticated: true, email: "pin@eiu.edu.vn", roles: ["trainee"], permissions: {} })
-        });
+        if (!authed) return route.fulfill({ status: 401, contentType: "application/json", body: JSON.stringify({ authenticated: false }) });
+        return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ authenticated: true, email: "pin@eiu.edu.vn", roles: ["trainee"], permissions: {} }) });
       }
       if (url.pathname === "/api/auth/access-type") {
         return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ success: true, data: { exists: true, hasPin: true } }) });
@@ -124,12 +118,10 @@ async function runHomeTier2(browser) {
         assert.equal(route.request().method(), "POST");
         const body = JSON.parse(route.request().postData() || "{}");
         assert.equal(body.portal, "hub");
-        if (pinMode === "bad_200") {
-          return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ success: true, data: { ok: false } }) });
-        }
-        if (pinMode === "err_401") {
-          return route.fulfill({ status: 401, contentType: "application/json", body: JSON.stringify({ success: false, error: "MOCK_PIN_401" }) });
-        }
+        if (pinMode === "bad_200") return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ success: true, data: { ok: false } }) });
+        if (pinMode === "err_400") return route.fulfill({ status: 400, contentType: "application/json", body: JSON.stringify({ success: false, error: "MOCK_PIN_400" }) });
+        if (pinMode === "err_401") return route.fulfill({ status: 401, contentType: "application/json", body: JSON.stringify({ success: false, error: "MOCK_PIN_401" }) });
+        if (pinMode === "err_409") return route.fulfill({ status: 409, contentType: "application/json", body: JSON.stringify({ success: false, error: "MOCK_PIN_409" }) });
         authed = true;
         return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ success: true, data: { ok: true, email: "pin@eiu.edu.vn", roles: ["trainee"], token: "mock-tok" } }) });
       }
@@ -145,30 +137,32 @@ async function runHomeTier2(browser) {
     await page.click("#hubVerifyPinBtn");
     await page.waitForSelector("#hubAuthAlert:not(.d-none)");
 
+    pinMode = "err_400";
+    await page.click("#hubVerifyPinBtn");
+    await page.waitForFunction(() => document.querySelector("#hubAuthAlert")?.textContent?.includes("MOCK_PIN_400"));
+
     pinMode = "err_401";
     await page.click("#hubVerifyPinBtn");
     await page.waitForFunction(() => document.querySelector("#hubAuthAlert")?.textContent?.includes("MOCK_PIN_401"));
+
+    pinMode = "err_409";
+    await page.click("#hubVerifyPinBtn");
+    await page.waitForFunction(() => document.querySelector("#hubAuthAlert")?.textContent?.includes("MOCK_PIN_409"));
 
     pinMode = "ok";
     await page.click("#hubVerifyPinBtn");
     await page.waitForSelector("#hubPortalSection:not(.d-none)");
   });
 
-  // H-3: OTP Verify (400 / 200)
-  await runCase("H-3: POST /api/auth/verify-otp (400, 200)", async (page) => {
+  // H-3: OTP Verify (400 / 401 / 409 / 200)
+  await runCase("H-3: POST /api/auth/verify-otp (400, 401, 409, 200)", async (page) => {
     let authed = false;
     let verifyMode = 400;
     await page.route("**/api/**", async (route) => {
       const url = new URL(route.request().url());
       if (url.pathname === "/api/auth/me") {
-        if (!authed) {
-          return route.fulfill({ status: 401, contentType: "application/json", body: JSON.stringify({ authenticated: false }) });
-        }
-        return route.fulfill({
-          status: 200,
-          contentType: "application/json",
-          body: JSON.stringify({ authenticated: true, email: "otp@eiu.edu.vn", roles: ["trainee"], permissions: {} })
-        });
+        if (!authed) return route.fulfill({ status: 401, contentType: "application/json", body: JSON.stringify({ authenticated: false }) });
+        return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ authenticated: true, email: "otp@eiu.edu.vn", roles: ["trainee"], permissions: {} }) });
       }
       if (url.pathname === "/api/auth/access-type") {
         return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ success: true, data: { exists: true, hasPin: false } }) });
@@ -180,9 +174,9 @@ async function runHomeTier2(browser) {
         assert.equal(route.request().method(), "POST");
         const body = JSON.parse(route.request().postData() || "{}");
         assert.equal(body.scope, "hub");
-        if (verifyMode === 400) {
-          return route.fulfill({ status: 400, contentType: "application/json", body: JSON.stringify({ success: false, error: "MOCK_VERIFY_400" }) });
-        }
+        if (verifyMode === 400) return route.fulfill({ status: 400, contentType: "application/json", body: JSON.stringify({ success: false, error: "MOCK_VERIFY_400" }) });
+        if (verifyMode === 401) return route.fulfill({ status: 401, contentType: "application/json", body: JSON.stringify({ success: false, error: "MOCK_VERIFY_401" }) });
+        if (verifyMode === 409) return route.fulfill({ status: 409, contentType: "application/json", body: JSON.stringify({ success: false, error: "MOCK_VERIFY_409" }) });
         authed = true;
         return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ success: true, data: { email: "otp@eiu.edu.vn", roles: ["trainee"], token: "mock-otp-tok" } }) });
       }
@@ -197,6 +191,14 @@ async function runHomeTier2(browser) {
     await page.fill("#hubOtpInput", "123456");
     await page.click("#hubVerifyOtpBtn");
     await page.waitForFunction(() => document.querySelector("#hubAuthAlert")?.textContent?.includes("MOCK_VERIFY_400"));
+
+    verifyMode = 401;
+    await page.click("#hubVerifyOtpBtn");
+    await page.waitForFunction(() => document.querySelector("#hubAuthAlert")?.textContent?.includes("MOCK_VERIFY_401"));
+
+    verifyMode = 409;
+    await page.click("#hubVerifyOtpBtn");
+    await page.waitForFunction(() => document.querySelector("#hubAuthAlert")?.textContent?.includes("MOCK_VERIFY_409"));
 
     verifyMode = 200;
     await page.click("#hubVerifyOtpBtn");

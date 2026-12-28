@@ -1,13 +1,10 @@
 import { getOAuthSettings } from "../../../_lib/repos/system-settings-repo.js";
+import { escapeHtml } from "../../../_lib/html-escape.js";
 import { getUserRoles } from "../../../_lib/user-roles.js";
 import { isValidPortalId, getPortalConfig, canRoleAccessPortal } from "../../../_lib/auth/portal-registry.js";
 import { buildSessionCookieHeader, issueSessionToken, normalizeEmail, sanitizeNextPath, timingSafeEqual, verifyHmacPayload } from "../../../_lib/security.js";
 import { appendAppLog } from "../../../_lib/app-logs.js";
 import { resolveAllowedOAuthOrigin, resolveOAuthRedirectUri } from "./login.js";
-
-function escapeHtml(value) {
-  return String(value || "").replace(/[&<>'"]/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", "'": "&#39;", '"': "&quot;" }[ch]));
-}
 
 function getCookieValue(request, name) {
   const cookieHeader = request?.headers?.get("cookie") || "";

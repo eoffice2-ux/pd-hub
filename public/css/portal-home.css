@@ -64,7 +64,7 @@
   align-items: center;
   padding: 7px 12px;
   border-radius: 999px;
-  background: rgba(79, 70, 229, 0.1);
+  background: var(--status-info-bg, rgba(0, 48, 135, 0.08));
   border: 1px solid var(--pd-border);
   color: var(--pd-indigo);
   font-size: 0.78rem;
@@ -147,7 +147,7 @@
   transform: translateY(-4px) scale(1.01);
   box-shadow: 0 18px 42px rgba(15, 23, 42, 0.1);
   color: inherit;
-  border-color: rgba(79, 70, 229, 0.22);
+  border-color: rgba(0, 48, 135, 0.22);
 }
 .portal-card.trainee {
   --accent: var(--pd-indigo);
