@@ -257,7 +257,9 @@ export function createCombobox(inputEl, options = {}) {
     const opt = e.target.closest(".pd-combobox-option");
     if (!opt) return;
     e.preventDefault();
-    const idx = Number(opt.getAttribute("data-idx"));
+    const rawIdx = opt.getAttribute("data-idx");
+    if (rawIdx === null) return;
+    const idx = Number(rawIdx);
     if (Number.isInteger(idx) && currentOptions[idx]) {
       selectOption(currentOptions[idx]);
     }
@@ -287,6 +289,7 @@ export function createCombobox(inputEl, options = {}) {
     getLabel: () => currentLabel,
     getLastResults: () => [...currentOptions],
     getLastWarning: () => lastWarning,
+    close: closeMenu,
     setValue: (val, label) => {
       currentValue = val ?? "";
       if (label !== undefined) {

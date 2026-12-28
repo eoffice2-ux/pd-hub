@@ -282,7 +282,7 @@ export function initOrgSearch(inputID = "profOrg") {
         <i class="fas fa-plus-circle me-1"></i> ${escapeHtml(t("trainee.disambig.use_name"))} "<b>${escapeHtml(q)}</b>"
       </li>`;
     },
-    onSelect: (item) => {
+    onSelect: (_val, item) => {
       selectOrg(inputID, item.name, item.id);
     }
   });

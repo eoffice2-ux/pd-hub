@@ -380,6 +380,7 @@ async function runClientTier2(browser) {
     await page.waitForFunction(() => document.querySelector("#customAlertMessage")?.textContent?.includes("MOCK_INQ_CLOSED_409"));
     assert.equal(await topicInput.inputValue(), "UNSAVED_AI_TOPIC");
     await page.keyboard.press("Escape");
+    await page.waitForFunction(() => !document.getElementById("customAlertModal")?.classList.contains("show"));
 
     // VI -> EN -> VI must preserve unsaved edits
     await page.click('#pdLangToggle [data-lang="en"]');
@@ -392,11 +393,17 @@ async function runClientTier2(browser) {
     await page.waitForFunction(() => document.querySelector("#customAlertMessage")?.textContent?.includes("MOCK_INQ_400"));
     assert.equal(await topicInput.inputValue(), "UNSAVED_AI_TOPIC");
     await page.keyboard.press("Escape");
+    await page.waitForFunction(() => !document.getElementById("customAlertModal")?.classList.contains("show"));
 
-    // 200 succeeds and returns to list
+    // 200 succeeds and shows success alert (note: ?inquiry=INQ-1 deep-link may re-open detail on fast reload)
+    let saved200 = false;
     mode = 200;
+    page.on("response", (resp) => {
+      if (resp.url().includes("/api/client/inquiry/update") && resp.status() === 200) saved200 = true;
+    });
     await page.click('#inquiryForm button[type="submit"]');
-    await page.waitForSelector("#viewInquiryList.active");
+    await page.waitForSelector("#customAlertModal.show");
+    assert.ok(saved200, "Expected POST /api/client/inquiry/update 200");
   });
 
   // C-3: PIN Change + Trainee modal GMT+7 date + Toast z-index check
@@ -615,6 +622,7 @@ async function runTraineeTier2(browser) {
     await page.dispatchEvent("#useThisNameBtn", "mousedown");
     await page.waitForFunction(() => document.querySelector("#customAlertMessage")?.textContent?.includes("MOCK_ORG_400"));
     await page.keyboard.press("Escape");
+    await page.waitForFunction(() => !document.getElementById("customAlertModal")?.classList.contains("show"));
 
     // Submit unconfirmed org -> opens #orgDisambiguationModal
     regStatus = 200;
@@ -865,13 +873,383 @@ async function runTraineeTier2(browser) {
   return passed;
 }
 
+async function runAdminTier2(browser) {
+  console.log(`\n=== Tier 2 Admin Portal (${BASE_URL}/admin/) ===`);
+  let passed = 0;
+
+  const mockMe = {
+    authenticated: true,
+    email: "super.qa@eiu.edu.vn",
+    roles: ["super_user", "admin", "report_viewer"],
+    canAccessAdmin: true,
+    permissions: {}
+  };
+  const mockStatus = {
+    success: true,
+    generatedAt: "2026-12-28T14:00:00Z",
+    summary: { overall: "ok", otp: "email", activePsqlTables: 12, activeGsheetTables: 2 },
+    components: { otp: { brevoApiKeyPresent: true } },
+    tables: [],
+    logs: { totalRows: 1, summary: { last24h: {} }, recent: [] },
+    emailOtpLogs: []
+  };
+  const mockRoles = [
+    {
+      email: "user.a@eiu.edu.vn",
+      roles: ["trainee", "client"],
+      companyId: "EIU",
+      companyName: "Eastern International University",
+      clientScope: { traineeTypes: ["Staff"], departments: ["BBS"] },
+      assignedBy: "super.qa@eiu.edu.vn",
+      assignedAt: "2026-12-28T14:00:00Z"
+    }
+  ];
+  const mockPendingOrgs = [
+    {
+      pd_id: "pd_test_1",
+      name: "Cong ty Tam",
+      name_en: "Temp Co",
+      status: "pending",
+      resolved_status: "Unverified",
+      trainee_count: 1,
+      trainees: [{ email: "tr1@acme.vn", fullName: "Le Van C", position: "Dev" }],
+      submitted_by: "tr1@acme.vn",
+      created_at: "2026-12-28T14:00:00Z"
+    }
+  ];
+
+  async function runCase(name, fn) {
+    const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+    const page = await ctx.newPage();
+    try {
+      await fn(page);
+      passed++;
+      console.log(`✅ ${name}`);
+    } finally {
+      await ctx.close();
+    }
+  }
+
+  function routeAdminBase(page, overrides = {}) {
+    return page.route("**/api/**", async (route) => {
+      const url = new URL(route.request().url());
+      if (overrides[url.pathname]) {
+        const res = await overrides[url.pathname](route, url);
+        if (res !== "FALLTHROUGH") return;
+      }
+      if (url.pathname === "/api/auth/me") return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(mockMe) });
+      if (url.pathname === "/api/log/access") return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ success: true }) });
+      if (url.pathname === "/api/admin/status") return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(mockStatus) });
+      if (url.pathname === "/api/admin/roles") return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ success: true, data: mockRoles }) });
+      if (url.pathname === "/api/admin/rbac") return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ success: true, data: { policy: { pdadmin: { classroom_view_export: true } } } }) });
+      if (url.pathname === "/api/admin/oauth-settings") return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ success: true, data: { google: { clientId: "g-id", isConfigured: true }, microsoft: { clientId: "m-id", isConfigured: true } } }) });
+      if (url.pathname === "/api/admin/pending-orgs") {
+        if (url.searchParams.get("search_oce")) {
+          return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ success: true, data: [{ company_id: "OCE-1", company_name_vn: "ACME Vietnam", company_name_en: "ACME Corp", tax_code: "123" }] }) });
+        }
+        return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ success: true, data: mockPendingOrgs }) });
+      }
+      return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ success: true, data: {} }) });
+    });
+  }
+
+  // A-1: Role Assign New + VI/EN preservation
+  await runCase("A-1: POST /api/admin/roles assign (400/409/200) + VI/EN preservation", async (page) => {
+    let mode = 400;
+    await routeAdminBase(page, {
+      "/api/admin/roles": (route) => {
+        if (route.request().method() !== "POST") return "FALLTHROUGH";
+        const body = JSON.parse(route.request().postData() || "{}");
+        assert.equal(body.email, "new.user@eiu.edu.vn");
+        if (mode === 400) return route.fulfill({ status: 400, contentType: "application/json", body: JSON.stringify({ success: false, error: "MOCK_AR_400" }) });
+        if (mode === 409) return route.fulfill({ status: 409, contentType: "application/json", body: JSON.stringify({ success: false, error: "MOCK_AR_409" }) });
+        return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ success: true }) });
+      }
+    });
+
+    await page.goto(`${BASE_URL}/admin/`, { waitUntil: "networkidle" });
+    await page.click("#tabRoles");
+    await page.fill("#roleEmail", "new.user@eiu.edu.vn");
+    await page.click('#pdLangToggle [data-lang="en"]');
+    await page.click('#pdLangToggle [data-lang="vi"]');
+    assert.equal(await page.inputValue("#roleEmail"), "new.user@eiu.edu.vn");
+
+    mode = 400;
+    await page.click('[data-action="assign-roles"]');
+    await page.waitForFunction(() => document.getElementById("roleAssignMsg")?.textContent?.includes("MOCK_AR_400"));
+
+    mode = 409;
+    await page.click('[data-action="assign-roles"]');
+    await page.waitForFunction(() => document.getElementById("roleAssignMsg")?.textContent?.includes("MOCK_AR_409"));
+
+    mode = 200;
+    await page.click('[data-action="assign-roles"]');
+    await page.waitForFunction(() => document.getElementById("roleAssignMsg")?.className?.includes("ok"));
+  });
+
+  // A-2: Role Edit Modal
+  await runCase("A-2: POST /api/admin/roles edit modal (409 stays open, 200 closes)", async (page) => {
+    let mode = 409;
+    await routeAdminBase(page, {
+      "/api/admin/roles": (route) => {
+        if (route.request().method() !== "POST") return "FALLTHROUGH";
+        if (mode === 409) return route.fulfill({ status: 409, contentType: "application/json", body: JSON.stringify({ success: false, error: "MOCK_ER_409" }) });
+        return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ success: true }) });
+      }
+    });
+
+    await page.goto(`${BASE_URL}/admin/`, { waitUntil: "networkidle" });
+    await page.click("#tabRoles");
+    await page.waitForSelector('[data-action="edit-user-role"]');
+    await page.click('[data-action="edit-user-role"]');
+    await page.waitForSelector("#editUserRoleModal.show");
+
+    mode = 409;
+    await page.click('[data-action="save-modal-roles"]');
+    await page.waitForFunction(() => document.getElementById("modalRoleMsg")?.textContent?.includes("MOCK_ER_409"));
+    assert.ok(await page.isVisible("#editUserRoleModal.show"));
+
+    mode = 200;
+    await page.click('[data-action="save-modal-roles"]');
+    await page.waitForFunction(() => !document.getElementById("editUserRoleModal")?.classList.contains("show"));
+  });
+
+  // A-3: Role Revoke 2-click DELETE
+  await runCase("A-3: DELETE /api/admin/roles 2-click confirm (400/200)", async (page) => {
+    let mode = 400;
+    let deleteCount = 0;
+    await routeAdminBase(page, {
+      "/api/admin/roles": (route) => {
+        if (route.request().method() !== "DELETE") return "FALLTHROUGH";
+        deleteCount++;
+        const body = JSON.parse(route.request().postData() || "{}");
+        assert.equal(body.email, "user.a@eiu.edu.vn");
+        if (mode === 400) return route.fulfill({ status: 400, contentType: "application/json", body: JSON.stringify({ success: false, error: "MOCK_DEL_400" }) });
+        return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ success: true }) });
+      }
+    });
+
+    await page.goto(`${BASE_URL}/admin/`, { waitUntil: "networkidle" });
+    await page.click("#tabRoles");
+    await page.waitForSelector('[data-action="remove-user-role"]');
+    await page.click('[data-action="remove-user-role"]');
+    assert.equal(deleteCount, 0);
+    await page.click('[data-action="remove-user-role"]');
+    await page.waitForFunction(() => document.getElementById("roleAssignMsg")?.textContent?.includes("MOCK_DEL_400"));
+    assert.equal(deleteCount, 1);
+
+    mode = 200;
+    await page.click('[data-action="remove-user-role"]');
+    await page.click('[data-action="remove-user-role"]');
+    await page.waitForFunction(() => document.querySelector("#appToastRoot .pd-toast")?.textContent?.includes("Revoked"));
+    assert.equal(deleteCount, 2);
+  });
+
+  // A-4: RBAC Policy Save
+  await runCase("A-4: POST /api/admin/rbac (403/409/200)", async (page) => {
+    let mode = 403;
+    await routeAdminBase(page, {
+      "/api/admin/rbac": (route) => {
+        if (route.request().method() !== "POST") return "FALLTHROUGH";
+        if (mode === 403) return route.fulfill({ status: 403, contentType: "application/json", body: JSON.stringify({ success: false, error: "MOCK_RBAC_403" }) });
+        if (mode === 409) return route.fulfill({ status: 409, contentType: "application/json", body: JSON.stringify({ success: false, error: "MOCK_RBAC_409" }) });
+        return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ success: true }) });
+      }
+    });
+
+    await page.goto(`${BASE_URL}/admin/`, { waitUntil: "networkidle" });
+    await page.click("#tabRbac");
+    await page.waitForSelector(".rbac-toggle");
+
+    mode = 403;
+    await page.click("#rbacSaveBtn");
+    await page.waitForFunction(() => document.getElementById("rbacStatusMsg")?.textContent?.includes("MOCK_RBAC_403"));
+    mode = 409;
+    await page.click("#rbacSaveBtn");
+    await page.waitForFunction(() => document.getElementById("rbacStatusMsg")?.textContent?.includes("MOCK_RBAC_409"));
+    mode = 200;
+    await page.click("#rbacSaveBtn");
+    await page.waitForFunction(() => document.getElementById("rbacStatusMsg")?.className?.includes("ok"));
+  });
+
+  // A-5: OAuth Settings Save
+  await runCase("A-5: POST /api/admin/oauth-settings (400/409/200)", async (page) => {
+    let mode = 400;
+    await routeAdminBase(page, {
+      "/api/admin/oauth-settings": (route) => {
+        if (route.request().method() !== "POST") return "FALLTHROUGH";
+        if (mode === 400) return route.fulfill({ status: 400, contentType: "application/json", body: JSON.stringify({ success: false, error: "MOCK_OA_400" }) });
+        if (mode === 409) return route.fulfill({ status: 409, contentType: "application/json", body: JSON.stringify({ success: false, error: "MOCK_OA_409" }) });
+        return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ success: true }) });
+      }
+    });
+
+    await page.goto(`${BASE_URL}/admin/`, { waitUntil: "networkidle" });
+    await page.click("#tabOauth");
+    await page.waitForSelector("#googleClientId");
+
+    mode = 400;
+    await page.click('[data-action="save-oauth"]');
+    await page.waitForFunction(() => document.getElementById("oauthSaveMsg")?.textContent?.includes("MOCK_OA_400"));
+    mode = 409;
+    await page.click('[data-action="save-oauth"]');
+    await page.waitForFunction(() => document.getElementById("oauthSaveMsg")?.textContent?.includes("MOCK_OA_409"));
+    mode = 200;
+    await page.click('[data-action="save-oauth"]');
+    await page.waitForFunction(() => document.getElementById("oauthSaveMsg")?.className?.includes("ok"));
+  });
+
+  // A-6: Pending Org Edit Modal
+  await runCase("A-6: POST /api/admin/pending-orgs edit (404/409/200)", async (page) => {
+    let mode = 404;
+    await routeAdminBase(page, {
+      "/api/admin/pending-orgs": (route) => {
+        if (route.request().method() !== "POST") return "FALLTHROUGH";
+        if (mode === 404) return route.fulfill({ status: 404, contentType: "application/json", body: JSON.stringify({ success: false, error: "MOCK_PO_404" }) });
+        if (mode === 409) return route.fulfill({ status: 409, contentType: "application/json", body: JSON.stringify({ success: false, error: "MOCK_PO_409" }) });
+        return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ success: true }) });
+      }
+    });
+
+    await page.goto(`${BASE_URL}/admin/`, { waitUntil: "networkidle" });
+    await page.click("#tabPendingOrgs");
+    await page.waitForSelector('[data-action="edit-pending-org"]');
+    await page.click('[data-action="edit-pending-org"]');
+    await page.waitForSelector("#editPendingOrgModal.show");
+
+    mode = 404;
+    await page.click("#savePendingOrgBtn");
+    await page.waitForFunction(() => document.getElementById("editPendingOrgError")?.textContent?.includes("MOCK_PO_404"));
+    mode = 409;
+    await page.click("#savePendingOrgBtn");
+    await page.waitForFunction(() => document.getElementById("editPendingOrgError")?.textContent?.includes("MOCK_PO_409"));
+    mode = 200;
+    await page.click("#savePendingOrgBtn");
+    await page.waitForFunction(() => !document.getElementById("editPendingOrgModal")?.classList.contains("show"));
+  });
+
+  // A-7: Batch Reassign Modal + Combobox z-index > modalZ
+  await runCase("A-7: POST /api/admin/pending-orgs batch reassign + modal combobox z-index", async (page) => {
+    let mode = 409;
+    await routeAdminBase(page, {
+      "/api/admin/pending-orgs": (route) => {
+        if (route.request().method() !== "POST") return "FALLTHROUGH";
+        const body = JSON.parse(route.request().postData() || "{}");
+        assert.equal(body.action, "batch_reassign");
+        assert.equal(body.targetCompanyId, "OCE-1");
+        if (mode === 409) return route.fulfill({ status: 409, contentType: "application/json", body: JSON.stringify({ success: false, error: "MOCK_BR_409" }) });
+        return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ success: true, message: "Merged!" }) });
+      }
+    });
+
+    await page.goto(`${BASE_URL}/admin/`, { waitUntil: "networkidle" });
+    await page.click("#tabPendingOrgs");
+    await page.waitForSelector('[data-action="open-batch-reassign"]');
+    await page.click('[data-action="open-batch-reassign"]');
+    await page.waitForSelector("#batchReassignOrgModal.show");
+
+    await page.fill("#targetCompanySearchInput", "ACME");
+    await page.waitForSelector(".pd-combobox-menu:not([hidden]) .pd-combobox-option");
+    const zCheck = await page.evaluate(() => {
+      const menu = document.querySelector(".pd-combobox-menu:not([hidden])");
+      const modal = document.getElementById("batchReassignOrgModal");
+      return {
+        menuZ: Number(getComputedStyle(menu).zIndex || 0),
+        modalZ: Number(getComputedStyle(modal).zIndex || 0)
+      };
+    });
+    assert.ok(zCheck.menuZ > zCheck.modalZ && zCheck.menuZ < 1090, `menuZ=${zCheck.menuZ} must be > modalZ=${zCheck.modalZ} and < 1090`);
+    await page.dispatchEvent(".pd-combobox-menu:not([hidden]) .pd-combobox-option", "mousedown");
+    await page.waitForFunction(() => document.getElementById("selectedTargetCompanyIdHidden")?.value === "OCE-1");
+
+    mode = 409;
+    await page.click("#btnExecuteBatchReassign");
+    await page.waitForFunction(() => document.getElementById("batchReassignError")?.textContent?.includes("MOCK_BR_409"));
+    mode = 200;
+    await page.click("#btnExecuteBatchReassign");
+    await page.waitForFunction(() => !document.getElementById("batchReassignOrgModal")?.classList.contains("show"));
+  });
+
+  // A-8: Change PIN
+  await runCase("A-8: POST /api/auth/set-pin (400/409/200)", async (page) => {
+    let mode = 400;
+    await routeAdminBase(page, {
+      "/api/auth/set-pin": (route) => {
+        if (mode === 400) return route.fulfill({ status: 400, contentType: "application/json", body: JSON.stringify({ success: false, error: "MOCK_AP_400" }) });
+        if (mode === 409) return route.fulfill({ status: 409, contentType: "application/json", body: JSON.stringify({ success: false, error: "MOCK_AP_409" }) });
+        return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ success: true }) });
+      }
+    });
+
+    await page.goto(`${BASE_URL}/admin/`, { waitUntil: "networkidle" });
+    await page.click("#profileBtn");
+    await page.fill("#changePinInput", "5678");
+    await page.fill("#confirmChangePinInput", "5678");
+
+    mode = 400;
+    await page.click('[data-action="update-admin-pin"]');
+    await page.waitForFunction(() => document.getElementById("changePinMsg")?.textContent?.includes("MOCK_AP_400"));
+    mode = 409;
+    await page.click('[data-action="update-admin-pin"]');
+    await page.waitForFunction(() => document.getElementById("changePinMsg")?.textContent?.includes("MOCK_AP_409"));
+    mode = 200;
+    await page.click('[data-action="update-admin-pin"]');
+    await page.waitForFunction(() => document.getElementById("changePinMsg")?.className?.includes("ok"));
+  });
+
+  // A-9: Local Admin OTP (?local_login=1)
+  await runCase("A-9: ?local_login=1 send-otp & verify-otp (400/409/200)", async (page) => {
+    let sendMode = 400;
+    let verifyMode = 409;
+    await page.route("**/api/**", async (route) => {
+      const url = new URL(route.request().url());
+      if (url.pathname === "/api/auth/me") return route.fulfill({ status: 401, contentType: "application/json", body: JSON.stringify({ authenticated: false }) });
+      if (url.pathname === "/api/auth/access-type") return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ success: true, data: { exists: true, hasPin: false } }) });
+      if (url.pathname === "/api/admin/auth/send-otp") {
+        if (sendMode === 400) return route.fulfill({ status: 400, contentType: "application/json", body: JSON.stringify({ success: false, error: "MOCK_AO_400" }) });
+        return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ success: true }) });
+      }
+      if (url.pathname === "/api/admin/auth/verify-otp") {
+        if (verifyMode === 409) return route.fulfill({ status: 409, contentType: "application/json", body: JSON.stringify({ success: false, error: "MOCK_AV_409" }) });
+        return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ success: true, data: { token: "mock-adm", email: mockMe.email, role: "admin", hasPin: true, expiresAt: "2027-01-01T00:00:00Z" } }) });
+      }
+      if (url.pathname === "/api/admin/status") return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(mockStatus) });
+      if (url.pathname === "/api/admin/roles") return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ success: true, data: mockRoles }) });
+      return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ success: true, data: {} }) });
+    });
+
+    await page.goto(`${BASE_URL}/admin/?local_login=1`, { waitUntil: "networkidle" });
+    await page.fill("#adminEmail", mockMe.email);
+
+    sendMode = 400;
+    await page.click('[data-action="send-admin-otp"]');
+    await page.waitForFunction(() => document.getElementById("loginMessage")?.textContent?.includes("MOCK_AO_400"));
+
+    sendMode = 200;
+    await page.click('[data-action="send-admin-otp"]');
+    await page.waitForSelector("#adminStepOtp:not(.hidden)");
+
+    await page.fill("#adminOtp", "123456");
+    verifyMode = 409;
+    await page.click('[data-action="verify-admin-otp"]');
+    await page.waitForFunction(() => document.getElementById("loginMessage")?.textContent?.includes("MOCK_AV_409"));
+
+    verifyMode = 200;
+    await page.click('[data-action="verify-admin-otp"]');
+    await page.waitForSelector("#adminApp:not(.hidden)");
+  });
+
+  return passed;
+}
+
 async function main() {
   const browser = await launchBrowser();
   try {
     const homePassed = await runHomeTier2(browser);
     const clientPassed = await runClientTier2(browser);
     const traineePassed = await runTraineeTier2(browser);
-    console.log(`\nTier 2 Result: ${homePassed + clientPassed + traineePassed} passed, 0 failed (0 real DB writes).`);
+    const adminPassed = await runAdminTier2(browser);
+    console.log(`\nTier 2 Result: ${homePassed + clientPassed + traineePassed + adminPassed} passed, 0 failed (0 real DB writes).`);
   } finally {
     await browser.close();
   }

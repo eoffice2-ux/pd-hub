@@ -17,11 +17,14 @@
     />
     <link rel="stylesheet" href="/css/shared/tokens.css" />
     <link rel="stylesheet" href="/oce-theme.css" />
+    <link rel="stylesheet" href="/css/shared/components.css" />
     <script type="module" src="/portal-switcher.js"></script>
     <link rel="stylesheet" href="/dev-theme.css" />
     <link rel="stylesheet" href="/css/portal-admin.css" />
   </head>
   <body>
+    <div id="appModalRoot"></div>
+    <div id="appToastRoot"></div>
     <nav class="pd-oce-header">
       <div class="pd-oce-header-inner">
         <a href="/" class="pd-oce-logo-link">
@@ -53,7 +56,7 @@
             id="profileBtn"
             class="nav-link fw-bold hidden"
             style="cursor: pointer"
-            onclick="toggleAdminProfile()"
+            data-action="toggle-profile"
             ><i class="fas fa-user-cog me-2"></i><span data-i18n="common.profile">Hồ sơ</span></a
           >
         </div>
@@ -76,7 +79,7 @@
             autocomplete="email"
           />
           <div class="toolbar" style="margin-top: 12px">
-            <button onclick="sendAdminOtp(this)" data-i18n="common.continue">Tiếp tục</button>
+            <button data-action="send-admin-otp" data-i18n="common.continue">Tiếp tục</button>
             <a class="btn light" href="/" data-i18n="admin.login.back_home">Về trang chủ</a>
           </div>
 
@@ -101,11 +104,11 @@
             Vui lòng chọn phương thức đăng nhập
           </p>
           <div class="toolbar" style="margin-top: 12px">
-            <button onclick="showAdminPinEntry()" data-i18n="admin.login.use_pin">Dùng mã PIN cá nhân</button>
-            <button class="light" onclick="requestAdminOtp()" data-i18n="admin.login.use_otp">
+            <button data-action="show-admin-pin" data-i18n="admin.login.use_pin">Dùng mã PIN cá nhân</button>
+            <button class="light" data-action="request-admin-otp" data-i18n="admin.login.use_otp">
               Nhận mã OTP qua Email
             </button>
-            <button class="secondary" onclick="backToEmail()" data-i18n="common.back">Quay lại</button>
+            <button class="secondary" data-action="back-email" data-i18n="common.back">Quay lại</button>
           </div>
         </div>
 
@@ -121,8 +124,8 @@
             placeholder="••••"
           />
           <div class="toolbar" style="margin-top: 12px">
-            <button onclick="submitAdminPin(this)" data-i18n="common.verify_pin">Xác nhận PIN</button>
-            <button class="light" onclick="backToChoice()" data-i18n="common.back">Quay lại</button>
+            <button data-action="submit-admin-pin" data-i18n="common.verify_pin">Xác nhận PIN</button>
+            <button class="light" data-action="back-choice" data-i18n="common.back">Quay lại</button>
           </div>
         </div>
 
@@ -135,16 +138,15 @@
             inputmode="numeric"
             placeholder="000000"
             autocomplete="one-time-code"
-            oninput="this.value = this.value.replace(/[^0-9]/g, '')"
-            onkeydown="if(event.key === 'Enter') { const b = document.querySelector('#adminStepOtp button'); if (b) verifyAdminOtp(b); }"
+            data-digits-only
           />
           <div class="toolbar" style="margin-top: 12px">
-            <button onclick="verifyAdminOtp(this)" data-i18n="admin.login.verify_open">Xác nhận & mở Admin</button>
-            <button class="light" onclick="backToChoice()" data-i18n="common.back">Quay lại</button>
+            <button data-action="verify-admin-otp" data-i18n="admin.login.verify_open">Xác nhận & mở Admin</button>
+            <button class="light" data-action="back-choice" data-i18n="common.back">Quay lại</button>
             <button
               id="adminResendOtpBtn"
               class="light"
-              onclick="resendAdminOtp()"
+              data-action="resend-admin-otp"
               disabled
             >
               Resend OTP in 60s
@@ -169,7 +171,9 @@
             <button
               class="secondary"
               style="margin-top: 10px"
-              onclick="loadStatus(false, true)"
+              data-action="load-status"
+              data-deep="false"
+              data-debug="true"
             >
               Check with DEBUG_TOKEN once
             </button>
@@ -185,28 +189,28 @@
           Phiên quản trị đang hoạt động. Chọn các thẻ bên dưới để kiểm tra trạng thái, phân quyền hoặc xem tài liệu.
         </div>
         <div class="tabs admin-nav">
-          <button class="tab active" id="tabStatus" onclick="showTab('status')">
+          <button class="tab active" id="tabStatus" data-action="show-tab" data-tab="status">
             <i class="fas fa-chart-line me-2"></i><span data-i18n="admin.tab.status">Trạng thái</span>
           </button>
-          <button class="tab" id="tabRoles" onclick="showTab('roles')">
+          <button class="tab" id="tabRoles" data-action="show-tab" data-tab="roles">
             <i class="fas fa-user-shield me-2"></i><span data-i18n="admin.tab.roles">Phân quyền</span>
           </button>
-          <button class="tab" id="tabOauth" onclick="showTab('oauth')">
+          <button class="tab" id="tabOauth" data-action="show-tab" data-tab="oauth">
             <i class="fas fa-key me-2"></i><span data-i18n="admin.tab.oauth">Cài đặt OAuth</span>
           </button>
-          <button class="tab" id="tabDocs" onclick="showTab('docs')">
+          <button class="tab" id="tabDocs" data-action="show-tab" data-tab="docs">
             <i class="fas fa-book me-2"></i><span data-i18n="admin.tab.docs">Tài liệu Dev</span>
           </button>
-          <button class="tab" id="tabLogs" onclick="showTab('logs')">
+          <button class="tab" id="tabLogs" data-action="show-tab" data-tab="logs">
             <i class="fas fa-list me-2"></i><span data-i18n="admin.tab.logs">Nhật ký & OTP</span>
           </button>
-          <button class="tab" id="tabVersions" onclick="showTab('versions')">
+          <button class="tab" id="tabVersions" data-action="show-tab" data-tab="versions">
             <i class="fas fa-code-branch me-2"></i><span data-i18n="admin.tab.versions">Lịch sử thay đổi</span>
           </button>
-          <button class="tab" id="tabPendingOrgs" onclick="showTab('pendingOrgs')">
+          <button class="tab" id="tabPendingOrgs" data-action="show-tab" data-tab="pendingOrgs">
             <i class="fas fa-building me-2"></i><span data-i18n="admin.tab.pending_orgs">Tổ chức chờ duyệt</span>
           </button>
-          <button class="tab" id="tabRbac" onclick="showTab('rbac')">
+          <button class="tab" id="tabRbac" data-action="show-tab" data-tab="rbac">
             <i class="fas fa-sliders-h me-2"></i><span data-i18n="admin.tab.rbac">Ma trận RBAC</span>
           </button>
         </div>
@@ -220,8 +224,8 @@
               </p>
             </div>
             <div class="toolbar action-toolbar">
-              <button onclick="loadStatus(false)" data-i18n="admin.status.check">Kiểm tra nhanh</button>
-              <button class="secondary" onclick="loadStatus(true)" data-i18n="admin.status.deep_check">
+              <button data-action="load-status" data-deep="false" data-i18n="admin.status.check">Kiểm tra nhanh</button>
+              <button class="secondary" data-action="load-status" data-deep="true" data-i18n="admin.status.deep_check">
                 Kiểm tra sâu
               </button>
             </div>
@@ -242,7 +246,7 @@
                 </p>
               </div>
               <div class="toolbar action-toolbar">
-                <button onclick="loadRoles()" data-i18n="admin.common.refresh">&#8635; Làm mới</button>
+                <button data-action="load-roles" data-i18n="admin.common.refresh">&#8635; Làm mới</button>
               </div>
             </div>
 
@@ -250,7 +254,7 @@
               class="card"
               style="
                 margin-top: 14px;
-                background: rgba(79, 70, 229, 0.03) !important;
+                background: rgba(0, 48, 135, 0.03) !important;
               "
             >
               <h3 style="margin-top: 0"><i class="fas fa-user-plus me-2 text-primary"></i><span data-i18n="admin.roles.add_user">Thêm người dùng & phân quyền</span></h3>
@@ -269,7 +273,7 @@
                     type="email"
                     placeholder="user@example.com"
                     style="margin-top: 6px"
-                    oninput="checkRoleEmailDomain(this)"
+                    data-action-input="check-role-email"
                   />
                   <div id="roleEmailWarn" class="small hidden" style="color: #d97706; margin-top: 4px; font-weight: 500;">
                     <i class="fas fa-exclamation-triangle me-1"></i><span data-i18n="admin.roles.email_warn">Lưu ý: Email không thuộc miền @eiu.edu.vn</span>
@@ -282,7 +286,7 @@
                       <input type="checkbox" id="chkRoleTrainee" value="trainee" checked> 🎓 Trainee
                     </label>
                     <label class="admin-check-row">
-                      <input type="checkbox" id="chkRoleClient" value="client" onchange="toggleClientOrgField(this.checked)"> 🏢 Client
+                      <input type="checkbox" id="chkRoleClient" value="client" data-action-change="toggle-client-org"> 🏢 Client
                     </label>
                     <label class="admin-check-row">
                       <input type="checkbox" id="chkRoleReport" value="report_viewer"> 📊 Report Viewer
@@ -298,7 +302,7 @@
                     </label>
                   </div>
                 </div>
-                <button onclick="assignRoles(this)" style="white-space: nowrap; padding: 12px 20px; font-weight:600;" data-i18n="admin.roles.save_roles">
+                <button data-action="assign-roles" style="white-space: nowrap; padding: 12px 20px; font-weight:600;" data-i18n="admin.roles.save_roles">
                   Lưu vai trò
                 </button>
               </div>
@@ -314,11 +318,11 @@
                 <div class="admin-two-col">
                   <div style="position: relative;">
                     <label class="small muted"><b data-i18n="admin.roles.company_name">Tên Tổ chức / Công ty</b></label>
-                    <input type="text" id="roleClientCompany" data-i18n-placeholder="admin.roles.company_ph" placeholder="Nhập tên hoặc mã công ty (vd: EIU hoặc OCE...)" style="margin-top:4px;" oninput="searchRoleClientCompanyDebounced(this.value)" autocomplete="off" />
-                    <div id="roleClientCompanyResults" style="display:none; position:absolute; top:100%; left:0; right:0; background:#fff; border:1px solid #cbd5e1; border-radius:6px; max-height:180px; overflow-y:auto; z-index:100; box-shadow:0 10px 15px -3px rgba(0,0,0,0.1);"></div>
+                    <input type="text" id="roleClientCompany" data-i18n-placeholder="admin.roles.company_ph" placeholder="Nhập tên hoặc mã công ty (vd: EIU hoặc OCE...)" style="margin-top:4px;" autocomplete="off" />
+                    <div id="roleClientCompanyResults" class="hidden"></div>
                     <div style="display:flex; justify-content:space-between; align-items:center; margin-top: 4px;">
                       <small class="muted" style="font-size: 11px;" data-i18n="admin.roles.company_hint">Gõ để tìm kiếm công ty từ danh sách OCE.</small>
-                      <button type="button" class="light" style="font-size:10px; padding:2px 6px; border-radius:4px;" onclick="setRoleCompanyQuick('EIU', 'Eastern International University')" data-i18n="admin.roles.quick_eiu">Chọn nhanh EIU</button>
+                      <button type="button" class="light" style="font-size:10px; padding:2px 6px; border-radius:4px;" data-action="set-role-company" data-company-id="EIU" data-company-name="Eastern International University" data-i18n="admin.roles.quick_eiu">Chọn nhanh EIU</button>
                     </div>
                     <div id="roleClientCompanyPreview" class="hidden small" style="margin-top:4px; padding:4px 8px; background:#ecfdf5; color:#047857; border-radius:4px; font-weight:600;"></div>
                   </div>
@@ -346,8 +350,8 @@
                   <label class="small muted" style="display:flex; justify-content:space-between; align-items:center;">
                     <b>Khoa / Phòng ban EIU (Chọn 1 hoặc nhiều đơn vị)</b>
                     <span style="font-size:11px; color:#475569;">
-                      <a href="javascript:void(0)" onclick="toggleAllDepts('roleClientDeptsContainer', true)">Chọn tất cả</a> · 
-                      <a href="javascript:void(0)" onclick="toggleAllDepts('roleClientDeptsContainer', false)">Bỏ chọn</a>
+                      <button type="button" class="copy-btn" data-action="toggle-all-depts" data-container="roleClientDeptsContainer" data-check="true">Chọn tất cả</button>
+                      <button type="button" class="copy-btn" data-action="toggle-all-depts" data-container="roleClientDeptsContainer" data-check="false">Bỏ chọn</button>
                     </span>
                   </label>
                   <div id="roleClientDeptsContainer" class="admin-pill-row">
@@ -386,7 +390,7 @@
                 </p>
               </div>
               <div class="toolbar action-toolbar">
-                <button onclick="loadOAuthSettings()" data-i18n="admin.common.refresh">&#8635; Làm mới</button>
+                <button data-action="load-oauth" data-i18n="admin.common.refresh">&#8635; Làm mới</button>
               </div>
             </div>
 
@@ -408,12 +412,12 @@
                   <div class="small" style="font-weight:600; color:#334155; margin-bottom:4px;">Authorized JavaScript Origin:</div>
                   <div class="copy-box">
                     <code>https://pd-onestop.centralhub.io.vn</code>
-                    <button type="button" class="copy-btn" onclick="copyUri('https://pd-onestop.centralhub.io.vn', this)"><i class="far fa-copy me-1"></i>Copy</button>
+                    <button type="button" class="copy-btn" data-action="copy-uri" data-uri="https://pd-onestop.centralhub.io.vn"><i class="far fa-copy me-1"></i>Copy</button>
                   </div>
                   <div class="small" style="font-weight:600; color:#334155; margin-bottom:4px;">Authorized Redirect URI:</div>
                   <div class="copy-box">
                     <code>https://pd-onestop.centralhub.io.vn/api/auth/oauth/callback</code>
-                    <button type="button" class="copy-btn" onclick="copyUri('https://pd-onestop.centralhub.io.vn/api/auth/oauth/callback', this)"><i class="far fa-copy me-1"></i>Copy</button>
+                    <button type="button" class="copy-btn" data-action="copy-uri" data-uri="https://pd-onestop.centralhub.io.vn/api/auth/oauth/callback"><i class="far fa-copy me-1"></i>Copy</button>
                   </div>
                 </div>
 
@@ -425,12 +429,12 @@
                   <div class="small" style="font-weight:600; color:#334155; margin-bottom:4px;">Authorized JavaScript Origin:</div>
                   <div class="copy-box">
                     <code>https://pd-onestop.pages.dev</code>
-                    <button type="button" class="copy-btn" onclick="copyUri('https://pd-onestop.pages.dev', this)"><i class="far fa-copy me-1"></i>Copy</button>
+                    <button type="button" class="copy-btn" data-action="copy-uri" data-uri="https://pd-onestop.pages.dev"><i class="far fa-copy me-1"></i>Copy</button>
                   </div>
                   <div class="small" style="font-weight:600; color:#334155; margin-bottom:4px;">Authorized Redirect URI:</div>
                   <div class="copy-box">
                     <code>https://pd-onestop.pages.dev/api/auth/oauth/callback</code>
-                    <button type="button" class="copy-btn" onclick="copyUri('https://pd-onestop.pages.dev/api/auth/oauth/callback', this)"><i class="far fa-copy me-1"></i>Copy</button>
+                    <button type="button" class="copy-btn" data-action="copy-uri" data-uri="https://pd-onestop.pages.dev/api/auth/oauth/callback"><i class="far fa-copy me-1"></i>Copy</button>
                   </div>
                 </div>
               </div>
@@ -476,7 +480,7 @@
             </div>
 
             <div style="margin-top: 20px; display:flex; justify-content:flex-end; gap:12px;">
-              <button onclick="saveOAuthSettings(this)" style="padding:11px 22px; font-size:13px; font-weight:700; display:inline-flex; align-items:center; gap:8px;">
+              <button data-action="save-oauth" style="padding:11px 22px; font-size:13px; font-weight:700; display:inline-flex; align-items:center; gap:8px;">
                 <i class="fas fa-save"></i>Save OAuth Credentials
               </button>
             </div>
@@ -494,12 +498,12 @@
                 </p>
               </div>
               <div class="toolbar action-toolbar">
-                <button onclick="loadStatus(false); showTab('logs');" data-i18n="admin.logs.refresh">&#8635; Tải lại nhật ký</button>
+                <button data-action="load-status" data-deep="false" data-i18n="admin.logs.refresh">&#8635; Tải lại nhật ký</button>
               </div>
             </div>
             <div id="logsEmptyNotice" class="empty hidden" style="margin-top: 14px">
               <p data-i18n="admin.logs.not_loaded">Chưa có dữ liệu nhật ký.</p>
-              <button onclick="loadStatus(false); showTab('logs');" style="margin-top: 8px;" data-i18n="admin.logs.run_check">Chạy kiểm tra trạng thái để tải nhật ký</button>
+              <button data-action="load-status" data-deep="false" style="margin-top: 8px;" data-i18n="admin.logs.run_check">Chạy kiểm tra trạng thái để tải nhật ký</button>
             </div>
             <div id="logSummary" class="grid"></div>
             <h3 style="margin-top: 24px;"><i class="fas fa-chart-bar me-2 text-primary"></i><span data-i18n="admin.logs.top_pages">Trang truy cập nhiều nhất (7 ngày qua)</span></h3>
@@ -507,7 +511,7 @@
             <div style="display: flex; justify-content: space-between; align-items: center; margin-top: 28px; margin-bottom: 10px; flex-wrap: wrap; gap: 10px;">
               <h3 style="margin: 0;"><i class="fas fa-table me-2 text-primary"></i><span data-i18n="admin.logs.recent_ops">Recent Operational Logs (PostgreSQL)</span></h3>
               <div style="display: flex; gap: 8px; align-items: center; flex-wrap: wrap;">
-                <select id="logScopeFilter" onchange="filterAndRenderRecentLogs()" style="padding: 6px 10px; border-radius: 6px; border: 1px solid #cbd5e1; font-size: 13px; background: #fff;">
+                <select id="logScopeFilter" data-action-change="filter-logs" style="padding: 6px 10px; border-radius: 6px; border: 1px solid #cbd5e1; font-size: 13px; background: #fff;">
                   <option value="" data-i18n="admin.logs.all_scopes">Tất cả nhóm sự kiện</option>
                   <option value="auth" data-i18n="admin.logs.auth_scope">Xác thực & Bảo mật (auth)</option>
                   <option value="trainee" data-i18n="admin.logs.trainee_scope">Thao tác Học viên (trainee)</option>
@@ -515,7 +519,7 @@
                   <option value="admin" data-i18n="admin.logs.admin_scope">Thao tác Quản trị (admin)</option>
                   <option value="system" data-i18n="admin.logs.sys_access">Hệ thống / Truy cập (system)</option>
                 </select>
-                <input type="text" id="logSearchInput" oninput="filterAndRenderRecentLogs()" data-i18n-placeholder="admin.logs.search_ph" placeholder="Tìm email, sự kiện, IP..." style="padding: 6px 10px; border-radius: 6px; border: 1px solid #cbd5e1; font-size: 13px; width: 220px; background: #fff;" />
+                <input type="text" id="logSearchInput" data-action-input="filter-logs" data-i18n-placeholder="admin.logs.search_ph" placeholder="Tìm email, sự kiện, IP..." style="padding: 6px 10px; border-radius: 6px; border: 1px solid #cbd5e1; font-size: 13px; width: 220px; background: #fff;" />
               </div>
             </div>
             <div id="logRecent" class="card"></div>
@@ -538,42 +542,48 @@
                 <button
                   class="dev-nav-item active"
                   id="btnDocOverview"
-                  onclick="switchDoc('OVERVIEW.md', this)"
+                  data-action="switch-doc"
+                  data-doc="OVERVIEW.md"
                 >
                   <i class="fas fa-compass me-2"></i> System Overview
                 </button>
                 <button
                   class="dev-nav-item"
                   id="btnDocArch"
-                  onclick="switchDoc('ARCHITECTURE.md', this)"
+                  data-action="switch-doc"
+                  data-doc="ARCHITECTURE.md"
                 >
                   <i class="fas fa-code-branch me-2"></i> Architecture & Flows
                 </button>
                 <button
                   class="dev-nav-item"
                   id="btnDocDb"
-                  onclick="switchDoc('DATABASE_MAP.md', this)"
+                  data-action="switch-doc"
+                  data-doc="DATABASE_MAP.md"
                 >
                   <i class="fas fa-database me-2"></i> Database & Route Matrix
                 </button>
                 <button
                   class="dev-nav-item"
                   id="btnDocWebhooks"
-                  onclick="switchDoc('WEBHOOKS.md', this)"
+                  data-action="switch-doc"
+                  data-doc="WEBHOOKS.md"
                 >
                   <i class="fas fa-plug me-2"></i> AppSheet & Automations
                 </button>
                 <button
                   class="dev-nav-item"
                   id="btnDocSecurity"
-                  onclick="switchDoc('SECURITY_AUTH.md', this)"
+                  data-action="switch-doc"
+                  data-doc="SECURITY_AUTH.md"
                 >
                   <i class="fas fa-shield-alt me-2"></i> Security & RBAC
                 </button>
                 <button
                   class="dev-nav-item"
                   id="btnDocEnv"
-                  onclick="switchDoc('ENVIRONMENT_VARS.md', this)"
+                  data-action="switch-doc"
+                  data-doc="ENVIRONMENT_VARS.md"
                 >
                   <i class="fas fa-sliders-h me-2"></i> Environment & Wrangler
                 </button>
@@ -608,7 +618,7 @@
                 <p class="small muted">Nội dung tự động cập nhật từ <code>/docs/CHANGELOG.md</code>.</p>
               </div>
               <div class="toolbar action-toolbar">
-                <button onclick="loadChangelog(true)">&#8635; Refresh</button>
+                <button data-action="load-changelog" data-force="true">&#8635; Refresh</button>
               </div>
             </div>
             <div id="changelogBody" class="markdown-body">
@@ -627,22 +637,22 @@
                 </p>
               </div>
             <div class="toolbar action-toolbar">
-              <button onclick="refreshCurrentPendingView()" data-i18n="admin.common.refresh">&#8635; Làm mới</button>
+              <button data-action="refresh-pending" data-i18n="admin.common.refresh">&#8635; Làm mới</button>
             </div>
           </div>
 
           <!-- View Mode Switcher -->
           <div style="display:flex; justify-content:space-between; align-items:center; margin-top: 14px; flex-wrap: wrap; gap: 8px;">
             <div class="toolbar" style="gap: 8px;">
-              <button id="btnViewPendingQueue" class="primary" onclick="switchPendingOrgsView('pending')">
+              <button id="btnViewPendingQueue" class="primary" data-action="switch-pending-view" data-view="pending">
                 <i class="fas fa-list me-1"></i> <span data-i18n="admin.orgs.tab_pending">1. Tổ chức chờ duyệt (pdc_pending_organizations)</span>
               </button>
-              <button id="btnViewAllTraineeOrgs" class="light" onclick="switchPendingOrgsView('all_trainees')">
+              <button id="btnViewAllTraineeOrgs" class="light" data-action="switch-pending-view" data-view="all_trainees">
                 <i class="fas fa-users-cog me-1"></i> <span data-i18n="admin.orgs.tab_all">2. Tất cả tổ chức học viên đang dùng</span>
               </button>
             </div>
             <div id="usedOrgSearchBox" class="hidden" style="display:flex; gap:6px;">
-              <input type="text" id="traineeUsedOrgSearchInput" data-i18n-placeholder="admin.orgs.search_ph" placeholder="Lọc mã / tên công ty..." style="padding:6px 10px; font-size:12px; border:1px solid #cbd5e1; border-radius:6px;" oninput="debounceTraineeUsedOrgSearch()" />
+              <input type="text" id="traineeUsedOrgSearchInput" data-i18n-placeholder="admin.orgs.search_ph" placeholder="Lọc mã / tên công ty..." style="padding:6px 10px; font-size:12px; border:1px solid #cbd5e1; border-radius:6px;" data-action-input="search-used-orgs" />
             </div>
           </div>
 
@@ -653,11 +663,11 @@
           <div id="pendingOrgsSortBar" class="toolbar" style="margin-top: 14px; gap: 8px;">
             <span class="small muted"><b data-i18n="admin.orgs.sort_by">Sắp xếp:</b></span>
             <button class="light" id="sortPendingOrgs_name"
-              onclick="setPendingOrgsSort('name')" data-i18n="admin.orgs.sort_name">Tên công ty VN</button>
+              data-action="sort-pending-orgs" data-sort="name" data-i18n="admin.orgs.sort_name">Tên công ty VN</button>
             <button class="light" id="sortPendingOrgs_created_at"
-              onclick="setPendingOrgsSort('created_at')" data-i18n="admin.orgs.sort_date">Ngày gửi</button>
+              data-action="sort-pending-orgs" data-sort="created_at" data-i18n="admin.orgs.sort_date">Ngày gửi</button>
             <button class="light" id="sortPendingOrgs_status"
-              onclick="setPendingOrgsSort('status')" data-i18n="admin.orgs.sort_status">Trạng thái</button>
+              data-action="sort-pending-orgs" data-sort="status" data-i18n="admin.orgs.sort_status">Trạng thái</button>
           </div>
 
           <!-- Table -->
@@ -731,7 +741,7 @@
                 letter-spacing: 5px;
               "
             />
-            <button onclick="updateAdminPin(this)" data-i18n="admin.profile.save_pin">Lưu mã PIN</button>
+            <button data-action="update-admin-pin" data-i18n="admin.profile.save_pin">Lưu mã PIN</button>
           </div>
           <div id="changePinMsg" class="empty hidden" style="margin-top: 10px; width: 100%;"></div>
         </div>
@@ -747,8 +757,8 @@
               </p>
             </div>
             <div class="toolbar action-toolbar">
-              <button onclick="loadRbacPolicy()" data-i18n="admin.common.refresh">&#8635; Làm mới</button>
-              <button id="rbacSaveBtn" class="primary" onclick="saveRbacPolicyAdmin(this)">
+              <button data-action="load-rbac" data-i18n="admin.common.refresh">&#8635; Làm mới</button>
+              <button id="rbacSaveBtn" class="primary" data-action="save-rbac">
                 <i class="fas fa-save me-1"></i> <span data-i18n="admin.rbac.save_btn">Lưu chính sách RBAC</span>
               </button>
             </div>
@@ -780,7 +790,7 @@
           <h3 style="margin:0; color:#003087; font-size:1.15rem; display:flex; align-items:center; gap:8px;">
             <i class="fas fa-user-edit text-primary"></i> <span data-i18n="admin.roles.edit_title">Chỉnh sửa Quyền & Phạm vi Báo cáo</span>
           </h3>
-          <button type="button" class="close-btn" aria-label="Close" onclick="closeEditUserModal()" style="background:transparent; border:none; font-size:24px; cursor:pointer; color:#64748b; line-height:1;">&times;</button>
+          <button type="button" class="close-btn" aria-label="Close" data-action="close-edit-role" style="background:transparent; border:none; font-size:24px; cursor:pointer; color:#64748b; line-height:1;">&times;</button>
         </div>
 
         <input type="hidden" id="modalUserEmail" />
@@ -793,7 +803,7 @@
               <input type="checkbox" id="modalChkRoleTrainee" value="trainee"> 🎓 Trainee
             </label>
             <label class="admin-check-row">
-              <input type="checkbox" id="modalChkRoleClient" value="client" onchange="toggleModalClientOrg(this.checked)"> 🏢 Client
+              <input type="checkbox" id="modalChkRoleClient" value="client" data-action-change="toggle-modal-client-org"> 🏢 Client
             </label>
             <label class="admin-check-row">
               <input type="checkbox" id="modalChkRoleReport" value="report_viewer"> 📊 Report Viewer
@@ -822,11 +832,11 @@
           <div class="admin-two-col">
             <div style="position:relative;">
               <label class="small muted"><b data-i18n="admin.roles.company_name">Tên Tổ chức / Công ty</b></label>
-              <input type="text" id="modalRoleClientCompany" placeholder="vd: EIU hoặc OCE..." style="margin-top:4px;" oninput="searchModalRoleClientCompanyDebounced(this.value)" autocomplete="off" />
-              <div id="modalRoleClientCompanyResults" style="display:none; position:absolute; top:100%; left:0; right:0; background:#fff; border:1px solid #cbd5e1; border-radius:6px; max-height:180px; overflow-y:auto; z-index:100; box-shadow:0 10px 15px -3px rgba(0,0,0,0.1);"></div>
+              <input type="text" id="modalRoleClientCompany" placeholder="vd: EIU hoặc OCE..." style="margin-top:4px;" autocomplete="off" />
+              <div id="modalRoleClientCompanyResults" class="hidden"></div>
               <div style="display:flex; justify-content:space-between; align-items:center; margin-top:4px;">
                 <small class="muted" style="font-size:11px;">Gõ để tìm kiếm công ty.</small>
-                <button type="button" class="light" style="font-size:10px; padding:2px 6px; border-radius:4px;" onclick="setModalRoleCompanyQuick('EIU', 'Eastern International University')">Chọn nhanh EIU</button>
+                <button type="button" class="light" style="font-size:10px; padding:2px 6px; border-radius:4px;" data-action="set-modal-role-company" data-company-id="EIU" data-company-name="Eastern International University">Chọn nhanh EIU</button>
               </div>
               <div id="modalRoleClientCompanyPreview" class="hidden small" style="margin-top:4px; padding:4px 8px; background:#ecfdf5; color:#047857; border-radius:4px; font-weight:600;"></div>
             </div>
@@ -854,8 +864,8 @@
             <label class="small muted" style="display:flex; justify-content:space-between; align-items:center;">
               <b>Khoa / Phòng ban EIU (Chọn 1 hoặc nhiều đơn vị)</b>
               <span style="font-size:11px; color:#475569;">
-                <a href="javascript:void(0)" onclick="toggleAllDepts('modalRoleClientDeptsContainer', true)">Chọn tất cả</a> · 
-                <a href="javascript:void(0)" onclick="toggleAllDepts('modalRoleClientDeptsContainer', false)">Bỏ chọn</a>
+                <button type="button" class="copy-btn" data-action="toggle-all-depts" data-container="modalRoleClientDeptsContainer" data-check="true">Chọn tất cả</button>
+                <button type="button" class="copy-btn" data-action="toggle-all-depts" data-container="modalRoleClientDeptsContainer" data-check="false">Bỏ chọn</button>
               </span>
             </label>
             <div id="modalRoleClientDeptsContainer" class="admin-pill-row">
@@ -867,8 +877,8 @@
         <div id="modalRoleMsg" class="empty hidden" style="margin-bottom:12px;"></div>
 
         <div style="display:flex; justify-content:flex-end; gap:10px; border-top:1px solid #e2e8f0; padding-top:14px;">
-          <button type="button" class="secondary" onclick="closeEditUserModal()" data-i18n="common.cancel">Hủy</button>
-          <button type="button" class="primary" onclick="saveModalUserRoles(this)" style="font-weight:600; padding:8px 18px;">
+          <button type="button" class="secondary" data-action="close-edit-role" data-i18n="common.cancel">Hủy</button>
+          <button type="button" class="primary" data-action="save-modal-roles" style="font-weight:600; padding:8px 18px;">
             <i class="fas fa-save me-1"></i> <span data-i18n="admin.roles.save_changes">Lưu thay đổi</span>
           </button>
         </div>
@@ -881,19 +891,6 @@
       role="dialog"
       aria-modal="true"
       class="hidden"
-      style="
-        position: fixed;
-        top: 0;
-        left: 0;
-        width: 100%;
-        height: 100%;
-        background: rgba(15, 23, 42, 0.65);
-        backdrop-filter: blur(4px);
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        z-index: 10075;
-      "
     >
       <div
         class="card"
@@ -913,7 +910,7 @@
           <h3 style="margin:0; font-family: var(--pd-heading-font); font-size: 18px; font-weight: 700; color: var(--c-navy);">
             <i class="fas fa-exchange-alt me-2"></i><span data-i18n="admin.orgs.batch_title">Gộp học viên về công ty chính thức</span>
           </h3>
-          <button type="button" class="light close-btn" aria-label="Close" style="border:none; background:none; cursor:pointer; font-size:22px; line-height:1; color:#64748b;" onclick="closeBatchReassignModal()">&times;</button>
+          <button type="button" class="light close-btn" aria-label="Close" style="border:none; background:none; cursor:pointer; font-size:22px; line-height:1; color:#64748b;" data-action="close-batch-reassign">&times;</button>
         </div>
 
         <!-- Current Source Company Box -->
@@ -932,7 +929,7 @@
         <div style="margin-bottom: 14px;">
           <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
             <label class="small fw-bold">
-              <input type="checkbox" id="reassignSelectAllTrainees" checked onchange="toggleSelectAllReassignTrainees(this.checked)" />
+              <input type="checkbox" id="reassignSelectAllTrainees" checked data-action-change="toggle-all-reassign" />
               Danh sách học viên bị ảnh hưởng / Affected Trainees (<span id="reassignSelectedCount">0</span> selected)
             </label>
             <span class="muted small" style="font-size:11px;" data-i18n="admin.orgs.batch_hint">Tất cả học viên được chọn sẽ cập nhật sang công ty mới</span>
@@ -946,8 +943,8 @@
             <span data-i18n="admin.orgs.target_label">Chọn công ty đúng (Từ danh sách OCE)</span> <span style="color:red">*</span>
           </label>
           <div style="position: relative;">
-            <input type="text" id="targetCompanySearchInput" data-i18n-placeholder="admin.orgs.target_ph" placeholder="Gõ tên công ty, mã OCE hoặc mã số thuế..." style="width:100%; padding: 8px 12px; border:1px solid #cbd5e1; border-radius:6px;" oninput="searchTargetCompanyDebounced(this.value)" autocomplete="off" />
-            <div id="targetCompanySearchResults" style="display:none; position:absolute; top:100%; left:0; right:0; background:#fff; border:1px solid #cbd5e1; border-radius:6px; max-height:200px; overflow-y:auto; z-index:100; box-shadow:0 10px 15px -3px rgba(0,0,0,0.1);"></div>
+            <input type="text" id="targetCompanySearchInput" data-i18n-placeholder="admin.orgs.target_ph" placeholder="Gõ tên công ty, mã OCE hoặc mã số thuế..." style="width:100%; padding: 8px 12px; border:1px solid #cbd5e1; border-radius:6px;" autocomplete="off" />
+            <div id="targetCompanySearchResults" class="hidden"></div>
           </div>
 
           <div id="selectedTargetCompanyDisplay" class="hidden" style="margin-top: 8px; padding: 10px; background: #ecfdf5; border: 1px solid #a7f3d0; border-radius: 6px; display:flex; justify-content:space-between; align-items:center;">
@@ -955,7 +952,7 @@
               <span class="badge bg-success" id="selectedTargetCompanyId"></span>
               <b id="selectedTargetCompanyName" style="margin-left: 8px; color: #065f46;"></b>
             </div>
-            <button class="light" style="border:none; background:none; color:#059669; font-weight:600; font-size:12px; cursor:pointer;" onclick="clearSelectedTargetCompany()">Thay đổi / Change</button>
+            <button type="button" class="light" style="border:none; background:none; color:#059669; font-weight:600; font-size:12px; cursor:pointer;" data-action="clear-target-company">Thay đổi / Change</button>
           </div>
           <input type="hidden" id="selectedTargetCompanyIdHidden" />
           <input type="hidden" id="selectedTargetCompanyNameHidden" />
@@ -964,8 +961,8 @@
         <div id="batchReassignError" class="small bad hidden" style="margin-bottom: 12px; padding: 8px; background: #fee2e2; color: #b91c1c; border-radius: 6px;"></div>
 
         <div style="display:flex; justify-content:flex-end; gap:8px;">
-          <button class="light" onclick="closeBatchReassignModal()" style="padding: 8px 16px; border-radius:6px;">Cancel</button>
-          <button id="btnExecuteBatchReassign" onclick="executeBatchReassignment()" style="background: var(--c-navy); color:#fff; border:none; padding:8px 20px; border-radius:6px; font-weight:700;">
+          <button type="button" class="light" data-action="close-batch-reassign" style="padding: 8px 16px; border-radius:6px;">Cancel</button>
+          <button type="button" id="btnExecuteBatchReassign" data-action="execute-batch-reassign" style="background: var(--c-navy); color:#fff; border:none; padding:8px 20px; border-radius:6px; font-weight:700;">
             <i class="fas fa-check-circle me-1"></i> <span data-i18n="admin.orgs.batch_update">Cập nhật hàng loạt</span>
           </button>
         </div>
@@ -978,19 +975,6 @@
       role="dialog"
       aria-modal="true"
       class="hidden"
-      style="
-        position: fixed;
-        top: 0;
-        left: 0;
-        width: 100%;
-        height: 100%;
-        background: rgba(15, 23, 42, 0.6);
-        backdrop-filter: blur(4px);
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        z-index: 10075;
-      "
     >
       <div
         class="card"
@@ -998,7 +982,7 @@
           width: 440px;
           max-width: 92vw;
           padding: 24px;
-          border-top: 4px solid var(--pd-indigo) !important;
+          border-top: 4px solid var(--color-navy, #003087) !important;
           background: #fff;
           border-radius: 12px;
           box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.1), 0 10px 10px -5px rgba(0, 0, 0, 0.04);
@@ -1008,7 +992,7 @@
           <h3 style="margin:0; font-family: var(--pd-heading-font); font-size: 18px; font-weight: 700;">
             <i class="fas fa-building me-2"></i><span data-i18n="admin.orgs.edit_title">Chỉnh sửa tổ chức</span>
           </h3>
-          <button type="button" class="light close-btn" aria-label="Close" style="border:none; background:none; cursor:pointer; font-size:20px; line-height:1; color:#64748b;" onclick="closeEditPendingOrg()">&times;</button>
+          <button type="button" class="light close-btn" aria-label="Close" style="border:none; background:none; cursor:pointer; font-size:20px; line-height:1; color:#64748b;" data-action="close-edit-pending-org">&times;</button>
         </div>
         
         <input type="hidden" id="editPendingOrgId" />
@@ -1040,8 +1024,8 @@
         <div id="editPendingOrgError" class="small bad" style="margin-bottom: 12px; display: none; padding: 6px 10px; background: #fee2e2; color: #b91c1c; border-radius: 6px;"></div>
 
         <div style="display: flex; gap: 8px; justify-content: flex-end; margin-top: 8px;">
-          <button class="light" style="padding: 6px 14px; border-radius: 6px;" onclick="closeEditPendingOrg()" data-i18n="common.cancel">Hủy</button>
-          <button id="savePendingOrgBtn" onclick="submitEditPendingOrg()" style="background: var(--pd-indigo); color: #fff; border:none; padding: 6px 16px; border-radius: 6px; font-weight: 600;" data-i18n="admin.roles.save_changes">Lưu thay đổi</button>
+          <button type="button" class="light" style="padding: 6px 14px; border-radius: 6px;" data-action="close-edit-pending-org" data-i18n="common.cancel">Hủy</button>
+          <button type="button" id="savePendingOrgBtn" data-action="submit-edit-pending-org" style="background: var(--color-navy, #003087); color: #fff; border:none; padding: 6px 16px; border-radius: 6px; font-weight: 600;" data-i18n="admin.roles.save_changes">Lưu thay đổi</button>
         </div>
       </div>
     </div>
@@ -1051,19 +1035,6 @@
       role="dialog"
       aria-modal="true"
       class="hidden"
-      style="
-        position: fixed;
-        top: 0;
-        left: 0;
-        width: 100%;
-        height: 100%;
-        background: rgba(15, 23, 42, 0.6);
-        backdrop-filter: blur(4px);
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        z-index: 10075;
-      "
     >
       <div
         class="card"
@@ -1072,9 +1043,17 @@
           max-width: 92vw;
           text-align: center;
           padding: 24px;
-          border-top: 4px solid var(--pd-indigo) !important;
+          border-top: 4px solid var(--color-navy, #003087) !important;
+          position: relative;
         "
       >
+        <button
+          type="button"
+          class="light close-btn"
+          aria-label="Close"
+          data-action="close-setup-pin"
+          style="position:absolute; top:12px; right:12px; border:none; background:none; cursor:pointer; font-size:20px; line-height:1; color:#64748b;"
+        >&times;</button>
         <h3
           style="
             font-family: var(--pd-heading-font);
@@ -1115,7 +1094,7 @@
         />
         <div id="setupPinMsg" class="empty hidden" style="margin-bottom: 12px; font-size: 13px;"></div>
         <div class="toolbar" style="margin-top: 12px; justify-content: center">
-          <button class="primary" onclick="processAdminPinFirst(this)" data-i18n="admin.profile.create_pin">
+          <button type="button" class="primary" data-action="process-pin-first" data-i18n="admin.profile.create_pin">
             Tạo mã PIN
           </button>
         </div>

@@ -17,24 +17,22 @@ const KNOWN_PORTALS = ["home", "trainee", "client", "report", "admin", "pd"];
 const LEGACY_ALLOWLIST = {
   bannedDuplicate: new Set([]),
   cssZIndex: new Set([
-    "public/css/portal-report.css",
-    "public/css/portal-admin.css"
+    "public/css/portal-report.css"
   ]),
   modalMount: new Set([])
 };
 
 // Monoliths allowed > 600 lines until their respective vertical-split wave completes.
 const LEGACY_MONOLITH_ALLOWLIST = new Set([
-  "public/js/admin/main.js",
   "public/js/report/main.js"
 ]);
 
 // Wave-tightening anti-regression ceilings (tighten down to 0 by dev-pt-06b).
 const THRESHOLDS = {
-  maxWindowExports: 130,
-  maxInlineHandlers: 166,
+  maxWindowExports: 72,
+  maxInlineHandlers: 81,
   maxBootstrapJsTags: 1,
-  maxIndigoHex: 12,
+  maxIndigoHex: 7,
   maxPortalJsLines: 600
 };
 
