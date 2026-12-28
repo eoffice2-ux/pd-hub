@@ -2,12 +2,19 @@
  * public/js/shared/ui/modal-engine.js
  * Layer 1 — Zero-dependency Modal & Slide-Over Drawer Engine.
  * Always mounts into a single global #appModalRoot directly under <body>.
+ * Supports stack-depth z-index math (capped below --z-loading: 1090) and
+ * mountExistingModal(el) for large static HTML forms (hides on close, never removes).
  */
 
 import { escapeHtml } from "../dom.js";
 
 const FOCUSABLE_SELECTOR =
   'a[href], button:not([disabled]), textarea:not([disabled]), input:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])';
+
+const BASE_BACKDROP_Z = 1060;
+const BASE_DIALOG_Z = 1065;
+const MAX_BACKDROP_Z = 1086;
+const MAX_DIALOG_Z = 1088;
 
 const modalStack = [];
 let globalEscBound = false;
@@ -31,6 +38,11 @@ function syncScrollLock() {
   } else {
     document.body.classList.remove("pd-scroll-locked");
   }
+}
+
+export function getTopModalZIndex() {
+  if (modalStack.length === 0) return 0;
+  return modalStack[modalStack.length - 1].dialogZ || BASE_DIALOG_Z;
 }
 
 function bindGlobalEsc() {
@@ -67,7 +79,21 @@ function closeModalEntry(entry) {
   const idx = modalStack.indexOf(entry);
   if (idx === -1) return;
   modalStack.splice(idx, 1);
-  entry.backdropEl.remove();
+
+  if (entry.isMountedExisting) {
+    const el = entry.dialogEl;
+    el.classList.remove("show", "open", "pd-modal--open");
+    el.classList.add("hidden");
+    el.style.display = "none";
+    el.setAttribute("aria-hidden", "true");
+    if (entry.originalParent && el.parentElement !== entry.originalParent) {
+      entry.originalParent.insertBefore(el, entry.originalNextSibling || null);
+    }
+    entry.backdropEl.remove();
+  } else {
+    entry.backdropEl.remove();
+  }
+
   syncScrollLock();
   if (typeof entry.onClose === "function") entry.onClose();
   if (entry.previousFocus && typeof entry.previousFocus.focus === "function") {
@@ -90,7 +116,9 @@ function createOverlay({
 } = {}) {
   bindGlobalEsc();
   const root = ensureModalRoot();
-  const isStacked = modalStack.length > 0;
+  const depth = modalStack.length;
+  const backdropZ = Math.min(MAX_BACKDROP_Z, BASE_BACKDROP_Z + depth * 10);
+  const dialogZ = Math.min(MAX_DIALOG_Z, BASE_DIALOG_Z + depth * 10);
   const titleId = `pdModalTitle_${++modalSeq}`;
   const previousFocus = document.activeElement;
 
@@ -98,18 +126,20 @@ function createOverlay({
   backdropEl.className = [
     "pd-modal-backdrop",
     variant === "drawer" ? "pd-modal-backdrop--drawer" : "",
-    isStacked ? "pd-modal-backdrop--stacked" : ""
+    depth > 0 ? "pd-modal-backdrop--stacked" : ""
   ]
     .filter(Boolean)
     .join(" ");
+  backdropEl.style.zIndex = String(backdropZ);
 
   const dialogEl = document.createElement("div");
   dialogEl.className = [
     variant === "drawer" ? "pd-drawer" : `pd-modal pd-modal--${size}`,
-    isStacked ? "pd-modal--stacked" : ""
+    depth > 0 ? "pd-modal--stacked" : ""
   ]
     .filter(Boolean)
     .join(" ");
+  dialogEl.style.zIndex = String(dialogZ);
   dialogEl.setAttribute("role", "dialog");
   dialogEl.setAttribute("aria-modal", "true");
   if (title) {
@@ -151,7 +181,7 @@ function createOverlay({
   backdropEl.appendChild(dialogEl);
   root.appendChild(backdropEl);
 
-  const entry = { backdropEl, dialogEl, closeOnEsc, onClose, previousFocus };
+  const entry = { backdropEl, dialogEl, dialogZ, closeOnEsc, onClose, previousFocus, isMountedExisting: false };
   modalStack.push(entry);
   syncScrollLock();
 
@@ -170,6 +200,87 @@ function createOverlay({
   }
 
   return { el: dialogEl, bodyEl, footerEl, close };
+}
+
+export function mountExistingModal(
+  el,
+  { closeOnBackdrop = true, closeOnEsc = true, onOpen = null, onClose = null } = {}
+) {
+  if (!el) return null;
+  bindGlobalEsc();
+  const root = ensureModalRoot();
+
+  const existing = modalStack.find((item) => item.dialogEl === el);
+  if (existing) {
+    return { el, close: () => closeModalEntry(existing) };
+  }
+
+  const depth = modalStack.length;
+  const backdropZ = Math.min(MAX_BACKDROP_Z, BASE_BACKDROP_Z + depth * 10);
+  const dialogZ = Math.min(MAX_DIALOG_Z, BASE_DIALOG_Z + depth * 10);
+  const previousFocus = document.activeElement;
+  const originalParent = el.parentElement;
+  const originalNextSibling = el.nextSibling;
+
+  const backdropEl = document.createElement("div");
+  backdropEl.className = [
+    "pd-modal-backdrop",
+    depth > 0 ? "pd-modal-backdrop--stacked" : ""
+  ]
+    .filter(Boolean)
+    .join(" ");
+  backdropEl.style.zIndex = String(backdropZ);
+
+  el.classList.remove("hidden", "d-none");
+  el.classList.add("show", "pd-modal--open");
+  el.style.display = "flex";
+  el.style.zIndex = String(dialogZ);
+  el.removeAttribute("aria-hidden");
+  el.setAttribute("aria-modal", "true");
+
+  backdropEl.appendChild(el);
+  root.appendChild(backdropEl);
+
+  const entry = {
+    backdropEl,
+    dialogEl: el,
+    dialogZ,
+    closeOnEsc,
+    onClose,
+    previousFocus,
+    isMountedExisting: true,
+    originalParent,
+    originalNextSibling
+  };
+  modalStack.push(entry);
+  syncScrollLock();
+
+  const close = () => closeModalEntry(entry);
+
+  if (!el.dataset.pdCloseBound) {
+    el.dataset.pdCloseBound = "1";
+    el.addEventListener("click", (e) => {
+      if (e.target.closest("[data-modal-close], [data-bs-dismiss='modal']")) {
+        e.preventDefault();
+        closeTopModal();
+      }
+    });
+  }
+
+  if (closeOnBackdrop) {
+    backdropEl.addEventListener("click", (e) => {
+      if (e.target === backdropEl) close();
+    });
+  }
+
+  if (typeof onOpen === "function") onOpen(el);
+
+  const firstFocusable = el.querySelector(FOCUSABLE_SELECTOR);
+  if (firstFocusable && typeof firstFocusable.focus === "function") {
+    firstFocusable.focus();
+  }
+
+  return { el, close };
 }
 
 export function openModal(opts = {}) {

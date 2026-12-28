@@ -1,7 +1,9 @@
 /**
  * test-script/audit-module-boundaries.mjs
  * Pure Node ESM audit script enforcing Layer 1 / Layer 2 architecture boundaries,
- * 1:1 Portal Registry parity, banned duplicate patterns, z-index scale, and modal mounts.
+ * 1:1 Portal Registry parity, banned duplicate patterns, z-index scale, modal mounts,
+ * plus Wave 1 anti-regression thresholds (window.*, inline on*=, bootstrap.bundle.min.js,
+ * legacy Indigo hex, <= 600 lines/file, and zero internal circular imports).
  */
 
 import fs from "node:fs";
@@ -10,7 +12,7 @@ import { pathToFileURL } from "node:url";
 
 const KNOWN_PORTALS = ["home", "trainee", "client", "report", "admin", "pd"];
 
-// Documented legacy baseline allowlist (existing Production files queued for F2 or deferred).
+// Documented legacy baseline allowlist (existing Production files queued for Waves 2–6b).
 // New files (especially /pd/) have ZERO exemptions.
 const LEGACY_ALLOWLIST = {
   bannedDuplicate: new Set([
@@ -23,7 +25,6 @@ const LEGACY_ALLOWLIST = {
     "functions/_lib/webhook-email.js"
   ]),
   cssZIndex: new Set([
-    "public/oce-theme.css",
     "public/css/portal-trainee.css",
     "public/css/portal-client.css",
     "public/css/portal-report.css",
@@ -32,6 +33,23 @@ const LEGACY_ALLOWLIST = {
   modalMount: new Set([
     "public/trainee/index.html"
   ])
+};
+
+// Monoliths allowed > 600 lines until their respective vertical-split wave completes.
+const LEGACY_MONOLITH_ALLOWLIST = new Set([
+  "public/js/client/main.js",
+  "public/js/trainee/main.js",
+  "public/js/admin/main.js",
+  "public/js/report/main.js"
+]);
+
+// Wave-tightening anti-regression ceilings (tighten down to 0 by dev-pt-06b).
+const THRESHOLDS = {
+  maxWindowExports: 209,
+  maxInlineHandlers: 248,
+  maxBootstrapJsTags: 3,
+  maxIndigoHex: 14,
+  maxPortalJsLines: 600
 };
 
 function norm(p) {
@@ -171,6 +189,85 @@ export function checkModalMount(filePath, htmlText) {
   return violations;
 }
 
+function findCircularImports(portalFiles) {
+  const graph = new Map();
+  const importRegex = /import\s+(?:[^"']*from\s+)?["'](\.[^"']+)["']/g;
+  const fileSet = new Set(portalFiles.map((f) => path.resolve(f)));
+
+  for (const file of portalFiles) {
+    const abs = path.resolve(file);
+    const dir = path.dirname(abs);
+    const text = fs.readFileSync(file, "utf8");
+    const deps = [];
+    let m;
+    while ((m = importRegex.exec(text)) !== null) {
+      const resolved = path.resolve(dir, m[1]);
+      if (fileSet.has(resolved)) deps.push(resolved);
+    }
+    graph.set(abs, deps);
+  }
+
+  const cycles = [];
+  const visiting = new Set();
+  const visited = new Set();
+
+  function dfs(node, trail) {
+    if (visiting.has(node)) {
+      cycles.push([...trail.slice(trail.indexOf(node)), node].map((n) => norm(path.relative(process.cwd(), n))).join(" -> "));
+      return;
+    }
+    if (visited.has(node)) return;
+    visiting.add(node);
+    for (const dep of graph.get(node) || []) {
+      dfs(dep, [...trail, node]);
+    }
+    visiting.delete(node);
+    visited.add(node);
+  }
+
+  for (const node of graph.keys()) dfs(node, []);
+  return cycles;
+}
+
+function countMetrics() {
+  const portalJs = KNOWN_PORTALS.flatMap((p) => walkFiles(`public/js/${p}`, [".js"]));
+  const htmlFiles = walkFiles("public", [".html"]);
+  const cssFiles = walkFiles("public/css", [".css"]).concat(
+    ["public/oce-theme.css", "public/dev-theme.css"].filter((f) => fs.existsSync(f))
+  );
+
+  let windowExports = 0;
+  let inlineHandlers = 0;
+  let bootstrapJsTags = 0;
+  let indigoHex = 0;
+
+  for (const file of portalJs) {
+    const text = fs.readFileSync(file, "utf8");
+    const assignMatches = text.matchAll(/Object\.assign\(\s*window\s*,\s*\{([\s\S]*?)\}\s*\)/g);
+    for (const m of assignMatches) {
+      const keys = m[1].split(",").map((s) => s.trim()).filter((s) => s && !s.startsWith("//"));
+      windowExports += keys.length;
+    }
+    const directMatches = text.match(/\bwindow\.[a-zA-Z_$][a-zA-Z0-9_$]*\s*=/g) || [];
+    windowExports += directMatches.length;
+    inlineHandlers += (text.match(/\bon(?:click|change|input|keydown|keyup|submit)\s*=/gi) || []).length;
+  }
+
+  for (const file of htmlFiles) {
+    const text = fs.readFileSync(file, "utf8");
+    inlineHandlers += (text.match(/\bon(?:click|change|input|keydown|keyup|submit)\s*=/gi) || []).length;
+    bootstrapJsTags += (text.match(/bootstrap\.bundle\.min\.js/gi) || []).length;
+    indigoHex += (text.match(/#(?:4f46e5|3730a3)\b/gi) || []).length;
+  }
+
+  for (const file of cssFiles) {
+    const text = fs.readFileSync(file, "utf8");
+    indigoHex += (text.match(/#(?:4f46e5|3730a3)\b/gi) || []).length;
+  }
+
+  return { portalJs, windowExports, inlineHandlers, bootstrapJsTags, indigoHex };
+}
+
 async function runCliAudit() {
   console.log("=== Module Boundaries & Architecture Audit ===");
   const errors = [];
@@ -238,6 +335,38 @@ async function runCliAudit() {
     }
   }
 
+  // 5. Wave 1 anti-regression thresholds & vertical modularization checks
+  const { portalJs, windowExports, inlineHandlers, bootstrapJsTags, indigoHex } = countMetrics();
+  for (const file of portalJs) {
+    if (LEGACY_MONOLITH_ALLOWLIST.has(file)) continue;
+    const lineCount = fs.readFileSync(file, "utf8").split(/\r?\n/).length;
+    if (lineCount > THRESHOLDS.maxPortalJsLines) {
+      errors.push(`${file}: ${lineCount} lines exceeds hard cap ${THRESHOLDS.maxPortalJsLines}`);
+    }
+  }
+
+  const cycles = [];
+  for (const p of KNOWN_PORTALS) {
+    const files = walkFiles(`public/js/${p}`, [".js"]);
+    if (files.length > 1) cycles.push(...findCircularImports(files));
+  }
+  if (cycles.length > 0) {
+    cycles.forEach((c) => errors.push(`Circular import detected: ${c}`));
+  }
+
+  if (windowExports > THRESHOLDS.maxWindowExports) {
+    errors.push(`window.* portal exports (${windowExports}) exceeded ceiling (${THRESHOLDS.maxWindowExports})`);
+  }
+  if (inlineHandlers > THRESHOLDS.maxInlineHandlers) {
+    errors.push(`Inline on*= handlers (${inlineHandlers}) exceeded ceiling (${THRESHOLDS.maxInlineHandlers})`);
+  }
+  if (bootstrapJsTags > THRESHOLDS.maxBootstrapJsTags) {
+    errors.push(`bootstrap.bundle.min.js tags (${bootstrapJsTags}) exceeded ceiling (${THRESHOLDS.maxBootstrapJsTags})`);
+  }
+  if (indigoHex > THRESHOLDS.maxIndigoHex) {
+    errors.push(`Legacy Indigo hex (${indigoHex}) exceeded ceiling (${THRESHOLDS.maxIndigoHex})`);
+  }
+
   if (errors.length > 0) {
     console.error(`\n❌ Boundary audit failed (${errors.length} violation(s)):`);
     for (const e of errors) console.error(`  - ${e}`);
@@ -245,7 +374,8 @@ async function runCliAudit() {
   }
 
   console.log(`✅ Cross-portal imports: 0 violations.`);
-  console.log(`✅ Shared Layer 1 CSS/JS/Backend: 0 violations.`);
+  console.log(`✅ Circular internal imports: 0 violations.`);
+  console.log(`✅ Thresholds OK: window.*=${windowExports}/${THRESHOLDS.maxWindowExports}, on*==${inlineHandlers}/${THRESHOLDS.maxInlineHandlers}, bs.js=${bootstrapJsTags}/${THRESHOLDS.maxBootstrapJsTags}, indigo=${indigoHex}/${THRESHOLDS.maxIndigoHex}`);
   console.log(`ℹ️ Legacy allowlist items tracked for F2/deferred: ${legacySkipped}.`);
   console.log(`\nResult: PASS (exit 0)`);
 }

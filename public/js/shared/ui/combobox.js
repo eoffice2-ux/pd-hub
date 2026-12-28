@@ -3,9 +3,11 @@
  * Layer 1 — WAI-ARIA Searchable Select / Combobox.
  * Uses viewport-anchored portal dropdown mounted on <body> so lists are
  * never clipped by `overflow-y: auto` inside #appModalRoot modals or drawers.
+ * Dynamically sets z-index = activeDialogZ + 2 (capped < --z-loading: 1090).
  */
 
 import { escapeHtml } from "../dom.js";
+import { getTopModalZIndex } from "./modal-engine.js";
 
 let comboSeq = 0;
 
@@ -23,7 +25,12 @@ export function createCombobox(inputEl, options = {}) {
     initialLabel = "",
     placeholder = "",
     emptyText = "No matches found",
+    loadingText = "Searching...",
+    minQueryLength = 0,
     debounceMs = 200,
+    renderOption = null,
+    footerAction = null,
+    onNoExactMatch = null,
     onSelect = null
   } = options;
 
@@ -31,6 +38,7 @@ export function createCombobox(inputEl, options = {}) {
   let currentValue = initialValue ?? "";
   let currentLabel = initialLabel || (initialValue ? String(initialValue) : "");
   let currentOptions = Array.isArray(items) ? [...items] : [];
+  let lastWarning = "";
   let activeIndex = -1;
   let isOpen = false;
   let debounceTimer = null;
@@ -59,7 +67,15 @@ export function createCombobox(inputEl, options = {}) {
     const spaceBelow = window.innerHeight - rect.bottom - 8;
     const openUp = spaceBelow < 160 && rect.top > spaceBelow;
 
-    menuEl.classList.toggle("pd-combobox-menu--modal", isInsideModal());
+    const inModal = isInsideModal();
+    menuEl.classList.toggle("pd-combobox-menu--modal", inModal);
+    if (inModal) {
+      const activeDialogZ = getTopModalZIndex() || 1065;
+      menuEl.style.zIndex = String(Math.min(1089, activeDialogZ + 2));
+    } else {
+      menuEl.style.zIndex = "";
+    }
+
     menuEl.style.left = `${Math.max(8, rect.left)}px`;
     menuEl.style.width = `${Math.max(180, rect.width)}px`;
 
@@ -74,27 +90,50 @@ export function createCombobox(inputEl, options = {}) {
     }
   }
 
-  function renderMenu(list) {
+  function renderMenu(list, query = "", warning = "") {
     currentOptions = Array.isArray(list) ? list : [];
+    lastWarning = String(warning || "");
     activeIndex = -1;
 
-    if (currentOptions.length === 0) {
-      menuEl.innerHTML = `<li class="pd-combobox-empty">${escapeHtml(emptyText)}</li>`;
-    } else {
-      menuEl.innerHTML = currentOptions
-        .map((item, idx) => {
-          const label = String(item?.[labelKey] ?? item?.[valueKey] ?? "");
-          const val = String(item?.[valueKey] ?? "");
-          const sub = secondaryKey ? String(item?.[secondaryKey] ?? "") : val !== label ? val : "";
-          return `
-            <li class="pd-combobox-option" role="option" data-idx="${idx}" aria-selected="false">
-              <span>${escapeHtml(label)}</span>
-              ${sub ? `<span class="pd-combobox-option-sub">${escapeHtml(sub)}</span>` : ""}
-            </li>
-          `;
-        })
-        .join("");
+    const parts = [];
+    if (lastWarning) {
+      parts.push(`<li class="pd-combobox-empty" style="color:var(--status-warning-fg)">${escapeHtml(lastWarning)}</li>`);
     }
+
+    if (currentOptions.length === 0) {
+      parts.push(`<li class="pd-combobox-empty">${escapeHtml(emptyText)}</li>`);
+    } else {
+      currentOptions.forEach((item, idx) => {
+        if (typeof renderOption === "function") {
+          parts.push(renderOption(item, idx));
+          return;
+        }
+        const label = String(item?.[labelKey] ?? item?.[valueKey] ?? "");
+        const val = String(item?.[valueKey] ?? "");
+        const sub = secondaryKey ? String(item?.[secondaryKey] ?? "") : val !== label ? val : "";
+        parts.push(`
+          <li class="pd-combobox-option" role="option" data-idx="${idx}" aria-selected="false">
+            <span>${escapeHtml(label)}</span>
+            ${sub ? `<span class="pd-combobox-option-sub">${escapeHtml(sub)}</span>` : ""}
+          </li>
+        `);
+      });
+    }
+
+    const q = String(query || "").trim();
+    if (q && typeof footerAction === "function") {
+      const footerHtml = footerAction(q, currentOptions);
+      if (footerHtml) parts.push(footerHtml);
+    } else if (q && typeof onNoExactMatch === "function") {
+      const hasExact = currentOptions.some(
+        (it) => String(it?.[labelKey] ?? "").trim().toLowerCase() === q.toLowerCase()
+      );
+      if (!hasExact) {
+        parts.push(`<li class="pd-combobox-option" role="option" data-footer-action="1">${escapeHtml(q)}</li>`);
+      }
+    }
+
+    menuEl.innerHTML = parts.join("");
     positionMenu();
   }
 
@@ -138,38 +177,56 @@ export function createCombobox(inputEl, options = {}) {
   }
 
   async function runQuery(query) {
-    const q = String(query || "").trim().toLowerCase();
-    if (typeof fetchItems === "function") {
-      const results = await fetchItems(query);
-      renderMenu(results || []);
+    const q = String(query || "").trim();
+    if (q.length < minQueryLength) {
+      closeMenu();
       return;
     }
-    const filtered = !q
+    if (typeof fetchItems === "function") {
+      menuEl.innerHTML = `<li class="pd-combobox-empty">${escapeHtml(loadingText)}</li>`;
+      positionMenu();
+      const res = await fetchItems(q);
+      if (Array.isArray(res)) {
+        renderMenu(res, q);
+      } else if (res && typeof res === "object") {
+        renderMenu(res.items || [], q, res.warning || "");
+      } else {
+        renderMenu([], q);
+      }
+      return;
+    }
+    const qLower = q.toLowerCase();
+    const filtered = !qLower
       ? items
       : items.filter((it) => {
           const l = String(it?.[labelKey] ?? "").toLowerCase();
           const v = String(it?.[valueKey] ?? "").toLowerCase();
           const s = secondaryKey ? String(it?.[secondaryKey] ?? "").toLowerCase() : "";
-          return l.includes(q) || v.includes(q) || s.includes(q);
+          return l.includes(qLower) || v.includes(qLower) || s.includes(qLower);
         });
-    renderMenu(filtered);
+    renderMenu(filtered, q);
   }
 
   const onInput = () => {
-    openMenu();
     if (allowOtherValues) {
       currentValue = inputEl.value;
       currentLabel = inputEl.value;
     }
+    if (String(inputEl.value || "").trim().length < minQueryLength) {
+      closeMenu();
+      return;
+    }
+    openMenu();
     if (debounceTimer) clearTimeout(debounceTimer);
     debounceTimer = setTimeout(() => {
-      runQuery(inputEl.value).catch(() => renderMenu([]));
+      runQuery(inputEl.value).catch(() => renderMenu([], inputEl.value));
     }, fetchItems ? debounceMs : 0);
   };
 
   const onFocus = () => {
+    if (String(inputEl.value || "").trim().length < minQueryLength) return;
     openMenu();
-    runQuery(inputEl.value).catch(() => renderMenu([]));
+    runQuery(inputEl.value).catch(() => renderMenu([], inputEl.value));
   };
 
   const onKeyDown = (e) => {
@@ -190,7 +247,13 @@ export function createCombobox(inputEl, options = {}) {
   };
 
   const onMenuMouseDown = (e) => {
-    // Prevent input blur before selection fires
+    const footerEl = e.target.closest("[data-footer-action]");
+    if (footerEl && typeof onNoExactMatch === "function") {
+      e.preventDefault();
+      closeMenu();
+      onNoExactMatch(inputEl.value.trim(), currentOptions);
+      return;
+    }
     const opt = e.target.closest(".pd-combobox-option");
     if (!opt) return;
     e.preventDefault();
@@ -203,7 +266,6 @@ export function createCombobox(inputEl, options = {}) {
   const onBlur = () => {
     closeMenu();
     if (!allowOtherValues && inputEl.value !== currentLabel) {
-      // Preserve legacy/selected value instead of silently clearing
       inputEl.value = currentLabel;
     }
   };
@@ -223,6 +285,8 @@ export function createCombobox(inputEl, options = {}) {
   return {
     getValue: () => currentValue,
     getLabel: () => currentLabel,
+    getLastResults: () => [...currentOptions],
+    getLastWarning: () => lastWarning,
     setValue: (val, label) => {
       currentValue = val ?? "";
       if (label !== undefined) {

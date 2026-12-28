@@ -2,10 +2,14 @@
   "name": "pd-onestop-pages-functions",
   "private": true,
   "type": "module",
+  "scripts": {
+    "verify:foundation": "node test-script/audit-esm-syntax.mjs && node test-script/audit-dom-ids.mjs && node test-script/audit-module-boundaries.mjs && node test-script/test-shared-core-f1.mjs && node test-script/test-f2-2-fixes.mjs && node test-script/test-oauth-multirole.mjs && node test-script/test-foundation-adapters.mjs"
+  },
   "dependencies": {
     "pg": "^8.13.0"
   },
   "devDependencies": {
+    "playwright-core": "^1.66.1",
     "wrangler": "^4.0.0"
   }
 }

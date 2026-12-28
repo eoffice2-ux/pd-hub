@@ -1,6 +1,8 @@
 /**
  * public/js/shared/api-client.js
- * Layer 1 — Unified Fetch / API Client with 401 cookie recovery & 409 conflict metadata.
+ * Layer 1 — Unified Fetch / API Client with per-portal factory,
+ * 401 cookie recovery, 409 conflict metadata, and success:false handling.
+ * Preserves HTTP 200 { success: true, data: { ok: false } } for PIN verify.
  */
 
 export class ApiError extends Error {
@@ -39,8 +41,12 @@ export async function apiRequest(path, options = {}) {
     timeoutMs = 30000,
     signal,
     retryAuth = true,
-    onUnauthorized,
-    onConflict,
+    checkSuccess = true,
+    getToken = null,
+    clearToken = null,
+    onUnauthorized = null,
+    onConflict = null,
+    mapError = null,
     _retried = false
   } = options;
 
@@ -48,6 +54,14 @@ export async function apiRequest(path, options = {}) {
   const timer = controller ? setTimeout(() => controller.abort(), timeoutMs) : null;
 
   const finalHeaders = { ...headers };
+  const hasAuthHeader = Object.keys(finalHeaders).some((k) => k.toLowerCase() === "authorization");
+  if (!hasAuthHeader && !_retried && typeof getToken === "function") {
+    try {
+      const token = getToken();
+      if (token) finalHeaders["Authorization"] = `Bearer ${token}`;
+    } catch (_) {}
+  }
+
   let finalBody = body;
   if (body !== undefined && body !== null && !(body instanceof FormData) && typeof body === "object") {
     if (!Object.keys(finalHeaders).some((k) => k.toLowerCase() === "content-type")) {
@@ -81,15 +95,24 @@ export async function apiRequest(path, options = {}) {
     if (recovered) {
       return apiRequest(path, { ...options, _retried: true });
     }
+    if (typeof clearToken === "function") {
+      try { clearToken(); } catch (_) {}
+    }
   }
 
-  if (!response.ok) {
+  const isEnvelopeFailure =
+    checkSuccess && payload && typeof payload === "object" && payload.success === false;
+
+  if (!response.ok || isEnvelopeFailure) {
     const msg =
       (payload && typeof payload === "object" && (payload.error || payload.message)) ||
       `HTTP ${response.status}`;
     const code = (payload && typeof payload === "object" && payload.code) || "";
-    const err = new ApiError(msg, { status: response.status, code, payload });
+    let err = new ApiError(msg, { status: response.status, code, payload });
 
+    if (typeof mapError === "function") {
+      err = mapError(err) || err;
+    }
     if (err.isUnauthorized && typeof onUnauthorized === "function") {
       onUnauthorized(err);
     }
@@ -100,6 +123,18 @@ export async function apiRequest(path, options = {}) {
   }
 
   return payload;
+}
+
+export function createApiClient(defaults = {}) {
+  const request = (path, opts = {}) => apiRequest(path, { ...defaults, ...opts });
+  return {
+    request,
+    get: (path, opts) => request(path, { ...opts, method: "GET" }),
+    post: (path, body, opts) => request(path, { ...opts, method: "POST", body }),
+    put: (path, body, opts) => request(path, { ...opts, method: "PUT", body }),
+    patch: (path, body, opts) => request(path, { ...opts, method: "PATCH", body }),
+    delete: (path, opts) => request(path, { ...opts, method: "DELETE" })
+  };
 }
 
 export const apiGet = (path, opts) => apiRequest(path, { ...opts, method: "GET" });

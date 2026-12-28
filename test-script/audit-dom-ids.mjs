@@ -1,8 +1,27 @@
-import fs from "fs";
+import fs from "node:fs";
+import path from "node:path";
 
-function auditPortal({ htmlFile, jsFiles }) {
+function collectJsFiles(dir, out = []) {
+  if (!fs.existsSync(dir)) return out;
+  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+    const full = path.join(dir, entry.name);
+    if (entry.isDirectory()) {
+      collectJsFiles(full, out);
+    } else if (entry.isFile() && entry.name.endsWith(".js")) {
+      out.push(full.replace(/\\/g, "/"));
+    }
+  }
+  return out;
+}
+
+function auditPortal({ htmlFile, jsDirs = [], extraJsFiles = [] }) {
   const htmlContent = fs.readFileSync(htmlFile, "utf8");
-  const combinedSource = [htmlContent, ...jsFiles.filter((f) => fs.existsSync(f)).map((f) => fs.readFileSync(f, "utf8"))].join("\n");
+  const jsFiles = [
+    ...jsDirs.flatMap((d) => collectJsFiles(d)),
+    ...extraJsFiles
+  ].filter((f, idx, arr) => fs.existsSync(f) && arr.indexOf(f) === idx);
+
+  const combinedSource = [htmlContent, ...jsFiles.map((f) => fs.readFileSync(f, "utf8"))].join("\n");
 
   const idRegex = /document\.getElementById\(\s*["'`]([^"'`]+)["'`]\s*\)/g;
   const directChainRegex = /document\.getElementById\(\s*["'`]([^"'`]+)["'`]\s*\)\.([a-zA-Z0-9_$]+)/;
@@ -28,7 +47,6 @@ function auditPortal({ htmlFile, jsFiles }) {
 
   const chainIssues = [];
   for (const srcFile of [htmlFile, ...jsFiles]) {
-    if (!fs.existsSync(srcFile)) continue;
     const lines = fs.readFileSync(srcFile, "utf8").split("\n");
     lines.forEach((line, idx) => {
       const chainMatch = line.match(directChainRegex);
@@ -44,29 +62,30 @@ function auditPortal({ htmlFile, jsFiles }) {
     });
   }
 
-  return { file: htmlFile, totalIds: allIds.size, missingIds: Array.from(missingIds), chainIssues };
+  return { file: htmlFile, jsCount: jsFiles.length, totalIds: allIds.size, missingIds: Array.from(missingIds), chainIssues };
 }
 
 const portals = [
   {
     htmlFile: "public/admin/index.html",
-    jsFiles: ["public/js/admin/main.js", "public/js/shared/dom.js", "public/js/shared/scroll-reveal.js", "public/js/shared/access-log.js"]
+    jsDirs: ["public/js/admin", "public/js/shared"]
   },
   {
     htmlFile: "public/trainee/index.html",
-    jsFiles: ["public/js/trainee/main.js", "public/js/shared/dom.js", "public/js/shared/scroll-reveal.js", "public/js/shared/access-log.js"]
+    jsDirs: ["public/js/trainee", "public/js/shared"]
   },
   {
     htmlFile: "public/client/index.html",
-    jsFiles: ["public/js/client/main.js", "public/js/shared/dom.js", "public/js/shared/scroll-reveal.js", "public/js/shared/access-log.js"]
+    jsDirs: ["public/js/client", "public/js/shared"]
   },
   {
     htmlFile: "public/index.html",
-    jsFiles: ["public/js/home/main.js", "public/js/shared/scroll-reveal.js", "public/js/shared/access-log.js", "public/portal-switcher.js"]
+    jsDirs: ["public/js/home", "public/js/shared"],
+    extraJsFiles: ["public/portal-switcher.js"]
   },
   {
     htmlFile: "public/report.html",
-    jsFiles: ["public/js/report/main.js", "public/js/shared/dom.js", "public/js/shared/scroll-reveal.js", "public/js/shared/access-log.js"]
+    jsDirs: ["public/js/report", "public/js/shared"]
   }
 ];
 
@@ -75,7 +94,7 @@ for (const portal of portals) {
   if (!fs.existsSync(portal.htmlFile)) continue;
   const res = auditPortal(portal);
   console.log(`\n========================================`);
-  console.log(`FILE: ${res.file} (Total static IDs: ${res.totalIds})`);
+  console.log(`FILE: ${res.file} (JS files: ${res.jsCount}, Total static IDs: ${res.totalIds})`);
   if (res.missingIds.length === 0) {
     console.log(`  ✅ All IDs exist in portal HTML/JS!`);
   } else {

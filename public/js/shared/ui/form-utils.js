@@ -1,6 +1,7 @@
 /**
  * public/js/shared/ui/form-utils.js
- * Layer 1 — Form Validation, Required Markers, Locked Read-Only Fields & Serialization.
+ * Layer 1 — Form Validation, Required Markers, Locked Read-Only Fields,
+ * Serialization, Delegated data-action Router, and [data-digits-only] Input Guard.
  */
 
 export function markRequiredFields(formEl) {
@@ -82,4 +83,43 @@ export function serializeForm(formEl) {
     }
   }
   return out;
+}
+
+export function bindDataActions(root = document, handlers = {}) {
+  const dispatch = (eventType) => (e) => {
+    const attr =
+      eventType === "click"
+        ? "data-action"
+        : `data-action-${eventType}`;
+    const el = e.target.closest(`[${attr}]`);
+    if (!el || (root !== document && !root.contains(el))) return;
+    const actionName = el.getAttribute(attr);
+    const fn = actionName ? handlers[actionName] : null;
+    if (typeof fn === "function") {
+      fn(el, e);
+    }
+  };
+
+  const events = ["click", "change", "input", "keydown"];
+  const listeners = events.map((evt) => {
+    const fn = dispatch(evt);
+    root.addEventListener(evt, fn);
+    return [evt, fn];
+  });
+
+  return () => {
+    listeners.forEach(([evt, fn]) => root.removeEventListener(evt, fn));
+  };
+}
+
+export function bindDigitsOnly(root = document) {
+  const handler = (e) => {
+    const el = e.target;
+    if (el && el.matches && el.matches("[data-digits-only]")) {
+      const cleaned = String(el.value || "").replace(/[^0-9]/g, "");
+      if (el.value !== cleaned) el.value = cleaned;
+    }
+  };
+  root.addEventListener("input", handler);
+  return () => root.removeEventListener("input", handler);
 }

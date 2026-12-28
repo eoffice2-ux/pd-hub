@@ -18,18 +18,18 @@
   --c-text-light-muted: rgba(255, 255, 255, 0.78);
 
   /* Semantic page tokens */
-  --pd-bg: var(--c-surface) !important;
+  --pd-bg: var(--c-surface);
   --pd-card: var(--c-white);
-  --pd-text: var(--c-text-primary) !important;
+  --pd-text: var(--c-text-primary);
   --pd-muted: var(--c-text-muted);
-  --pd-primary: var(--c-navy) !important;
-  --pd-navy: var(--c-deep-navy) !important;
-  --pd-indigo: var(--c-navy) !important;
-  --pd-violet: var(--c-navy) !important;
+  --pd-primary: var(--c-navy);
+  --pd-navy: var(--c-deep-navy);
+  --pd-indigo: var(--c-navy);
+  --pd-violet: var(--c-navy);
   --pd-cyan: var(--c-cyan-accent);
   --pd-gold: var(--c-gold);
   --pd-card-tint: #f8fafc;
-  --pd-card-line: #e2e8f0 !important;
+  --pd-card-line: #e2e8f0;
   --pd-border: #e2e8f0;
   --pd-border-strong: #cbd5e1;
   --pd-success: #047857;
@@ -55,8 +55,8 @@
   --st-neutral-fg: #475569;
   --st-neutral-bd: #e2e8f0;
 
-  --pd-heading-font: "Be Vietnam Pro", sans-serif !important;
-  --pd-body-font: "Be Vietnam Pro", sans-serif !important;
+  --pd-heading-font: "Be Vietnam Pro", sans-serif;
+  --pd-body-font: "Be Vietnam Pro", sans-serif;
 }
 
 /* 2. Global Base & Sticky Footer Structure */
@@ -142,7 +142,7 @@ header h6,
   height: 64px;
   position: sticky;
   top: 0;
-  z-index: 1030;
+  z-index: var(--z-header, 1030);
   background: var(--c-deep-navy);
   border-bottom: 2px solid var(--c-gold);
   width: 100%;
@@ -524,7 +524,7 @@ html.auth-checking #loginCard {
   position: fixed;
   bottom: 24px;
   right: 24px;
-  z-index: 1055;
+  z-index: var(--z-toast, 1100);
   display: flex;
   flex-direction: column;
   gap: 10px;
@@ -641,7 +641,7 @@ html.auth-checking #loginCard {
   inset: 0;
   background: rgba(255, 255, 255, 0.82);
   backdrop-filter: blur(3px);
-  z-index: 10000;
+  z-index: var(--z-loading, 1090);
   flex-direction: column;
   align-items: center;
   justify-content: center;
@@ -908,5 +908,24 @@ textarea:focus-visible,
     bottom: 16px;
     right: 12px;
     left: 12px;
+  }
+}
+
+/* === Responsive: Mobile Header Touch Targets (≤576px) === */
+@media (max-width: 576px) {
+  .pd-oce-header-inner {
+    padding: 0 12px;
+  }
+
+  .pd-lang-btn {
+    min-height: 44px;
+    min-width: 44px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  #portalSwitcherBtn {
+    min-height: 44px;
   }
 }
