@@ -70,7 +70,11 @@ export function createCombobox(inputEl, options = {}) {
     const inModal = isInsideModal();
     menuEl.classList.toggle("pd-combobox-menu--modal", inModal);
     if (inModal) {
-      const activeDialogZ = getTopModalZIndex() || 1065;
+      const ancestorModal = inputEl.closest(".modal.show, .pd-modal--open");
+      const ancestorZ = ancestorModal
+        ? Number.parseInt(getComputedStyle(ancestorModal).zIndex, 10) || 0
+        : 0;
+      const activeDialogZ = Math.max(getTopModalZIndex() || 0, ancestorZ || 1055);
       menuEl.style.zIndex = String(Math.min(1089, activeDialogZ + 2));
     } else {
       menuEl.style.zIndex = "";

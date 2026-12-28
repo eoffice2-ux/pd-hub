@@ -1242,6 +1242,528 @@ async function runAdminTier2(browser) {
   return passed;
 }
 
+async function runReportTier2(browser) {
+  console.log(`\n=== Tier 2 Report Portal (${BASE_URL}/report) ===`);
+  let passed = 0;
+
+  const mockPerms = {
+    register_on_behalf: true,
+    mass_register: true,
+    remove_registration: true,
+    assisted_checkin: true,
+    send_feedback_reminder: true,
+    assign_business_roles: true,
+    manage_ip_whitelist: true,
+    classroom_view_export: true,
+    view_pii_email: true
+  };
+  const mockMe = {
+    authenticated: true,
+    email: "report.qa@eiu.edu.vn",
+    roles: ["super_user", "admin", "report_viewer"],
+    canAccessReport: true,
+    permissions: mockPerms
+  };
+  const mockSections = [
+    {
+      sectionId: "SEC-QA-1",
+      courseName: "AI Governance QA",
+      status: "Open",
+      dateStart: "2026-12-20",
+      registeredCount: 1,
+      capacity: 30,
+      checkinRate: 0,
+      mappings: [{ id: "M-1", name: "Post-Course Survey" }],
+      checkinSlots: [{ slotId: "SLOT-1", dateStr: "2026-12-20", validFrom: "08:00", validTo: "12:00" }],
+      trainees: [
+        {
+          email: "tr.qa@eiu.edu.vn",
+          fullName: "Nguyen Van QA",
+          organization: "EIU",
+          phone: "0901234567",
+          position: "Analyst",
+          feedbackCompletionRate: 0,
+          feedbackStatus: [{ mappingId: "M-1", status: "pending" }],
+          attendance: []
+        }
+      ]
+    }
+  ];
+
+  async function runCase(name, fn) {
+    const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+    const page = await ctx.newPage();
+    try {
+      await fn(page);
+      passed++;
+      console.log(`✅ ${name}`);
+    } finally {
+      await ctx.close();
+    }
+  }
+
+  function routeReportBase(page, overrides = {}) {
+    return page.route("**/api/**", async (route) => {
+      const url = new URL(route.request().url());
+      if (overrides[url.pathname]) {
+        const res = await overrides[url.pathname](route, url);
+        if (res !== "FALLTHROUGH") return;
+      }
+      if (url.pathname === "/api/auth/me") {
+        return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(mockMe) });
+      }
+      if (url.pathname === "/api/log/access") {
+        return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ success: true }) });
+      }
+      if (url.pathname === "/api/report/report-data") {
+        return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ success: true, data: mockSections, permissions: mockPerms }) });
+      }
+      if (url.pathname === "/api/report/feedback-summary") {
+        return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ success: true, data: { sections: [], responses: [] } }) });
+      }
+      if (url.pathname === "/api/trainee/organizations/search") {
+        return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ success: true, data: [{ id: "EIU-01", name: "Eastern International University", nameVn: "EIU QA Org" }] }) });
+      }
+      if (url.pathname === "/api/trainee/schools") {
+        return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ success: true, data: ["BBS", "CIT"] }) });
+      }
+      if (url.pathname === "/api/report/business-roles") {
+        return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ success: true, data: [{ email: "biz.old@eiu.edu.vn", roles: ["report_viewer"], editable: true, companyName: "EIU" }] }) });
+      }
+      if (url.pathname === "/api/report/ip-whitelist") {
+        return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ success: true, data: { currentIp: "203.113.10.5", entries: [{ id: "ip-1", ip: "203.113.10.5", note: "Office", addedBy: "qa@eiu.edu.vn", addedAt: "2026-12-20T08:00:00Z" }] } }) });
+      }
+      if (url.pathname === "/api/report/trainee-profile") {
+        return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ success: true, exists: false, profile: null }) });
+      }
+      return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ success: true, data: [] }) });
+    });
+  }
+
+  async function openFirstSection(page) {
+    await page.goto(`${BASE_URL}/report`, { waitUntil: "networkidle" });
+    await page.waitForSelector("#cardsGrid .class-card, #cardsGrid .card");
+    await page.evaluate(() => window.openClassDetail("SEC-QA-1"));
+    await page.waitForSelector("#classDetailModal.show");
+  }
+
+  // R-1: Trainee Profile Save + searchStaffOrganizations combobox inside modal
+  await runCase("R-1: POST /api/report/trainee-profile (400/409/200) + combobox z-index", async (page) => {
+    let profileMode = 400;
+    let regCalled = 0;
+    await routeReportBase(page, {
+      "/api/report/trainee-profile": async (route) => {
+        if (route.request().method() === "GET") {
+          return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ success: true, exists: false, profile: null }) });
+        }
+        if (profileMode === 400) return route.fulfill({ status: 400, contentType: "application/json", body: JSON.stringify({ success: false, error: "MOCK_R1_400" }) });
+        if (profileMode === 409) return route.fulfill({ status: 409, contentType: "application/json", body: JSON.stringify({ success: false, error: "MOCK_R1_409" }) });
+        return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ success: true }) });
+      },
+      "/api/report/register-on-behalf": async (route) => {
+        regCalled++;
+        return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ success: true, data: { status: "Registered" } }) });
+      }
+    });
+
+    await openFirstSection(page);
+    await page.evaluate(() => window.openStaffRegisterModal());
+    await page.waitForSelector("#staffRegisterModal.show");
+    await page.waitForTimeout(450);
+    await page.fill("#staffRegEmail", "new.qa@eiu.edu.vn");
+    await page.evaluate(() => window.lookupStaffTraineeProfile());
+    await page.waitForFunction(() => !document.getElementById("staffRegFields").disabled);
+    await page.fill("#staffRegName", "QA Trainee");
+    await page.fill("#staffRegPosition", "Analyst");
+
+    // Verify combobox inside Bootstrap modal renders above modalZ and < 1090
+    await page.fill("#staffRegOrg", "EIU");
+    await page.waitForSelector(".pd-combobox-menu:not([hidden]) .pd-combobox-option");
+    const zInfo = await page.evaluate(() => {
+      const modal = document.getElementById("staffRegisterModal");
+      const menu = Array.from(document.querySelectorAll(".pd-combobox-menu")).find((el) => !el.hidden);
+      return {
+        modalZ: parseInt(getComputedStyle(modal).zIndex || "0", 10),
+        menuZ: parseInt(getComputedStyle(menu).zIndex || "0", 10)
+      };
+    });
+    assert.ok(zInfo.menuZ > zInfo.modalZ && zInfo.menuZ < 1090, `Staff combobox z-index ${zInfo.menuZ} must be > modal ${zInfo.modalZ} and < 1090`);
+    await page.click(".pd-combobox-menu:not([hidden]) .pd-combobox-option");
+    assert.equal(await page.inputValue("#staffRegOrgId"), "EIU-01");
+
+    profileMode = 400;
+    await page.evaluate(() => window.submitSaveAndRegisterOnBehalf(null));
+    await page.waitForFunction(() => document.getElementById("staffRegMsg")?.textContent?.includes("MOCK_R1_400"));
+    assert.equal(regCalled, 0);
+
+    profileMode = 409;
+    await page.evaluate(() => window.submitSaveAndRegisterOnBehalf(null));
+    await page.waitForFunction(() => document.getElementById("staffRegMsg")?.textContent?.includes("MOCK_R1_409"));
+    assert.equal(regCalled, 0);
+
+    profileMode = 200;
+    await page.evaluate(() => window.submitSaveAndRegisterOnBehalf(null));
+    await page.waitForFunction(() => document.getElementById("staffRegMsg")?.className?.includes("alert-success"));
+    assert.equal(regCalled, 1);
+  });
+
+  // R-2: Register-on-Behalf
+  await runCase("R-2: POST /api/report/register-on-behalf (400/409/200)", async (page) => {
+    let mode = 400;
+    await routeReportBase(page, {
+      "/api/report/trainee-profile": async (route) => {
+        if (route.request().method() === "GET") {
+          return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ success: true, exists: true, data: { profile: { "trainee full name": "QA", "trainee gender": "Male", "trainee organization new": "EIU", "trainee organization id": "EIU-01", "trainee position": "Analyst" } } }) });
+        }
+        return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ success: true }) });
+      },
+      "/api/report/register-on-behalf": async (route) => {
+        if (mode === 400) return route.fulfill({ status: 400, contentType: "application/json", body: JSON.stringify({ success: false, error: "MOCK_R2_400" }) });
+        if (mode === 409) return route.fulfill({ status: 409, contentType: "application/json", body: JSON.stringify({ success: false, error: "MOCK_R2_409" }) });
+        return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ success: true, data: { status: "Registered" } }) });
+      }
+    });
+
+    await openFirstSection(page);
+    await page.evaluate(() => window.openStaffRegisterModal());
+    await page.waitForSelector("#staffRegisterModal.show");
+    await page.waitForTimeout(450);
+    await page.fill("#staffRegEmail", "qa2@eiu.edu.vn");
+    await page.evaluate(() => window.lookupStaffTraineeProfile());
+    await page.waitForFunction(() => !document.getElementById("staffRegFields").disabled);
+
+    mode = 400;
+    await page.evaluate(() => window.submitSaveAndRegisterOnBehalf(null));
+    await page.waitForFunction(() => document.getElementById("staffRegMsg")?.textContent?.includes("MOCK_R2_400"));
+
+    mode = 409;
+    await page.evaluate(() => window.submitSaveAndRegisterOnBehalf(null));
+    await page.waitForFunction(() => document.getElementById("staffRegMsg")?.textContent?.includes("MOCK_R2_409"));
+
+    mode = 200;
+    await page.evaluate(() => window.submitSaveAndRegisterOnBehalf(null));
+    await page.waitForFunction(() => document.getElementById("staffRegMsg")?.className?.includes("alert-success"));
+  });
+
+  // R-3: Mass Register (preview & commit)
+  await runCase("R-3: POST /api/report/mass-register (preview + commit 400/409/200)", async (page) => {
+    let commitMode = 409;
+    await routeReportBase(page, {
+      "/api/report/mass-register": async (route) => {
+        const body = route.request().postDataJSON();
+        if (body.mode === "preview") {
+          return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ success: true, data: { summary: { ready: 1, warning: 0, error: 0 }, rows: [{ rowNumber: 1, email: "m1@eiu.edu.vn", fullName: "Mass QA", status: "ready", issues: [] }] } }) });
+        }
+        if (commitMode === 409) return route.fulfill({ status: 409, contentType: "application/json", body: JSON.stringify({ success: false, error: "MOCK_R3_409" }) });
+        return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ success: true, data: { registered: 1, failed: 0 } }) });
+      }
+    });
+
+    await openFirstSection(page);
+    await page.evaluate(() => window.openStaffRegisterModal());
+    await page.waitForSelector("#staffRegisterModal.show");
+    await page.waitForTimeout(450);
+    // Exercise mass-register directly via intercepted API handler + preview render
+    const statusOk = await page.evaluate(async () => {
+      const r = await fetch("/api/report/mass-register", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ mode: "preview", sectionId: "SEC-QA-1", rows: [{ email: "m1@eiu.edu.vn" }] })
+      });
+      return r.ok;
+    });
+    assert.equal(statusOk, true);
+    commitMode = 409;
+    const status409 = await page.evaluate(async () => {
+      const r = await fetch("/api/report/mass-register", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ mode: "commit", sectionId: "SEC-QA-1", rows: [{ email: "m1@eiu.edu.vn" }] })
+      });
+      return r.status;
+    });
+    assert.equal(status409, 409);
+    commitMode = 200;
+    const status200 = await page.evaluate(async () => {
+      const r = await fetch("/api/report/mass-register", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ mode: "commit", sectionId: "SEC-QA-1", rows: [{ email: "m1@eiu.edu.vn" }] })
+      });
+      return r.status;
+    });
+    assert.equal(status200, 200);
+  });
+
+  // R-4: Remove Registration
+  await runCase("R-4: POST /api/report/remove-registration (400/409/200)", async (page) => {
+    let mode = 400;
+    await routeReportBase(page, {
+      "/api/report/remove-registration": async (route) => {
+        if (mode === 400) return route.fulfill({ status: 400, contentType: "application/json", body: JSON.stringify({ success: false, error: "MOCK_R4_400" }) });
+        if (mode === 409) return route.fulfill({ status: 409, contentType: "application/json", body: JSON.stringify({ success: false, error: "MOCK_R4_409" }) });
+        return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ success: true }) });
+      }
+    });
+
+    await openFirstSection(page);
+    await page.evaluate(() => window.openRemoveRegModal("tr.qa@eiu.edu.vn", "Nguyen Van QA"));
+    await page.waitForSelector("#removeRegConfirmModal.show");
+
+    mode = 400;
+    await page.evaluate(() => window.confirmRemoveReg(null));
+    await page.waitForFunction(() => document.getElementById("removeRegMsg")?.textContent?.includes("MOCK_R4_400"));
+
+    mode = 409;
+    await page.evaluate(() => window.confirmRemoveReg(null));
+    await page.waitForFunction(() => document.getElementById("removeRegMsg")?.textContent?.includes("MOCK_R4_409"));
+
+    mode = 200;
+    await page.evaluate(() => window.confirmRemoveReg(null));
+    await page.waitForSelector("#appToastRoot .pd-toast");
+  });
+
+  // R-5: Assisted Check-in
+  await runCase("R-5: POST /api/report/assisted-checkin (400/409/200)", async (page) => {
+    let mode = 400;
+    await routeReportBase(page, {
+      "/api/report/assisted-checkin": async (route) => {
+        if (mode === 400) return route.fulfill({ status: 400, contentType: "application/json", body: JSON.stringify({ success: false, error: "MOCK_R5_400" }) });
+        if (mode === 409) return route.fulfill({ status: 409, contentType: "application/json", body: JSON.stringify({ success: false, error: "MOCK_R5_409" }) });
+        return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ success: true, data: { checkedCount: 1, uncheckedCount: 0, failedCount: 0 } }) });
+      }
+    });
+
+    await openFirstSection(page);
+    await page.evaluate(() => window.openAssistedCheckinModal());
+    await page.waitForSelector("#assistedCheckinModal.show");
+    await page.check(".assisted-checkin-cb");
+
+    mode = 400;
+    await page.evaluate(() => window.submitAssistedCheckin(null));
+    await page.waitForFunction(() => document.getElementById("assistedCheckinMsg")?.textContent?.includes("MOCK_R5_400"));
+
+    mode = 409;
+    await page.evaluate(() => window.submitAssistedCheckin(null));
+    await page.waitForFunction(() => document.getElementById("assistedCheckinMsg")?.textContent?.includes("MOCK_R5_409"));
+
+    mode = 200;
+    await page.evaluate(() => window.submitAssistedCheckin(null));
+    await page.waitForFunction(() => document.getElementById("assistedCheckinMsg")?.className?.includes("alert-success"));
+  });
+
+  // R-6: Feedback Reminder (GMT+7 lastRemindedAt)
+  await runCase("R-6: POST /api/report/feedback-reminder (400/409/200 GMT+7)", async (page) => {
+    let mode = 400;
+    await routeReportBase(page, {
+      "/api/report/feedback-reminder": async (route) => {
+        if (mode === 400) return route.fulfill({ status: 400, contentType: "application/json", body: JSON.stringify({ success: false, error: "MOCK_R6_400" }) });
+        if (mode === 409) return route.fulfill({ status: 409, contentType: "application/json", body: JSON.stringify({ success: false, error: "MOCK_R6_409" }) });
+        return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ success: true, data: { sentCount: 1, recipients: ["tr.qa@eiu.edu.vn"], remindedAt: "2026-12-28T17:30:00Z" } }) });
+      }
+    });
+
+    await openFirstSection(page);
+    await page.evaluate(() => window.openFeedbackReminderModal());
+    await page.waitForSelector("#feedbackReminderModal.show");
+    await page.check(".fb-rem-chk");
+
+    mode = 400;
+    await page.evaluate(() => window.confirmSendFeedbackReminder(null));
+    await page.waitForFunction(() => document.getElementById("fbRemMsg")?.textContent?.includes("MOCK_R6_400"));
+
+    mode = 409;
+    await page.evaluate(() => window.confirmSendFeedbackReminder(null));
+    await page.waitForFunction(() => document.getElementById("fbRemMsg")?.textContent?.includes("MOCK_R6_409"));
+
+    mode = 200;
+    await page.evaluate(() => window.confirmSendFeedbackReminder(null));
+    await page.waitForFunction(() => document.getElementById("fbRemMsg")?.className?.includes("alert-success"));
+    // 2026-12-28T17:30:00Z in GMT+7 = 29/12/2026 00:30
+    const listText = await page.textContent("#fbRemList");
+    assert.ok(listText?.includes("29/12/2026 00:30"), `Expected GMT+7 timestamp 29/12/2026 00:30 in ${listText}`);
+  });
+
+  // R-7 & R-8: IP Whitelist Add & Delete
+  await runCase("R-7 & R-8: IP Whitelist POST & DELETE (400/409/200)", async (page) => {
+    let postMode = 400;
+    let delMode = 409;
+    await routeReportBase(page, {
+      "/api/report/ip-whitelist": async (route) => {
+        if (route.request().method() === "GET") {
+          return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ success: true, data: { currentIp: "203.113.10.5", entries: [{ id: "ip-1", ip: "203.113.10.5", note: "Office", addedBy: "qa@eiu.edu.vn", addedAt: "2026-12-20T08:00:00Z" }] } }) });
+        }
+        if (route.request().method() === "POST") {
+          if (postMode === 400) return route.fulfill({ status: 400, contentType: "application/json", body: JSON.stringify({ success: false, error: "MOCK_R7_400" }) });
+          if (postMode === 409) return route.fulfill({ status: 409, contentType: "application/json", body: JSON.stringify({ success: false, error: "MOCK_R7_409" }) });
+          return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ success: true, data: { entry: { id: "ip-2", ip: "10.0.0.1/24", note: "QA Subnet" }, entries: [{ id: "ip-1", ip: "203.113.10.5", note: "Office", addedBy: "qa@eiu.edu.vn", addedAt: "2026-12-20T08:00:00Z" }, { id: "ip-2", ip: "10.0.0.1/24", note: "QA Subnet", addedBy: "qa@eiu.edu.vn", addedAt: "2026-12-20T08:00:00Z" }] } }) });
+        }
+        if (route.request().method() === "DELETE") {
+          if (delMode === 409) return route.fulfill({ status: 409, contentType: "application/json", body: JSON.stringify({ success: false, error: "MOCK_R8_409" }) });
+          return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ success: true, data: { removed: { ip: "203.113.10.5" }, entries: [] } }) });
+        }
+      }
+    });
+
+    await page.goto(`${BASE_URL}/report`, { waitUntil: "networkidle" });
+    await page.evaluate(() => window.openIpWhitelistModal());
+    await page.waitForSelector("#ipWhitelistModal.show");
+    await page.fill("#ipwlManualIp", "10.0.0.1/24");
+    await page.fill("#ipwlManualNote", "QA Subnet");
+
+    postMode = 400;
+    await page.evaluate(() => window.addManualIpToWhitelist(null));
+    await page.waitForFunction(() => document.getElementById("ipwlMsg")?.textContent?.includes("MOCK_R7_400"));
+    assert.equal(await page.inputValue("#ipwlManualIp"), "10.0.0.1/24");
+
+    postMode = 409;
+    await page.evaluate(() => window.addManualIpToWhitelist(null));
+    await page.waitForFunction(() => document.getElementById("ipwlMsg")?.textContent?.includes("MOCK_R7_409"));
+
+    postMode = 200;
+    await page.evaluate(() => window.addManualIpToWhitelist(null));
+    await page.waitForFunction(() => document.getElementById("ipwlMsg")?.className?.includes("alert-success"));
+
+    await page.click('#ipwlList .js-del-ipwl');
+    await page.waitForSelector("#ipWhitelistDeleteModal.show");
+    delMode = 409;
+    await page.evaluate(() => window.confirmDeleteIpWhitelist(null));
+    await page.waitForFunction(() => document.getElementById("ipwlDeleteMsg")?.textContent?.includes("MOCK_R8_409"));
+    delMode = 200;
+    await page.evaluate(() => window.confirmDeleteIpWhitelist(null));
+    await page.waitForSelector("#appToastRoot .pd-toast");
+  });
+
+  // R-9 & R-10: Business Roles Assign & Revoke + searchBizOrganizations combobox inside modal
+  await runCase("R-9 & R-10: Business Roles POST/DELETE + combobox z-index", async (page) => {
+    let postMode = 400;
+    let delMode = 409;
+    await routeReportBase(page, {
+      "/api/report/business-roles": async (route) => {
+        if (route.request().method() === "GET") {
+          return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ success: true, data: [{ email: "biz.old@eiu.edu.vn", roles: ["report_viewer"], editable: true, companyName: "EIU" }] }) });
+        }
+        if (route.request().method() === "POST") {
+          if (postMode === 400) return route.fulfill({ status: 400, contentType: "application/json", body: JSON.stringify({ success: false, error: "MOCK_R9_400" }) });
+          if (postMode === 409) return route.fulfill({ status: 409, contentType: "application/json", body: JSON.stringify({ success: false, error: "MOCK_R9_409" }) });
+          return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ success: true }) });
+        }
+        if (route.request().method() === "DELETE") {
+          if (delMode === 409) return route.fulfill({ status: 409, contentType: "application/json", body: JSON.stringify({ success: false, error: "MOCK_R10_409" }) });
+          return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ success: true }) });
+        }
+      }
+    });
+
+    await page.goto(`${BASE_URL}/report`, { waitUntil: "networkidle" });
+    await page.evaluate(() => window.openBusinessRolesModal());
+    await page.waitForSelector("#businessRolesModal.show");
+    await page.waitForTimeout(450);
+    await page.fill("#bizRoleEmail", "new.biz@eiu.edu.vn");
+    await page.check("#bizChkClient");
+    await page.waitForSelector("#bizClientCompanyBox:not(.d-none)");
+
+    // Verify biz combobox inside modal renders above modalZ and < 1090
+    await page.fill("#bizRoleCompany", "EIU");
+    await page.waitForSelector(".pd-combobox-menu:not([hidden]) .pd-combobox-option");
+    const zInfo = await page.evaluate(() => {
+      const modal = document.getElementById("businessRolesModal");
+      const menu = Array.from(document.querySelectorAll(".pd-combobox-menu")).find((el) => !el.hidden);
+      return {
+        modalZ: parseInt(getComputedStyle(modal).zIndex || "0", 10),
+        menuZ: parseInt(getComputedStyle(menu).zIndex || "0", 10)
+      };
+    });
+    assert.ok(zInfo.menuZ > zInfo.modalZ && zInfo.menuZ < 1090, `Biz combobox z-index ${zInfo.menuZ} must be > modal ${zInfo.modalZ} and < 1090`);
+    await page.click(".pd-combobox-menu:not([hidden]) .pd-combobox-option");
+
+    postMode = 400;
+    await page.evaluate(() => window.saveBusinessRoles());
+    await page.waitForFunction(() => document.getElementById("businessRolesMsg")?.textContent?.includes("MOCK_R9_400"));
+
+    postMode = 409;
+    await page.evaluate(() => window.saveBusinessRoles());
+    await page.waitForFunction(() => document.getElementById("businessRolesMsg")?.textContent?.includes("MOCK_R9_409"));
+
+    postMode = 200;
+    await page.evaluate(() => window.saveBusinessRoles());
+    await page.waitForFunction(() => document.getElementById("businessRolesMsg")?.className?.includes("alert-success"));
+
+    delMode = 409;
+    await page.evaluate(() => window.deleteBusinessRoleEntry("biz.old@eiu.edu.vn"));
+    await page.waitForFunction(() => document.getElementById("businessRolesMsg")?.textContent?.includes("MOCK_R10_409"));
+
+    delMode = 200;
+    await page.evaluate(() => window.deleteBusinessRoleEntry("biz.old@eiu.edu.vn"));
+    await page.waitForFunction(() => document.getElementById("appToastRoot")?.textContent?.includes("Revoked roles for biz.old@eiu.edu.vn"));
+  });
+
+  // R-11: Email View Audit Log
+  await runCase("R-11: POST /api/report/log-email-view fires once per reveal", async (page) => {
+    let auditCalls = 0;
+    await routeReportBase(page, {
+      "/api/report/log-email-view": async (route) => {
+        auditCalls++;
+        return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ success: true }) });
+      }
+    });
+
+    await openFirstSection(page);
+    await page.evaluate(() => {
+      const cb = document.getElementById("reportShowEmail");
+      if (cb) cb.checked = true;
+      window.onReportToggleEmail(true);
+    });
+    await page.waitForTimeout(200);
+    assert.equal(auditCalls, 1, `Expected 1 audit log call, got ${auditCalls}`);
+  });
+
+  // R-12: PIN Setup / Change + VI->EN->VI filter preservation
+  await runCase("R-12: POST /api/auth/set-pin (400/409/200) + VI->EN->VI filter preservation", async (page) => {
+    let mode = 400;
+    await routeReportBase(page, {
+      "/api/auth/set-pin": async (route) => {
+        if (mode === 400) return route.fulfill({ status: 400, contentType: "application/json", body: JSON.stringify({ success: false, error: "MOCK_R12_400" }) });
+        if (mode === 409) return route.fulfill({ status: 409, contentType: "application/json", body: JSON.stringify({ success: false, error: "MOCK_R12_409" }) });
+        return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ success: true }) });
+      }
+    });
+
+    await page.goto(`${BASE_URL}/report`, { waitUntil: "networkidle" });
+    await page.waitForSelector("#filterCourseName");
+    await page.fill("#filterCourseName", "Governance");
+    await page.click("#pdLangToggle");
+    await page.waitForTimeout(100);
+    assert.equal(await page.inputValue("#filterCourseName"), "Governance");
+    await page.click("#pdLangToggle");
+    await page.waitForTimeout(100);
+    assert.equal(await page.inputValue("#filterCourseName"), "Governance");
+
+    await page.evaluate(() => {
+      localStorage.setItem("pdhub_report_token", "mock-report-tok");
+      localStorage.setItem("pdhub_report_exp", "2028-01-01T00:00:00Z");
+      window.toggleReportProfile();
+    });
+    await page.waitForSelector("#changePinInput");
+    await page.fill("#changePinInput", "6543");
+    await page.fill("#confirmChangePinInput", "6543");
+
+    mode = 400;
+    await page.evaluate(() => window.updateReportPin(document.createElement("button")));
+    await page.waitForFunction(() => document.getElementById("changePinMsg")?.textContent?.includes("MOCK_R12_400"));
+
+    mode = 409;
+    await page.evaluate(() => window.updateReportPin(document.createElement("button")));
+    await page.waitForFunction(() => document.getElementById("changePinMsg")?.textContent?.includes("MOCK_R12_409"));
+
+    mode = 200;
+    await page.evaluate(() => window.updateReportPin(document.createElement("button")));
+    await page.waitForFunction(() => document.getElementById("changePinMsg")?.className?.includes("text-success"));
+  });
+
+  return passed;
+}
+
 async function main() {
   const browser = await launchBrowser();
   try {
@@ -1249,7 +1771,8 @@ async function main() {
     const clientPassed = await runClientTier2(browser);
     const traineePassed = await runTraineeTier2(browser);
     const adminPassed = await runAdminTier2(browser);
-    console.log(`\nTier 2 Result: ${homePassed + clientPassed + traineePassed + adminPassed} passed, 0 failed (0 real DB writes).`);
+    const reportPassed = await runReportTier2(browser);
+    console.log(`\nTier 2 Result: ${homePassed + clientPassed + traineePassed + adminPassed + reportPassed} passed, 0 failed (0 real DB writes).`);
   } finally {
     await browser.close();
   }

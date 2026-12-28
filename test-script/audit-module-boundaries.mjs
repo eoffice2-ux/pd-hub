@@ -16,9 +16,7 @@ const KNOWN_PORTALS = ["home", "trainee", "client", "report", "admin", "pd"];
 // New files (especially /pd/) have ZERO exemptions.
 const LEGACY_ALLOWLIST = {
   bannedDuplicate: new Set([]),
-  cssZIndex: new Set([
-    "public/css/portal-report.css"
-  ]),
+  cssZIndex: new Set([]),
   modalMount: new Set([])
 };
 
@@ -32,7 +30,7 @@ const THRESHOLDS = {
   maxWindowExports: 72,
   maxInlineHandlers: 81,
   maxBootstrapJsTags: 1,
-  maxIndigoHex: 7,
+  maxIndigoHex: 0,
   maxPortalJsLines: 600
 };
 

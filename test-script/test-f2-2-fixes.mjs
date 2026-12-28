@@ -93,12 +93,17 @@ await test("portal-admin.css: mobile button rule scoped to main button", () => {
   assert.equal(/^\s*button:not\(\.close-btn\):not\(\.copy-btn\):not\(\.dev-nav-item\)/m.test(css), false);
 });
 
-await test("report/main.js: lastRemindedAt formatting specifies Asia/Ho_Chi_Minh", () => {
+await test("report/main.js: lastRemindedAt formatting pins Asia/Ho_Chi_Minh via formatVnDateTime", () => {
   const js = fs.readFileSync("public/js/report/main.js", "utf8");
+  const dateFmt = fs.readFileSync("public/js/shared/date-format.js", "utf8");
+  assert.ok(dateFmt.includes('VN_TIMEZONE = "Asia/Ho_Chi_Minh"'), "date-format.js must pin Asia/Ho_Chi_Minh");
   const idx = js.indexOf("sec.lastRemindedAt");
   assert.ok(idx !== -1);
-  const slice = js.slice(idx, idx + 220);
-  assert.ok(slice.includes("Asia/Ho_Chi_Minh"), "lastRemindedAt must pin Asia/Ho_Chi_Minh");
+  const slice = js.slice(Math.max(0, idx - 30), idx + 220);
+  assert.ok(
+    slice.includes("Asia/Ho_Chi_Minh") || slice.includes("formatVnDateTime(sec.lastRemindedAt)"),
+    "lastRemindedAt must pin Asia/Ho_Chi_Minh directly or via formatVnDateTime"
+  );
 });
 
 await test("client/index.html: <main> and </main> nesting is balanced around #viewPersonal", () => {

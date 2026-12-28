@@ -1,16 +1,29 @@
+import { formatVnDateTime } from "/js/shared/date-format.js";
 import { escapeHtml } from "/js/shared/dom.js";
 import { initScrollReveal } from "/js/shared/scroll-reveal.js";
 import { sendAccessLog } from "/js/shared/access-log.js";
 import { generateQrSvg } from "/js/shared/qr.js";
-import { t, applyI18n } from "/js/shared/i18n.js";
+import { t, applyI18n, onLangChange } from "/js/shared/i18n.js";
+import { createCombobox } from "/js/shared/ui/combobox.js";
 import "/js/shared/i18n-report.js";
+import {
+  REPORT_TOKEN_KEY,
+  REPORT_EMAIL_KEY,
+  REPORT_ROLE_KEY,
+  getReportToken,
+  setReportSession,
+  clearReportSession,
+  notifyToast,
+  reportGet,
+  reportPost,
+  reportDelete
+} from "./state.js";
 
 applyI18n();
-
-const REPORT_TOKEN_KEY = "pdhub_report_token";
-const REPORT_EXP_KEY = "pdhub_report_exp";
-const REPORT_EMAIL_KEY = "pdhub_report_email";
-const REPORT_ROLE_KEY = "pdhub_report_role";
+// Preserve active section filters & unsaved inputs across VI <-> EN toggles
+onLangChange(() => {
+  applyI18n();
+});
 
 let allSectionsData = [];
 let currentFilter = "all";
@@ -22,60 +35,8 @@ let livePermissions = {
   classroom_checkin_reminder: false,
   assign_business_roles: false
 };
-
-function getReportToken() {
-  let token = localStorage.getItem(REPORT_TOKEN_KEY) || sessionStorage.getItem(REPORT_TOKEN_KEY) || "";
-  let expStr = localStorage.getItem(REPORT_EXP_KEY) || sessionStorage.getItem(REPORT_EXP_KEY) || "";
-  let exp = Date.parse(expStr);
-
-  // Self-healing fallback: if legacy key missing/expired but OAuth session token exists
-  if (!token || !exp || exp <= Date.now()) {
-    const fallbackToken = localStorage.getItem("sessionToken") || localStorage.getItem("adminSessionToken") || "";
-    const userRolesJson = localStorage.getItem("userRoles") || "[]";
-    let roles = [];
-    try { roles = JSON.parse(userRolesJson); } catch (_) {}
-
-    if (fallbackToken && (roles.includes("report_viewer") || roles.includes("pdadmin") || roles.includes("admin") || roles.includes("super_user"))) {
-      token = fallbackToken;
-      const email = localStorage.getItem("userEmail") || localStorage.getItem("adminEmail") || "";
-      const expIso = new Date(Date.now() + 8 * 3600 * 1000).toISOString();
-      setReportSession({
-        token,
-        expiresAt: expIso,
-        email,
-        role: roles.includes("super_user") ? "super_user" : roles.includes("admin") ? "admin" : roles.includes("pdadmin") ? "pdadmin" : "report_viewer"
-      });
-      return token;
-    }
-
-    return "";
-  }
-  return token;
-}
-
-function setReportSession(data) {
-  localStorage.setItem(REPORT_TOKEN_KEY, data.token || "");
-  localStorage.setItem(REPORT_EXP_KEY, data.expiresAt || "");
-  localStorage.setItem(REPORT_EMAIL_KEY, data.email || "");
-  localStorage.setItem(REPORT_ROLE_KEY, data.role || "report_viewer");
-  if (window.syncMultiPortalSession) {
-    try { window.syncMultiPortalSession(data); } catch (_) {}
-  }
-}
-
-function clearReportSession() {
-  if (window.clearMultiPortalSession) {
-    try { window.clearMultiPortalSession(); } catch (_) {}
-  }
-  localStorage.removeItem(REPORT_TOKEN_KEY);
-  localStorage.removeItem(REPORT_EXP_KEY);
-  localStorage.removeItem(REPORT_EMAIL_KEY);
-  localStorage.removeItem(REPORT_ROLE_KEY);
-  sessionStorage.removeItem(REPORT_TOKEN_KEY);
-  sessionStorage.removeItem(REPORT_EXP_KEY);
-  sessionStorage.removeItem(REPORT_EMAIL_KEY);
-  sessionStorage.removeItem(REPORT_ROLE_KEY);
-}
+let staffOrgCombo = null;
+let bizOrgCombo = null;
 
 function logoutReport() {
   clearReportSession();
@@ -202,14 +163,10 @@ async function sendOtp(btn) {
   btn.innerText = "Checking...";
 
   try {
-    const checkRes = await fetch(
-      "/api/auth/access-type?email=" +
-        encodeURIComponent(email) +
-        "&portal=report",
+    const json = await reportGet(
+      "/api/auth/access-type?email=" + encodeURIComponent(email) + "&portal=report",
+      { retryAuth: false }
     );
-    const json = await checkRes.json().catch(() => ({}));
-    if (!checkRes.ok || !json.success)
-      throw new Error(json.error || "Access check failed.");
 
     if (json.data && json.data.hasPin) {
       document.getElementById("stepEmail").classList.add("hidden");
@@ -243,14 +200,7 @@ async function requestReportOtp(email, btn, originalText) {
     btn.innerText = "Sending...";
   }
   try {
-    const res = await fetch("/api/admin/auth/send-otp", {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ email }),
-    });
-    const json = await res.json().catch(() => ({}));
-    if (!res.ok || !json.success)
-      throw new Error(json.error || "Gửi OTP thất bại.");
+    await reportPost("/api/admin/auth/send-otp", { email }, { retryAuth: false });
 
     document.getElementById("stepEmail").classList.add("hidden");
     document.getElementById("stepChoice").classList.add("hidden");
@@ -281,13 +231,12 @@ async function submitReportPin(btn) {
   btn.innerText = "Verifying...";
 
   try {
-    const res = await fetch("/api/auth/verify-pin", {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ email, pin, portal: "report" }),
-    });
-    const json = await res.json().catch(() => ({}));
-    if (!res.ok || !json.success || !json.data || !json.data.ok) {
+    const json = await reportPost(
+      "/api/auth/verify-pin",
+      { email, pin, portal: "report" },
+      { retryAuth: false }
+    );
+    if (!json.data || !json.data.ok) {
       throw new Error(json.error || "Mã PIN không chính xác.");
     }
 
@@ -317,16 +266,11 @@ async function verifyOtp(btn) {
   btn.innerText = "Đang xác thực...";
 
   try {
-    const res = await fetch("/api/admin/auth/verify-otp", {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ email, otp }),
-    });
-    const json = await res.json().catch(() => ({}));
-    if (!res.ok || !json.success)
-      throw new Error(
-        json.error || "Mã xác thực không đúng hoặc đã hết hạn.",
-      );
+    const json = await reportPost(
+      "/api/admin/auth/verify-otp",
+      { email, otp },
+      { retryAuth: false }
+    );
 
     const data = json.data || {};
     setReportSession(data);
@@ -388,17 +332,7 @@ async function processReportPinFirst(btn) {
   btn.innerText = "Saving...";
 
   try {
-    const res = await fetch("/api/auth/set-pin", {
-      method: "POST",
-      headers: {
-        "content-type": "application/json",
-        Authorization: "Bearer " + token,
-      },
-      body: JSON.stringify({ pin }),
-    });
-    const json = await res.json().catch(() => ({}));
-    if (!res.ok || !json.success)
-      throw new Error(json.error || "Set PIN failed.");
+    await reportPost("/api/auth/set-pin", { pin }, { headers: { Authorization: "Bearer " + token } });
 
     const modalEl = document.getElementById("setupPinModal");
     const modalInstance = bootstrap.Modal.getInstance(modalEl);
@@ -456,22 +390,13 @@ async function updateReportPin(btn) {
   btn.innerText = "Saving...";
 
   try {
-    const res = await fetch("/api/auth/set-pin", {
-      method: "POST",
-      headers: {
-        "content-type": "application/json",
-        Authorization: "Bearer " + token,
-      },
-      body: JSON.stringify({ pin }),
-    });
-    const json = await res.json().catch(() => ({}));
-    if (!res.ok || !json.success)
-      throw new Error(json.error || "Update PIN failed.");
+    await reportPost("/api/auth/set-pin", { pin }, { headers: { Authorization: "Bearer " + token } });
 
     if (msgEl) {
       msgEl.className = "small mt-2 text-success fw-bold";
       msgEl.textContent = "Đổi PIN thành công!";
     }
+    notifyToast("Đổi PIN thành công!", "success");
     document.getElementById("changePinInput").value = "";
     document.getElementById("confirmChangePinInput").value = "";
   } catch (err) {
@@ -525,26 +450,16 @@ async function loginWithDebugToken() {
 
   showLoader(true, "Đang xác thực Token...");
   try {
-    const res = await fetch("/api/admin/status", {
-      headers: { "x-debug-token": token },
-    });
-    const json = await res.json().catch(() => ({}));
-    if (!res.ok || !json.success)
-      throw new Error(json.error || "Token không hợp lệ.");
+    await reportGet("/api/admin/status", { headers: { "x-debug-token": token }, retryAuth: false });
 
     // Record audit log for debug token usage
-    fetch("/api/log/access", {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({
-        page: "report",
-        scope: "debug_token_auth",
-        email: "debug@pdhub",
-        path: location.pathname,
-        detail: "Emergency DEBUG_TOKEN used on report dashboard",
-      }),
-      keepalive: true,
-    }).catch(() => {});
+    reportPost("/api/log/access", {
+      page: "report",
+      scope: "debug_token_auth",
+      email: "debug@pdhub",
+      path: location.pathname,
+      detail: "Emergency DEBUG_TOKEN used on report dashboard"
+    }, { keepalive: true, retryAuth: false }).catch(() => {});
 
     // Save mock session exp
     setReportSession({
@@ -565,31 +480,10 @@ async function loginWithDebugToken() {
 // Load Report Data
 async function loadReportData(retriedCookie = false, loadingText = "Đang tải danh sách lớp học...") {
   showLoader(true, loadingText || "Đang tải danh sách lớp học...");
-  const token = retriedCookie ? "" : getReportToken();
-
   try {
-    const res = await fetch("/api/report/report-data", {
-      credentials: "same-origin",
-      headers: token ? { Authorization: "Bearer " + token } : {},
+    const json = await reportGet("/api/report/report-data", {
+      headers: retriedCookie ? {} : undefined
     });
-    if (res.status === 401) {
-      if (token && !retriedCookie) {
-        try {
-          const meRes = await fetch("/api/auth/me", { credentials: "same-origin" });
-          const me = await meRes.json().catch(() => ({}));
-          if (me?.authenticated && me.email) {
-            localStorage.removeItem(REPORT_TOKEN_KEY);
-            return await loadReportData(true, loadingText);
-          }
-        } catch (_) {}
-      }
-      clearReportSession();
-      window.location.replace("/?next=" + encodeURIComponent(window.location.pathname + window.location.search));
-      return;
-    }
-    const json = await res.json().catch(() => ({}));
-    if (!res.ok || !json.success)
-      throw new Error(json.error || "Không thể tải dữ liệu báo cáo.");
 
     allSectionsData = json.data || [];
     if (json.permissions) {
@@ -1385,14 +1279,7 @@ async function resendReportOtp() {
   btn.disabled = true;
   btn.innerText = "Sending...";
   try {
-    const res = await fetch("/api/admin/auth/send-otp", {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ email }),
-    });
-    const json = await res.json().catch(() => ({}));
-    if (!res.ok || !json.success)
-      throw new Error(json.error || "Failed to resend OTP.");
+    await reportPost("/api/admin/auth/send-otp", { email }, { retryAuth: false });
     showLoginMsg("OTP resent. Check your email.", "ok");
     startReportOtpTimer();
   } catch (err) {
@@ -1413,14 +1300,7 @@ async function refreshClassDetail(btnEl) {
     btn.innerHTML = `<i class="fas fa-spinner fa-spin me-1"></i>Refreshing...`;
   }
   try {
-    const token = getReportToken();
-    if (!token) throw new Error("Session expired. Please log in again.");
-    const res = await fetch("/api/report/report-data", {
-      headers: { Authorization: "Bearer " + token },
-    });
-    const json = await res.json().catch(() => ({}));
-    if (!res.ok || !json.success)
-      throw new Error(json.error || "Failed to reload report data.");
+    const json = await reportGet("/api/report/report-data");
 
     allSectionsData = json.data || [];
     if (json.permissions) {
@@ -1621,18 +1501,10 @@ function logEmailReveal(action = "show") {
   if (currentSessionLoggedReveals.has(revealKey)) return;
   currentSessionLoggedReveals.add(revealKey);
 
-  const token = getReportToken();
-  fetch("/api/report/log-email-view", {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      ...(token ? { Authorization: "Bearer " + token } : {})
-    },
-    body: JSON.stringify({
-      sectionId: currentModalSection.sectionId,
-      mappingId: selectedMappingId,
-      action
-    })
+  reportPost("/api/report/log-email-view", {
+    sectionId: currentModalSection.sectionId,
+    mappingId: selectedMappingId,
+    action
   }).catch((err) => console.warn("Failed to log email view:", err));
 }
 
@@ -1731,7 +1603,7 @@ function renderReportTab() {
     `;
   }).join("") || '<div class="text-muted small">Lớp học này chưa cấu hình đợt khảo sát.</div>';
 
-  const nowVN = new Date().toLocaleString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh", hour12: false });
+  const nowVN = formatVnDateTime(new Date());
 
   const html = `
     <!-- Report Header -->
@@ -1844,14 +1716,7 @@ async function loadReportFeedbackSummary(forceReload = false) {
   }
 
   try {
-    const token = getReportToken();
-    const res = await fetch(`/api/report/feedback-summary?sectionId=${encodeURIComponent(sectionId)}`, {
-      headers: token ? { Authorization: "Bearer " + token } : {}
-    });
-    const json = await res.json().catch(() => ({}));
-    if (!res.ok || !json.success) {
-      throw new Error(json.error || "Không thể tải chi tiết khảo sát.");
-    }
+    const json = await reportGet(`/api/report/feedback-summary?sectionId=${encodeURIComponent(sectionId)}`);
 
     currentFeedbackSummary = json.data;
 
@@ -2390,6 +2255,8 @@ const bootReportPortal = () => {
       loadReportFeedbackSummary();
     });
   }
+  initStaffOrgCombobox();
+  initBizOrgCombobox();
   checkAutoLogin();
 };
 if (document.readyState === "loading") {
@@ -2456,10 +2323,7 @@ function applyStaffToolbarPermissions(sec) {
 
   if (badge) {
     if (sec?.lastRemindedAt) {
-      const dt = new Date(sec.lastRemindedAt);
-      const formatted = Number.isNaN(dt.getTime())
-        ? String(sec.lastRemindedAt)
-        : dt.toLocaleString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh", hour12: false });
+      const formatted = formatVnDateTime(sec.lastRemindedAt) || String(sec.lastRemindedAt);
       badge.textContent = `Đã nhắc lúc ${formatted}`;
       badge.classList.remove("hidden");
     } else {
@@ -2489,6 +2353,14 @@ function bindStackedModalLayering(modalEl) {
     if (backdrops.length > 1) {
       backdrops[backdrops.length - 1].style.zIndex = "1060";
     }
+    ["classDetailModal", "ipWhitelistModal"].forEach((parentId) => {
+      if (modalEl.id === parentId) return;
+      const parentEl = document.getElementById(parentId);
+      const inst = parentEl && window.bootstrap?.Modal?.getInstance(parentEl);
+      if (parentEl?.classList.contains("show") && inst?._focustrap?.deactivate) {
+        inst._focustrap.deactivate();
+      }
+    });
   });
   modalEl.addEventListener("hidden.bs.modal", () => {
     const detailEl = document.getElementById("classDetailModal");
@@ -2496,6 +2368,13 @@ function bindStackedModalLayering(modalEl) {
     if (detailEl?.classList.contains("show") || ipwlEl?.classList.contains("show")) {
       document.body.classList.add("modal-open");
     }
+    [detailEl, ipwlEl].forEach((parentEl) => {
+      if (!parentEl || parentEl.id === modalEl.id || !parentEl.classList.contains("show")) return;
+      const inst = window.bootstrap?.Modal?.getInstance(parentEl);
+      if (inst?._focustrap?.activate) {
+        inst._focustrap.activate();
+      }
+    });
   });
 }
 
@@ -2556,13 +2435,7 @@ async function lookupStaffTraineeProfile() {
   const lookupBtn = document.getElementById("btnStaffLookup");
   if (lookupBtn) lookupBtn.disabled = true;
   try {
-    const token = getReportToken();
-    const res = await fetch(`/api/report/trainee-profile?email=${encodeURIComponent(email)}`, {
-      credentials: "same-origin",
-      headers: token ? { Authorization: `Bearer ${token}` } : {},
-    });
-    const json = await res.json();
-    if (!res.ok || !json.success) throw new Error(json?.error || "Lookup failed.");
+    const json = await reportGet(`/api/report/trainee-profile?email=${encodeURIComponent(email)}`);
     const p = json.data?.profile;
     staffRegLookedUpEmail = email;
     setStaffRegUnlocked(true);
@@ -2600,40 +2473,38 @@ async function lookupStaffTraineeProfile() {
   }
 }
 
+function initStaffOrgCombobox() {
+  const input = document.getElementById("staffRegOrg");
+  if (!input || staffOrgCombo) return;
+  input.addEventListener("input", () => {
+    const orgIdEl = document.getElementById("staffRegOrgId");
+    if (orgIdEl) orgIdEl.value = "";
+  });
+  staffOrgCombo = createCombobox(input, {
+    labelKey: "label",
+    valueKey: "id",
+    allowOtherValues: true,
+    minQueryLength: 2,
+    debounceMs: 220,
+    loadingText: "Searching organizations...",
+    emptyText: "No matching organizations.",
+    fetchItems: async (q) => {
+      const json = await reportGet(`/api/trainee/organizations/search?q=${encodeURIComponent(q)}`);
+      const items = (Array.isArray(json?.data) ? json.data : []).slice(0, 12).map((o) => ({
+        id: String(o.id || "").trim(),
+        label: String(o.nameVn || o.name || o.nameEn || o.id || "").trim()
+      }));
+      return { items };
+    },
+    renderOption: (o, idx) =>
+      `<li class="pd-combobox-option" role="option" data-idx="${idx}" aria-selected="false">${escapeHtml(o.label)} <span class="text-muted">(${escapeHtml(o.id)})</span></li>`,
+    onSelect: (_val, item) => selectStaffOrg(item.label, item.id)
+  });
+}
+
 function searchStaffOrganizations(query) {
-  const resultsEl = document.getElementById("staffRegOrgResults");
-  const orgIdEl = document.getElementById("staffRegOrgId");
-  if (orgIdEl) orgIdEl.value = "";
-  if (!resultsEl) return;
-  const q = String(query || "").trim();
-  if (q.length < 2) {
-    resultsEl.classList.add("d-none");
-    resultsEl.innerHTML = "";
-    return;
-  }
-  clearTimeout(staffOrgSearchTimer);
-  staffOrgSearchTimer = setTimeout(async () => {
-    try {
-      const res = await fetch(`/api/trainee/organizations/search?q=${encodeURIComponent(q)}`, {
-        credentials: "same-origin"
-      });
-      const json = await res.json();
-      const rows = Array.isArray(json?.data) ? json.data : [];
-      if (rows.length === 0) {
-        resultsEl.classList.add("d-none");
-        resultsEl.innerHTML = "";
-        return;
-      }
-      resultsEl.innerHTML = rows.slice(0, 12).map((o) => {
-        const name = String(o.nameVn || o.name || o.nameEn || o.id || "").trim();
-        const id = String(o.id || "").trim();
-        return `<button type="button" class="list-group-item list-group-item-action py-1 px-2 small" onclick="selectStaffOrg('${escapeHtml(name).replace(/'/g, "\\'")}', '${escapeHtml(id).replace(/'/g, "\\'")}')">${escapeHtml(name)} <span class="text-muted">(${escapeHtml(id)})</span></button>`;
-      }).join("");
-      resultsEl.classList.remove("d-none");
-    } catch (_) {
-      resultsEl.classList.add("d-none");
-    }
-  }, 220);
+  initStaffOrgCombobox();
+  void query;
 }
 
 function selectStaffOrg(name, id) {
@@ -2643,6 +2514,7 @@ function selectStaffOrg(name, id) {
   if (orgEl) orgEl.value = name;
   if (orgIdEl) orgIdEl.value = id;
   if (resultsEl) resultsEl.classList.add("d-none");
+  staffOrgCombo?.close();
 }
 
 async function submitSaveAndRegisterOnBehalf(btn) {
@@ -2668,43 +2540,29 @@ async function submitSaveAndRegisterOnBehalf(btn) {
 
   if (btn) btn.disabled = true;
   try {
-    const token = getReportToken();
-    const profRes = await fetch("/api/report/trainee-profile", {
-      method: "POST",
-      credentials: "same-origin",
-      headers: {
-        "content-type": "application/json",
-        ...(token ? { Authorization: `Bearer ${token}` } : {}),
-      },
-      body: JSON.stringify({
-        email,
-        fullName,
-        phone: phone || "N/A",
-        gender,
-        organization,
-        organizationId,
-        position
-      }),
+    await reportPost("/api/report/trainee-profile", {
+      email,
+      fullName,
+      phone: phone || "N/A",
+      gender,
+      organization,
+      organizationId,
+      position
     });
-    const profJson = await profRes.json();
-    if (!profRes.ok || !profJson.success) throw new Error(profJson?.error || "Failed to save profile.");
 
-    const regRes = await fetch("/api/report/register-on-behalf", {
-      method: "POST",
-      credentials: "same-origin",
-      headers: {
-        "content-type": "application/json",
-        ...(token ? { Authorization: `Bearer ${token}` } : {}),
-      },
-      body: JSON.stringify({ email, sectionId, overrideCapacity: true, overrideWindow: true }),
+    const regJson = await reportPost("/api/report/register-on-behalf", {
+      email,
+      sectionId,
+      overrideCapacity: true,
+      overrideWindow: true
     });
-    const regJson = await regRes.json();
-    if (!regRes.ok || !regJson.success) throw new Error(regJson?.error || "Registration failed.");
 
     const emailNote = regJson.data?.emailSkippedReason === "section_ended"
       ? " (Không gửi email vì lớp đã kết thúc)"
       : (regJson.data?.emailSent ? " (Đã gửi email xác nhận)" : "");
-    showStaffModalMsg("staffRegMsg", `Đã lưu & đăng ký ${email} (${regJson.data?.status || "Success"})${emailNote}.`, "success");
+    const okMsg = `Đã lưu & đăng ký ${email} (${regJson.data?.status || "Success"})${emailNote}.`;
+    showStaffModalMsg("staffRegMsg", okMsg, "success");
+    notifyToast(okMsg, "success");
     await loadReportData(false, "Đang cập nhật dữ liệu lớp học...");
     const refreshed = allSectionsData.find((s) => s.sectionId === sectionId);
     if (refreshed) openClassDetail(refreshed.sectionId);
@@ -2763,18 +2621,11 @@ async function handleMassRegisterFile(input) {
       };
     });
 
-    const token = getReportToken();
-    const res = await fetch("/api/report/mass-register", {
-      method: "POST",
-      credentials: "same-origin",
-      headers: {
-        "content-type": "application/json",
-        ...(token ? { Authorization: `Bearer ${token}` } : {}),
-      },
-      body: JSON.stringify({ mode: "preview", sectionId, rows: normalized })
+    const json = await reportPost("/api/report/mass-register", {
+      mode: "preview",
+      sectionId,
+      rows: normalized
     });
-    const json = await res.json();
-    if (!res.ok || !json.success) throw new Error(json?.error || "Preview failed.");
 
     massRegPreviewData = json.data;
     renderMassRegPreviewTable();
@@ -2866,27 +2717,18 @@ async function submitMassRegister(btn) {
   }
   if (btn) btn.disabled = true;
   try {
-    const token = getReportToken();
-    const res = await fetch("/api/report/mass-register", {
-      method: "POST",
-      credentials: "same-origin",
-      headers: {
-        "content-type": "application/json",
-        ...(token ? { Authorization: `Bearer ${token}` } : {}),
-      },
-      body: JSON.stringify({ mode: "commit", sectionId, rows: actionable })
+    const json = await reportPost("/api/report/mass-register", {
+      mode: "commit",
+      sectionId,
+      rows: actionable
     });
-    const json = await res.json();
-    if (!res.ok || !json.success) throw new Error(json?.error || "Mass register failed.");
     const s = json.data?.summary || {};
     const emailNote = s.sectionEnded
       ? " (Không gửi email vì lớp đã kết thúc)"
       : ` (Đã gửi ${s.emailSentCount || 0} email)`;
-    showStaffModalMsg(
-      "massRegMsg",
-      `Hoàn tất: Tạo mới & ĐK ${s.createdAndRegistered || 0}, ĐK hồ sơ có sẵn ${s.registeredExisting || 0}, Đã ĐK trước đó ${s.alreadyRegistered || 0}, Lỗi ${s.failed || 0}.${emailNote}`,
-      (s.failed || 0) > 0 ? "warning" : "success"
-    );
+    const msgText = `Hoàn tất: Tạo mới & ĐK ${s.createdAndRegistered || 0}, ĐK hồ sơ có sẵn ${s.registeredExisting || 0}, Đã ĐK trước đó ${s.alreadyRegistered || 0}, Lỗi ${s.failed || 0}.${emailNote}`;
+    showStaffModalMsg("massRegMsg", msgText, (s.failed || 0) > 0 ? "warning" : "success");
+    notifyToast(msgText, (s.failed || 0) > 0 ? "warning" : "success");
     await loadReportData(false, "Đang cập nhật dữ liệu lớp học...");
     const refreshed = allSectionsData.find((sec) => sec.sectionId === sectionId);
     if (refreshed) openClassDetail(refreshed.sectionId);
@@ -2922,22 +2764,12 @@ async function confirmRemoveReg(btn) {
   if (!email || !sectionId) return showStaffModalMsg("removeRegMsg", "Missing trainee email or sectionId.");
   if (btn) btn.disabled = true;
   try {
-    const token = getReportToken();
-    const res = await fetch("/api/report/remove-registration", {
-      method: "POST",
-      credentials: "same-origin",
-      headers: {
-        "content-type": "application/json",
-        ...(token ? { Authorization: `Bearer ${token}` } : {}),
-      },
-      body: JSON.stringify({ email, sectionId }),
-    });
-    const json = await res.json();
-    if (!res.ok || !json.success) throw new Error(json?.error || "Failed to remove trainee.");
+    await reportPost("/api/report/remove-registration", { email, sectionId });
     const modalEl = document.getElementById("removeRegConfirmModal");
     if (modalEl && window.bootstrap?.Modal) {
       window.bootstrap.Modal.getInstance(modalEl)?.hide();
     }
+    notifyToast(`Đã xóa ${email} khỏi lớp.`, "success");
     await loadReportData(false, "Đang cập nhật dữ liệu lớp học...");
     const refreshed = allSectionsData.find((s) => s.sectionId === sectionId);
     if (refreshed) {
@@ -3066,25 +2898,17 @@ async function submitAssistedCheckin(btn) {
   }
   if (btn) btn.disabled = true;
   try {
-    const token = getReportToken();
-    const res = await fetch("/api/report/assisted-checkin", {
-      method: "POST",
-      credentials: "same-origin",
-      headers: {
-        "content-type": "application/json",
-        ...(token ? { Authorization: `Bearer ${token}` } : {}),
-      },
-      body: JSON.stringify({ sectionId, slotId, checkEmails, uncheckEmails }),
+    const json = await reportPost("/api/report/assisted-checkin", {
+      sectionId,
+      slotId,
+      checkEmails,
+      uncheckEmails
     });
-    const json = await res.json();
-    if (!res.ok || !json.success) throw new Error(json?.error || "Assisted check-in failed.");
     const d = json.data || {};
     const failCount = d.failedCount || 0;
-    showStaffModalMsg(
-      "assistedCheckinMsg",
-      `Đã cập nhật điểm danh: +${d.checkedCount || 0} có mặt, -${d.uncheckedCount || 0} bỏ chọn${failCount > 0 ? ` (${failCount} lỗi)` : ""}.`,
-      failCount > 0 ? "warning" : "success"
-    );
+    const msgText = `Đã cập nhật điểm danh: +${d.checkedCount || 0} có mặt, -${d.uncheckedCount || 0} bỏ chọn${failCount > 0 ? ` (${failCount} lỗi)` : ""}.`;
+    showStaffModalMsg("assistedCheckinMsg", msgText, failCount > 0 ? "warning" : "success");
+    notifyToast(msgText, failCount > 0 ? "warning" : "success");
     await loadReportData(false, "Đang cập nhật dữ liệu lớp học...");
     const refreshed = allSectionsData.find((s) => s.sectionId === sectionId);
     if (refreshed) {
@@ -3101,18 +2925,7 @@ async function submitAssistedCheckin(btn) {
 
 function formatReminderTimeShort(isoStr) {
   if (!isoStr) return "";
-  try {
-    return new Intl.DateTimeFormat("en-GB", {
-      timeZone: "Asia/Ho_Chi_Minh",
-      day: "2-digit",
-      month: "2-digit",
-      hour: "2-digit",
-      minute: "2-digit",
-      hour12: false
-    }).format(new Date(isoStr));
-  } catch (_) {
-    return String(isoStr);
-  }
+  return formatVnDateTime(isoStr) || String(isoStr);
 }
 
 function sendSectionFeedbackReminder() {
@@ -3243,22 +3056,11 @@ async function confirmSendFeedbackReminder(btn) {
   }
   if (btn) btn.disabled = true;
   try {
-    const token = getReportToken();
-    const res = await fetch("/api/report/feedback-reminder", {
-      method: "POST",
-      credentials: "same-origin",
-      headers: {
-        "content-type": "application/json",
-        ...(token ? { Authorization: `Bearer ${token}` } : {}),
-      },
-      body: JSON.stringify({
-        sectionId: currentModalSection.sectionId,
-        sectionName: currentModalSection.courseName,
-        emails,
-      }),
+    const json = await reportPost("/api/report/feedback-reminder", {
+      sectionId: currentModalSection.sectionId,
+      sectionName: currentModalSection.courseName,
+      emails
     });
-    const json = await res.json();
-    if (!res.ok || !json.success) throw new Error(json?.error || "Failed to send reminders.");
     const remindedAt = json.data?.remindedAt || new Date().toISOString();
     const sentSet = new Set((json.data?.recipients || emails).map((e) => String(e).toLowerCase()));
     currentModalSection.lastRemindedAt = remindedAt;
@@ -3270,7 +3072,9 @@ async function confirmSendFeedbackReminder(btn) {
     cancelFeedbackReminderConfirm();
     applyStaffToolbarPermissions(currentModalSection);
     openFeedbackReminderModal();
-    showStaffModalMsg("fbRemMsg", `Đã gửi email nhắc nhở tới ${json.data?.sentCount || sentSet.size} học viên.`, "success");
+    const msgText = `Đã gửi email nhắc nhở tới ${json.data?.sentCount || sentSet.size} học viên.`;
+    showStaffModalMsg("fbRemMsg", msgText, "success");
+    notifyToast(msgText, "success");
   } catch (err) {
     showStaffModalMsg("fbRemMsg", err?.message || String(err));
   } finally {
@@ -3303,13 +3107,8 @@ let selectedBizDepartments = new Set();
 
 async function loadBizDepartments() {
   try {
-    const token = getReportToken();
-    const res = await fetch("/api/trainee/schools", {
-      credentials: "same-origin",
-      headers: token ? { Authorization: `Bearer ${token}` } : {},
-    });
-    const json = await res.json().catch(() => ({}));
-    if (res.ok && json.success && Array.isArray(json.data) && json.data.length > 0) {
+    const json = await reportGet("/api/trainee/schools");
+    if (Array.isArray(json.data) && json.data.length > 0) {
       const merged = new Map();
       for (const d of DEFAULT_EIU_DEPARTMENTS) merged.set(d.name.toLowerCase(), d);
       for (const raw of json.data) {
@@ -3451,56 +3250,46 @@ function toggleBizClientCompanyBox() {
   }
 }
 
-function searchBizOrganizations(query) {
-  const resultsEl = document.getElementById("bizRoleCompanyResults");
+function initBizOrgCombobox() {
   const input = document.getElementById("bizRoleCompany");
-  if (input) {
+  if (!input || bizOrgCombo) return;
+  input.addEventListener("input", () => {
     delete input.dataset.companyId;
     delete input.dataset.companyName;
-  }
-  syncBizClientScopeState();
-  if (!resultsEl) return;
-  const q = String(query || "").trim();
-  if (q.length < 2) {
-    resultsEl.classList.add("d-none");
-    resultsEl.innerHTML = "";
-    return;
-  }
-  clearTimeout(bizOrgSearchTimer);
-  bizOrgSearchTimer = setTimeout(async () => {
-    try {
-      const token = getReportToken();
-      const res = await fetch(`/api/trainee/organizations/search?q=${encodeURIComponent(q)}`, {
-        credentials: "same-origin",
-        headers: token ? { Authorization: `Bearer ${token}` } : {},
-      });
-      const json = await res.json();
-      const items = json?.data || [];
-      if (!items.length) {
-        resultsEl.classList.add("d-none");
-        return;
-      }
-      resultsEl.innerHTML = items.slice(0, 10).map((org) => `
-        <button type="button" class="list-group-item list-group-item-action py-1 px-2 small js-biz-org-opt" data-cid="${escapeHtml(org.id || org.companyId || "")}" data-cname="${escapeHtml(org.name || org.companyName || "")}">
-          ${escapeHtml(org.name || org.companyName || "")}
-        </button>
-      `).join("");
-      resultsEl.classList.remove("d-none");
-      resultsEl.querySelectorAll(".js-biz-org-opt").forEach((btn) => {
-        btn.addEventListener("click", () => {
-          if (input) {
-            input.value = btn.dataset.cname || "";
-            input.dataset.companyId = btn.dataset.cid || "";
-            input.dataset.companyName = btn.dataset.cname || "";
-          }
-          resultsEl.classList.add("d-none");
-          syncBizClientScopeState();
-        });
-      });
-    } catch (_) {
-      resultsEl.classList.add("d-none");
+    syncBizClientScopeState();
+  });
+  bizOrgCombo = createCombobox(input, {
+    labelKey: "label",
+    valueKey: "cid",
+    allowOtherValues: true,
+    minQueryLength: 2,
+    debounceMs: 220,
+    loadingText: "Searching organizations...",
+    emptyText: "No matching organizations.",
+    fetchItems: async (q) => {
+      const json = await reportGet(`/api/trainee/organizations/search?q=${encodeURIComponent(q)}`);
+      const items = (Array.isArray(json?.data) ? json.data : []).slice(0, 10).map((org) => ({
+        cid: String(org.id || org.companyId || ""),
+        label: String(org.name || org.companyName || "")
+      }));
+      return { items };
+    },
+    renderOption: (org, idx) =>
+      `<li class="pd-combobox-option" role="option" data-idx="${idx}" aria-selected="false">${escapeHtml(org.label)}</li>`,
+    onSelect: (_val, org) => {
+      input.value = org.label;
+      input.dataset.companyId = org.cid;
+      input.dataset.companyName = org.label;
+      document.getElementById("bizRoleCompanyResults")?.classList.add("d-none");
+      syncBizClientScopeState();
+      bizOrgCombo?.close();
     }
-  }, 220);
+  });
+}
+
+function searchBizOrganizations(query) {
+  initBizOrgCombobox();
+  void query;
 }
 
 function renderBusinessRolesTable(users) {
@@ -3572,13 +3361,7 @@ async function loadBusinessRoles() {
   const tbody = document.getElementById("businessRolesList");
   if (!tbody) return;
   try {
-    const token = getReportToken();
-    const res = await fetch("/api/report/business-roles", {
-      credentials: "same-origin",
-      headers: token ? { Authorization: `Bearer ${token}` } : {},
-    });
-    const json = await res.json();
-    if (!res.ok || !json.success) throw new Error(json?.error || "Failed to load roles.");
+    const json = await reportGet("/api/report/business-roles");
     cachedBizUsers = json.data?.users || [];
     await loadBizDepartments();
     filterBusinessRoles();
@@ -3622,19 +3405,9 @@ async function saveBusinessRoles(btn) {
   }
   if (btn) btn.disabled = true;
   try {
-    const token = getReportToken();
-    const res = await fetch("/api/report/business-roles", {
-      method: "POST",
-      credentials: "same-origin",
-      headers: {
-        "content-type": "application/json",
-        ...(token ? { Authorization: `Bearer ${token}` } : {}),
-      },
-      body: JSON.stringify({ email, roles, companyId, companyName, clientScope }),
-    });
-    const json = await res.json();
-    if (!res.ok || !json.success) throw new Error(json?.error || "Failed to save business roles.");
+    await reportPost("/api/report/business-roles", { email, roles, companyId, companyName, clientScope });
     showStaffModalMsg("businessRolesMsg", `Saved roles for ${email}.`, "success");
+    notifyToast(`Saved roles for ${email}.`, "success");
     await loadBusinessRoles();
   } catch (err) {
     showStaffModalMsg("businessRolesMsg", err?.message || String(err));
@@ -3645,14 +3418,8 @@ async function saveBusinessRoles(btn) {
 
 async function deleteBusinessRoleEntry(email) {
   try {
-    const token = getReportToken();
-    const res = await fetch(`/api/report/business-roles?email=${encodeURIComponent(email)}`, {
-      method: "DELETE",
-      credentials: "same-origin",
-      headers: token ? { Authorization: `Bearer ${token}` } : {},
-    });
-    const json = await res.json();
-    if (!res.ok || !json.success) throw new Error(json?.error || "Failed to revoke role.");
+    await reportDelete(`/api/report/business-roles?email=${encodeURIComponent(email)}`);
+    notifyToast(`Revoked roles for ${email}.`, "success");
     await loadBusinessRoles();
   } catch (err) {
     showStaffModalMsg("businessRolesMsg", err?.message || String(err));
@@ -3665,19 +3432,7 @@ let pendingDeleteIpwlId = "";
 
 function formatIpwlTime(iso) {
   if (!iso) return "-";
-  try {
-    return new Intl.DateTimeFormat("en-GB", {
-      timeZone: "Asia/Ho_Chi_Minh",
-      day: "2-digit",
-      month: "2-digit",
-      year: "numeric",
-      hour: "2-digit",
-      minute: "2-digit",
-      hour12: false
-    }).format(new Date(iso));
-  } catch (_) {
-    return String(iso);
-  }
+  return formatVnDateTime(iso) || String(iso);
 }
 
 function renderIpWhitelistTable(entries = []) {
@@ -3720,37 +3475,17 @@ async function loadIpWhitelist({ showFeedback = false, refreshBtn = null } = {})
   if (quickBtn) quickBtn.disabled = true;
   currentDetectedPublicIp = "";
   try {
-    const token = getReportToken();
-    const res = await fetch(`/api/report/ip-whitelist?t=${Date.now()}`, {
+    const json = await reportGet(`/api/report/ip-whitelist?t=${Date.now()}`, {
       cache: "no-store",
-      credentials: "same-origin",
-      headers: {
-        "Cache-Control": "no-cache",
-        Pragma: "no-cache",
-        ...(token ? { Authorization: `Bearer ${token}` } : {})
-      }
+      headers: { "Cache-Control": "no-cache", Pragma: "no-cache" }
     });
-    const json = await res.json().catch(() => ({}));
-    if (!res.ok || !json.success) throw new Error(json?.error || "Failed to load IP whitelist.");
     currentDetectedPublicIp = String(json.data?.currentIp || "").trim();
     cachedIpWhitelist = Array.isArray(json.data?.entries) ? json.data.entries : [];
     if (ipEl) ipEl.textContent = currentDetectedPublicIp || "Unavailable";
     if (quickBtn) quickBtn.disabled = !currentDetectedPublicIp;
     renderIpWhitelistTable(cachedIpWhitelist);
     if (showFeedback && currentDetectedPublicIp) {
-      let timeSuffix = "";
-      if (json.data?.serverTime) {
-        try {
-          const hhmmss = new Intl.DateTimeFormat("en-GB", {
-            timeZone: "Asia/Ho_Chi_Minh",
-            hour: "2-digit",
-            minute: "2-digit",
-            second: "2-digit",
-            hour12: false
-          }).format(new Date(json.data.serverTime));
-          timeSuffix = ` (${hhmmss})`;
-        } catch (_) {}
-      }
+      const timeSuffix = json.data?.serverTime ? ` (${formatVnDateTime(json.data.serverTime)})` : "";
       showStaffModalMsg("ipwlMsg", `${t("report.ipwl.refreshed", { ip: currentDetectedPublicIp })}${timeSuffix}`, "success");
     }
   } catch (err) {
@@ -3786,18 +3521,7 @@ async function submitIpWhitelistEntry({ ip, note, btn, clearInputIds = [] }) {
   showStaffModalMsg("ipwlMsg", "");
   if (btn) btn.disabled = true;
   try {
-    const token = getReportToken();
-    const res = await fetch("/api/report/ip-whitelist", {
-      method: "POST",
-      credentials: "same-origin",
-      headers: {
-        "content-type": "application/json",
-        ...(token ? { Authorization: `Bearer ${token}` } : {})
-      },
-      body: JSON.stringify({ ip: cleanIp, note: cleanNote })
-    });
-    const json = await res.json().catch(() => ({}));
-    if (!res.ok || !json.success) throw new Error(json?.error || "Failed to add IP.");
+    const json = await reportPost("/api/report/ip-whitelist", { ip: cleanIp, note: cleanNote });
     cachedIpWhitelist = Array.isArray(json.data?.entries) ? json.data.entries : cachedIpWhitelist;
     renderIpWhitelistTable(cachedIpWhitelist);
     clearInputIds.forEach((id) => {
@@ -3805,7 +3529,9 @@ async function submitIpWhitelistEntry({ ip, note, btn, clearInputIds = [] }) {
       if (el) el.value = "";
     });
     const savedIp = json.data?.entry?.ip || cleanIp;
-    showStaffModalMsg("ipwlMsg", t("report.ipwl.added", { ip: savedIp }), "success");
+    const msgText = t("report.ipwl.added", { ip: savedIp });
+    showStaffModalMsg("ipwlMsg", msgText, "success");
+    notifyToast(msgText, "success");
   } catch (err) {
     showStaffModalMsg("ipwlMsg", err?.message || String(err));
   } finally {
@@ -3854,14 +3580,7 @@ async function confirmDeleteIpWhitelist(btn) {
   if (!pendingDeleteIpwlId) return;
   if (btn) btn.disabled = true;
   try {
-    const token = getReportToken();
-    const res = await fetch(`/api/report/ip-whitelist?id=${encodeURIComponent(pendingDeleteIpwlId)}`, {
-      method: "DELETE",
-      credentials: "same-origin",
-      headers: token ? { Authorization: `Bearer ${token}` } : {}
-    });
-    const json = await res.json().catch(() => ({}));
-    if (!res.ok || !json.success) throw new Error(json?.error || "Failed to remove IP.");
+    const json = await reportDelete(`/api/report/ip-whitelist?id=${encodeURIComponent(pendingDeleteIpwlId)}`);
     cachedIpWhitelist = Array.isArray(json.data?.entries) ? json.data.entries : [];
     renderIpWhitelistTable(cachedIpWhitelist);
     const modalEl = document.getElementById("ipWhitelistDeleteModal");
@@ -3869,7 +3588,9 @@ async function confirmDeleteIpWhitelist(btn) {
       window.bootstrap.Modal.getInstance(modalEl)?.hide();
     }
     const removedIp = json.data?.removed?.ip || "";
-    showStaffModalMsg("ipwlMsg", t("report.ipwl.deleted", { ip: removedIp }), "success");
+    const msgText = t("report.ipwl.deleted", { ip: removedIp });
+    showStaffModalMsg("ipwlMsg", msgText, "success");
+    notifyToast(msgText, "success");
     pendingDeleteIpwlId = "";
   } catch (err) {
     showStaffModalMsg("ipwlDeleteMsg", err?.message || String(err));
