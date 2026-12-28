@@ -115,9 +115,10 @@
 }
 
 /* === Modal & Slide-Over Drawer Root (#appModalRoot) === */
+/* Do NOT create a z-index stacking context on #appModalRoot; each
+   .pd-modal-backdrop uses position: fixed with explicit --z-modal-* values. */
 #appModalRoot {
-  position: relative;
-  z-index: var(--z-base);
+  position: static;
 }
 
 .pd-modal-backdrop {
@@ -249,6 +250,7 @@ body.pd-scroll-locked {
   pointer-events: none;
 }
 
+#appToastRoot .pd-toast,
 .pd-toast {
   pointer-events: auto;
   display: flex;
@@ -262,6 +264,8 @@ body.pd-scroll-locked {
   color: var(--text-primary);
   box-shadow: var(--shadow-md);
   font-size: var(--text-sm);
+  opacity: 1;
+  transform: none;
   animation: pdSlideDown var(--duration-fast) var(--ease-out);
 }
 

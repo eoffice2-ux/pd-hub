@@ -105,7 +105,7 @@ small.italic {
   #mainNav {
     position: sticky;
     top: 64px;
-    z-index: 1020;
+    z-index: var(--z-sticky-subnav, 1020);
     margin-bottom: 12px !important;
     padding: 6px 0;
   }
@@ -133,7 +133,7 @@ small.italic {
   #navItems .nav-link {
     flex: 0 0 auto !important;
     width: auto !important;
-    min-height: 40px;
+    min-height: 44px;
     padding: 0.45rem 0.85rem !important;
     font-size: 0.78rem !important;
     line-height: 1.2;
@@ -223,7 +223,7 @@ small.italic {
   }
 }
 
-@media (min-width: 577px) and (max-width: 991px) {
+@media (max-width: 1024px) {
   #navItems {
     overflow-x: auto;
     flex-wrap: nowrap;
