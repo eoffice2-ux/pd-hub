@@ -462,12 +462,416 @@ async function runClientTier2(browser) {
   return passed;
 }
 
+async function runTraineeTier2(browser) {
+  console.log(`\n=== Tier 2 Trainee Portal (${BASE_URL}/trainee/) ===`);
+  let passed = 0;
+
+  const mockMe = {
+    authenticated: true,
+    email: "trainee.qa@gmail.com",
+    roles: ["trainee"],
+    permissions: {}
+  };
+  const mockProfile = {
+    fullName: "Tran Thi B",
+    phone: "0901234567",
+    gender: "Female",
+    organization: "ACME Vietnam",
+    organizationId: "ORG-1",
+    position: "Analyst",
+    traineeType: "Industry",
+    department: "Ops",
+    school: "",
+    isNew: false
+  };
+  const mockSections = [
+    {
+      id: "SEC-1",
+      name: "AI Fundamentals",
+      date: "28/12/2026",
+      venue: "EIU Room 101",
+      status: "Open for registration",
+      maxParticipants: 10,
+      currentCount: 5,
+      isRegistered: false
+    }
+  ];
+  const mockSectionDetails = {
+    sectionId: "SEC-1",
+    nameEn: "AI Fundamentals",
+    nameVn: "Nhap mon AI",
+    sectionNumber: "01",
+    courseName: "AI",
+    date: "28/12/2026",
+    venue: "EIU",
+    roomTitle: "101",
+    traineeType: "Industry",
+    sectionType: "Offline",
+    status: "Open for registration",
+    bdIncharge: "PD Team"
+  };
+
+  const today = new Date();
+  const todayIso = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}-${String(today.getDate()).padStart(2, "0")}`;
+
+  async function runCase(name, fn) {
+    const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+    const page = await ctx.newPage();
+    try {
+      await fn(page);
+      passed++;
+      console.log(`✅ ${name}`);
+    } finally {
+      await ctx.close();
+    }
+  }
+
+  // T-1: Profile Update + VI/EN preservation + PDADMIN_PREVIEW_READONLY
+  await runCase("T-1: POST /api/trainee/profile/update (200/400/403/409)", async (page) => {
+    let mode = 403;
+    await page.route("**/api/**", async (route) => {
+      const url = new URL(route.request().url());
+      if (url.pathname === "/api/auth/me") return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(mockMe) });
+      if (url.pathname === "/api/log/access") return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ success: true }) });
+      if (url.pathname === "/api/trainee/profile") return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ success: true, data: mockProfile }) });
+      if (url.pathname === "/api/trainee/sections") return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ success: true, data: mockSections }) });
+      if (url.pathname === "/api/trainee/profile/update") {
+        assert.equal(route.request().method(), "POST");
+        const body = JSON.parse(route.request().postData() || "{}");
+        assert.equal(body.email, mockMe.email);
+        if (mode === 403) return route.fulfill({ status: 403, contentType: "application/json", body: JSON.stringify({ success: false, code: "PDADMIN_PREVIEW_READONLY", error: "Readonly" }) });
+        if (mode === 400) return route.fulfill({ status: 400, contentType: "application/json", body: JSON.stringify({ success: false, error: "MOCK_TR_PROF_400" }) });
+        if (mode === 409) return route.fulfill({ status: 409, contentType: "application/json", body: JSON.stringify({ success: false, error: "MOCK_TR_PROF_409" }) });
+        return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ success: true }) });
+      }
+      return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ success: true, data: [] }) });
+    });
+
+    await page.goto(`${BASE_URL}/trainee/?view=profile`, { waitUntil: "networkidle" });
+    await page.click("#editBtn");
+    await page.fill('#profileForm [name="fullName"]', "UNSAVED_TRAINEE_NAME");
+    await page.click('#pdLangToggle [data-lang="en"]');
+    await page.click('#pdLangToggle [data-lang="vi"]');
+    assert.equal(await page.inputValue('#profileForm [name="fullName"]'), "UNSAVED_TRAINEE_NAME");
+
+    mode = 403;
+    await page.click("#saveBtn");
+    await page.waitForSelector("#customAlertModal.show");
+    await page.keyboard.press("Escape");
+
+    mode = 400;
+    await page.click("#saveBtn");
+    await page.waitForFunction(() => document.querySelector("#customAlertMessage")?.textContent?.includes("MOCK_TR_PROF_400"));
+    await page.keyboard.press("Escape");
+
+    mode = 409;
+    await page.click("#saveBtn");
+    await page.waitForFunction(() => document.querySelector("#customAlertMessage")?.textContent?.includes("MOCK_TR_PROF_409"));
+    await page.keyboard.press("Escape");
+
+    mode = 200;
+    await page.click("#saveBtn");
+    await page.waitForSelector("#appToastRoot .pd-toast");
+    await page.waitForFunction(() => {
+      const el = document.querySelector("#appToastRoot .pd-toast");
+      return el && getComputedStyle(el).opacity === "1";
+    });
+    const toastStyle = await page.evaluate(() => {
+      const el = document.querySelector("#appToastRoot .pd-toast");
+      const root = document.getElementById("appToastRoot");
+      return { opacity: getComputedStyle(el).opacity, z: Number(getComputedStyle(root).zIndex || 0) };
+    });
+    assert.equal(toastStyle.opacity, "1");
+    assert.ok(toastStyle.z >= 1100);
+  });
+
+  // T-2: Pending Org Register + #orgDisambiguationModal stacked open/close
+  await runCase("T-2: POST /api/trainee/organizations/register-pending + disambiguation modal", async (page) => {
+    let regStatus = 400;
+    await page.route("**/api/**", async (route) => {
+      const url = new URL(route.request().url());
+      if (url.pathname === "/api/auth/me") return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(mockMe) });
+      if (url.pathname === "/api/log/access") return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ success: true }) });
+      if (url.pathname === "/api/trainee/profile") return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ success: true, data: mockProfile }) });
+      if (url.pathname === "/api/trainee/organizations/search") {
+        return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ success: true, data: [{ id: "ORG-9", name: "Beta Solutions", source: "official" }] }) });
+      }
+      if (url.pathname === "/api/trainee/organizations/register-pending") {
+        assert.equal(route.request().method(), "POST");
+        if (regStatus === 400) return route.fulfill({ status: 400, contentType: "application/json", body: JSON.stringify({ success: false, error: "MOCK_ORG_400" }) });
+        if (regStatus === 409) return route.fulfill({ status: 409, contentType: "application/json", body: JSON.stringify({ success: false, error: "MOCK_ORG_409" }) });
+        return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ success: true, pd_id: "pd_new_co", name: "Brand New Co" }) });
+      }
+      if (url.pathname === "/api/trainee/profile/update") return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ success: true }) });
+      return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ success: true, data: [] }) });
+    });
+
+    await page.goto(`${BASE_URL}/trainee/?view=profile`, { waitUntil: "networkidle" });
+    await page.click("#editBtn");
+    await page.fill("#profOrg", "Brand New Co");
+    await page.waitForSelector("#useThisNameBtn");
+
+    regStatus = 400;
+    await page.dispatchEvent("#useThisNameBtn", "mousedown");
+    await page.waitForFunction(() => document.querySelector("#customAlertMessage")?.textContent?.includes("MOCK_ORG_400"));
+    await page.keyboard.press("Escape");
+
+    // Submit unconfirmed org -> opens #orgDisambiguationModal
+    regStatus = 200;
+    await page.click("#saveBtn");
+    await page.waitForSelector("#orgDisambiguationModal.show");
+    await page.click("#cand_opt_new");
+    await page.click("#disambigConfirmBtn");
+    await page.waitForFunction(() => document.getElementById("profOrgId")?.value === "pd_new_co");
+  });
+
+  // T-3: Course Registration optimistic + rollback on Section Full / Forbidden
+  await runCase("T-3: POST /api/trainee/register (Section Full rollback, Forbidden, Success)", async (page) => {
+    let regResp = { status: 200, body: { success: true, status: "Section Full", message: "MOCK_FULL" } };
+    await page.route("**/api/**", async (route) => {
+      const url = new URL(route.request().url());
+      if (url.pathname === "/api/auth/me") return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(mockMe) });
+      if (url.pathname === "/api/log/access") return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ success: true }) });
+      if (url.pathname === "/api/trainee/profile") return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ success: true, data: mockProfile }) });
+      if (url.pathname === "/api/trainee/sections") return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ success: true, data: mockSections }) });
+      if (url.pathname === "/api/trainee/section/details") return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ success: true, data: mockSectionDetails }) });
+      if (url.pathname === "/api/trainee/register") {
+        assert.equal(route.request().method(), "POST");
+        return route.fulfill({ status: regResp.status, contentType: "application/json", body: JSON.stringify(regResp.body) });
+      }
+      return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ success: true, data: [] }) });
+    });
+
+    await page.goto(`${BASE_URL}/trainee/`, { waitUntil: "networkidle" });
+    await page.click('[data-action="open-registration"]');
+    await page.waitForSelector('[data-action="finalize-registration"]');
+    await page.click('[data-action="finalize-registration"]');
+    await page.waitForFunction(() => document.getElementById("catalog-capacity-text-SEC-1")?.textContent?.trim() === "5 / 10");
+
+    // Forbidden -> switches to #viewProfile
+    regResp = { status: 200, body: { success: true, status: "Forbidden", message: "MOCK_FORBIDDEN" } };
+    await page.click('[data-action="open-registration"]');
+    await page.waitForSelector('[data-action="finalize-registration"]');
+    await page.click('[data-action="finalize-registration"]');
+    await page.waitForSelector("#viewProfile.active");
+
+    // Success
+    regResp = { status: 200, body: { success: true, status: "Success", message: "Registered!" } };
+    await page.click("#navCatalog");
+    await page.waitForSelector('[data-action="open-registration"]');
+    await page.click('[data-action="open-registration"]');
+    await page.waitForSelector('[data-action="finalize-registration"]');
+    await page.click('[data-action="finalize-registration"]');
+    await page.waitForFunction(() => document.getElementById("catalog-badge-SEC-1")?.textContent?.includes("Registered"));
+  });
+
+  // T-4: Check-in Submit + Wi-Fi bypass fallback
+  await runCase("T-4: POST /api/trainee/checkin/submit + Wi-Fi fallback", async (page) => {
+    let ciMode = "fallback";
+    await page.route("**/api/**", async (route) => {
+      const url = new URL(route.request().url());
+      if (url.pathname === "/api/auth/me") return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(mockMe) });
+      if (url.pathname === "/api/log/access") return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ success: true }) });
+      if (url.pathname === "/api/trainee/profile") return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ success: true, data: mockProfile }) });
+      if (url.pathname === "/api/trainee/active-sections") return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ success: true, data: [{ sectionId: "SEC-1", courseName: "AI", date: "28/12/2026", status: "Active" }] }) });
+      if (url.pathname === "/api/trainee/checkin/data") {
+        return route.fulfill({
+          status: 200,
+          contentType: "application/json",
+          body: JSON.stringify({
+            success: true,
+            data: {
+              canBypassCode: true,
+              plans: [{ "checkin slot id": "SLOT-1", "checkin date": todayIso, "checkin type": "Flexible Check-In" }],
+              logs: []
+            }
+          })
+        });
+      }
+      if (url.pathname === "/api/trainee/checkin/submit") {
+        assert.equal(route.request().method(), "POST");
+        if (ciMode === "fallback") return route.fulfill({ status: 400, contentType: "application/json", body: JSON.stringify({ success: false, status: "Incorrect Code", message: "Check-in code required" }) });
+        if (ciMode === "409") return route.fulfill({ status: 409, contentType: "application/json", body: JSON.stringify({ success: false, message: "MOCK_CI_409" }) });
+        return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ success: true, message: "Checked in!" }) });
+      }
+      return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ success: true, data: [] }) });
+    });
+
+    await page.goto(`${BASE_URL}/trainee/?view=active`, { waitUntil: "networkidle" });
+    await page.click('[data-action="open-active-section"]');
+    await page.waitForSelector('[data-action="bypass-checkin"]');
+
+    ciMode = "fallback";
+    await page.click('[data-action="bypass-checkin"]');
+    await page.waitForSelector("#checkinModal.show");
+
+    ciMode = "409";
+    await page.fill("#inputCheckinCode", "123456");
+    await page.click("#btnSubmitCheckin");
+    await page.waitForFunction(() => document.getElementById("checkinErrorMsg")?.textContent?.includes("MOCK_CI_409"));
+
+    ciMode = "200";
+    await page.click("#btnSubmitCheckin");
+    await page.waitForFunction(() => document.querySelector('[data-slot-id="SLOT-1"] .badge')?.className?.includes("bg-success"));
+  });
+
+  // T-5: Feedback Submit
+  await runCase("T-5: POST /api/trainee/forms/submit (403/400/409/200)", async (page) => {
+    let fbMode = 403;
+    await page.route("**/api/**", async (route) => {
+      const url = new URL(route.request().url());
+      if (url.pathname === "/api/auth/me") return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(mockMe) });
+      if (url.pathname === "/api/log/access") return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ success: true }) });
+      if (url.pathname === "/api/trainee/profile") return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ success: true, data: mockProfile }) });
+      if (url.pathname === "/api/trainee/active-sections") return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ success: true, data: [{ sectionId: "SEC-1", courseName: "AI", date: "28/12/2026", status: "Active" }] }) });
+      if (url.pathname === "/api/trainee/checkin/data") return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ success: true, data: { plans: [], logs: [] } }) });
+      if (url.pathname === "/api/trainee/forms") {
+        return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ success: true, data: [{ formId: "F-1", mappingId: "M-1", title: "Post-Course Survey", status: "Active", startTime: "2026-12-28T01:00:00Z", endTime: "2026-12-30T01:00:00Z" }] }) });
+      }
+      if (url.pathname === "/api/trainee/forms/questions") {
+        return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ success: true, data: [{ questionId: "Q1", type: "short_text", text: "Any comments?", isRequired: true }] }) });
+      }
+      if (url.pathname === "/api/trainee/forms/submit") {
+        assert.equal(route.request().method(), "POST");
+        if (fbMode === 403) return route.fulfill({ status: 403, contentType: "application/json", body: JSON.stringify({ success: false, code: "PDADMIN_PREVIEW_READONLY", error: "Readonly" }) });
+        if (fbMode === 409) return route.fulfill({ status: 409, contentType: "application/json", body: JSON.stringify({ success: false, error: "MOCK_FB_409" }) });
+        return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ success: true }) });
+      }
+      return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ success: true, data: [] }) });
+    });
+
+    await page.goto(`${BASE_URL}/trainee/?view=active`, { waitUntil: "networkidle" });
+    await page.click('[data-action="open-active-section"]');
+    await page.waitForSelector('[data-action="view-active-forms"]');
+    await page.click('[data-action="view-active-forms"]');
+    await page.waitForSelector('[data-action="open-form-renderer"]');
+    await page.click('[data-action="open-form-renderer"]');
+    await page.waitForSelector('#dynamicFormContainer [name="Q1"]');
+    await page.fill('#dynamicFormContainer [name="Q1"]', "Great course!");
+
+    fbMode = 403;
+    await page.click("#btnSubmitForm");
+    await page.waitForSelector("#customAlertModal.show");
+    await page.keyboard.press("Escape");
+
+    fbMode = 409;
+    await page.click("#btnSubmitForm");
+    await page.waitForFunction(() => document.querySelector("#customAlertMessage")?.textContent?.includes("MOCK_FB_409"));
+    await page.keyboard.press("Escape");
+
+    fbMode = 200;
+    await page.click("#btnSubmitForm");
+    await page.waitForSelector("#formsModal.show");
+    assert.equal(await page.textContent("#form-badge-M-1"), "Completed");
+  });
+
+  // T-6: PIN Set
+  await runCase("T-6: POST /api/trainee/pin/set (400/409/200)", async (page) => {
+    let mode = 400;
+    await page.route("**/api/**", async (route) => {
+      const url = new URL(route.request().url());
+      if (url.pathname === "/api/auth/me") return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(mockMe) });
+      if (url.pathname === "/api/log/access") return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ success: true }) });
+      if (url.pathname === "/api/trainee/profile") return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ success: true, data: mockProfile }) });
+      if (url.pathname === "/api/trainee/pin/set") {
+        assert.equal(route.request().method(), "POST");
+        if (mode === 400) return route.fulfill({ status: 400, contentType: "application/json", body: JSON.stringify({ success: false, error: "MOCK_TR_PIN_400" }) });
+        if (mode === 409) return route.fulfill({ status: 409, contentType: "application/json", body: JSON.stringify({ success: false, error: "MOCK_TR_PIN_409" }) });
+        return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ success: true }) });
+      }
+      return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ success: true, data: [] }) });
+    });
+
+    await page.goto(`${BASE_URL}/trainee/?view=profile`, { waitUntil: "networkidle" });
+    await page.fill("#changePinInput", "4321");
+
+    mode = 400;
+    await page.click('[data-action="update-pin"]');
+    await page.waitForFunction(() => document.querySelector("#customAlertMessage")?.textContent?.includes("MOCK_TR_PIN_400"));
+    await page.keyboard.press("Escape");
+
+    mode = 409;
+    await page.click('[data-action="update-pin"]');
+    await page.waitForFunction(() => document.querySelector("#customAlertMessage")?.textContent?.includes("MOCK_TR_PIN_409"));
+    await page.keyboard.press("Escape");
+
+    mode = 200;
+    await page.click('[data-action="update-pin"]');
+    await page.waitForSelector("#appToastRoot .pd-toast");
+    assert.equal(await page.inputValue("#changePinInput"), "");
+  });
+
+  // T-7: PIN Verify (200 ok:false, 400, 409, 200 ok:true)
+  await runCase("T-7: POST /api/trainee/pin/verify (200 ok:false, 400, 409, 200 ok:true)", async (page) => {
+    let mode = "ok_false";
+    let isAuthed = false;
+    await page.route("**/api/**", async (route) => {
+      const url = new URL(route.request().url());
+      if (url.pathname === "/api/auth/me") {
+        return route.fulfill({ status: isAuthed ? 200 : 401, contentType: "application/json", body: JSON.stringify(isAuthed ? mockMe : { authenticated: false }) });
+      }
+      if (url.pathname === "/api/trainee/access-type") {
+        return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ success: true, data: { exists: true, hasPin: true } }) });
+      }
+      if (url.pathname === "/api/trainee/pin/verify") {
+        assert.equal(route.request().method(), "POST");
+        if (mode === "ok_false") return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ success: true, data: { ok: false } }) });
+        if (mode === "400") return route.fulfill({ status: 400, contentType: "application/json", body: JSON.stringify({ success: false, error: "MOCK_VP_400" }) });
+        if (mode === "409") return route.fulfill({ status: 409, contentType: "application/json", body: JSON.stringify({ success: false, error: "MOCK_VP_409" }) });
+        isAuthed = true;
+        return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ success: true, data: { ok: true, token: "mock-tok", email: mockMe.email, roles: ["trainee"] } }) });
+      }
+      if (url.pathname === "/api/trainee/profile") return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ success: true, data: mockProfile }) });
+      return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ success: true, data: [] }) });
+    });
+
+    // Note: unauthenticated /trainee/ redirects to /?next=...; intercept redirect by loading /trainee/ after stubbing location.replace via init script
+    await page.route("**/js/trainee/main.js*", async (route) => {
+      const resp = await route.fetch();
+      let js = await resp.text();
+      js = js.replace(
+        "window.location.replace(",
+        'document.documentElement.classList.remove("auth-checking"); void ('
+      );
+      return route.fulfill({ response: resp, body: js });
+    });
+    await page.goto(`${BASE_URL}/trainee/`, { waitUntil: "networkidle" });
+    await page.fill("#emailInput", mockMe.email);
+    await page.click('[data-action="login-step1"]');
+    await page.waitForSelector('[data-action="show-pin-entry"]');
+    await page.click('[data-action="show-pin-entry"]');
+    await page.fill("#pinInput", "1234");
+
+    mode = "ok_false";
+    await page.click('[data-action="submit-pin"]');
+    await page.waitForSelector("#customAlertModal.show");
+    await page.keyboard.press("Escape");
+
+    mode = "400";
+    await page.click('[data-action="submit-pin"]');
+    await page.waitForFunction(() => document.querySelector("#customAlertMessage")?.textContent?.includes("MOCK_VP_400"));
+    await page.keyboard.press("Escape");
+
+    mode = "409";
+    await page.click('[data-action="submit-pin"]');
+    await page.waitForFunction(() => document.querySelector("#customAlertMessage")?.textContent?.includes("MOCK_VP_409"));
+    await page.keyboard.press("Escape");
+
+    mode = "ok_true";
+    await page.click('[data-action="submit-pin"]');
+    await page.waitForSelector("#viewCatalog.active");
+  });
+
+  return passed;
+}
+
 async function main() {
   const browser = await launchBrowser();
   try {
     const homePassed = await runHomeTier2(browser);
     const clientPassed = await runClientTier2(browser);
-    console.log(`\nTier 2 Result: ${homePassed + clientPassed} passed, 0 failed (0 real DB writes).`);
+    const traineePassed = await runTraineeTier2(browser);
+    console.log(`\nTier 2 Result: ${homePassed + clientPassed + traineePassed} passed, 0 failed (0 real DB writes).`);
   } finally {
     await browser.close();
   }
