@@ -44,12 +44,10 @@ const FALLBACK_GOOGLE_CLIENT_ID = "41484975128-tl3pd0s0njmrsob8msa83g94qt4mmanp.
 const FALLBACK_MS_CLIENT_ID = "8be420ab-0c92-48b9-bff7-efad4b537a64";
 
 export async function getOAuthSettings(env) {
-  const [googleId, googleSecret, msId, msSecret] = await Promise.all([
-    getSystemSetting(env, "oauth_google_client_id", "GOOGLE_OAUTH_CLIENT_ID"),
-    getSystemSetting(env, "oauth_google_client_secret", "GOOGLE_OAUTH_CLIENT_SECRET"),
-    getSystemSetting(env, "oauth_microsoft_client_id", "MICROSOFT_OAUTH_CLIENT_ID"),
-    getSystemSetting(env, "oauth_microsoft_client_secret", "MICROSOFT_OAUTH_CLIENT_SECRET")
-  ]);
+  const googleId = await getSystemSetting(env, "oauth_google_client_id", "GOOGLE_OAUTH_CLIENT_ID");
+  const googleSecret = await getSystemSetting(env, "oauth_google_client_secret", "GOOGLE_OAUTH_CLIENT_SECRET");
+  const msId = await getSystemSetting(env, "oauth_microsoft_client_id", "MICROSOFT_OAUTH_CLIENT_ID");
+  const msSecret = await getSystemSetting(env, "oauth_microsoft_client_secret", "MICROSOFT_OAUTH_CLIENT_SECRET");
 
   const effectiveGoogleId = googleId || String(env.GOOGLE_OAUTH_CLIENT_ID || "").trim() || FALLBACK_GOOGLE_CLIENT_ID;
   const effectiveMsId = msId || String(env.MICROSOFT_OAUTH_CLIENT_ID || "").trim() || FALLBACK_MS_CLIENT_ID;

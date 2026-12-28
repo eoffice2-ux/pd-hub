@@ -1,0 +1,501 @@
+/* ==========================================================================
+   public/css/shared/components.css
+   Layer 1 — Shared UI Primitives (Buttons, Badges, Modals/Drawers, Toasts,
+   Data Tables, ARIA Combobox, Form Validation & Locked Fields)
+   ========================================================================== */
+
+/* === Buttons === */
+.pd-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  padding: 0.625rem 1.125rem;
+  font-family: var(--font-sans);
+  font-size: var(--text-sm);
+  font-weight: 600;
+  line-height: 1.25;
+  border-radius: var(--radius-md);
+  border: 1px solid transparent;
+  cursor: pointer;
+  transition: background-color var(--duration-fast) var(--ease-out),
+    border-color var(--duration-fast) var(--ease-out),
+    color var(--duration-fast) var(--ease-out),
+    transform var(--duration-fast) var(--ease-out);
+}
+
+.pd-btn:active:not(:disabled) {
+  transform: scale(0.98);
+}
+
+.pd-btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.pd-btn-primary {
+  background: var(--color-gold);
+  color: var(--color-deep-navy);
+}
+
+.pd-btn-primary:hover:not(:disabled) {
+  background: var(--color-gold-hover);
+}
+
+.pd-btn-secondary {
+  background: var(--color-navy);
+  color: var(--text-inverse);
+}
+
+.pd-btn-secondary:hover:not(:disabled) {
+  background: var(--color-navy-hover);
+}
+
+.pd-btn-outline {
+  background: var(--surface-card);
+  color: var(--color-deep-navy);
+  border-color: var(--border-strong);
+}
+
+.pd-btn-outline:hover:not(:disabled) {
+  background: var(--surface-muted);
+}
+
+.pd-btn-danger {
+  background: var(--status-danger-fg);
+  color: var(--text-inverse);
+}
+
+.pd-btn-sm {
+  padding: 0.375rem 0.75rem;
+  font-size: var(--text-xs);
+}
+
+/* === Status Badges === */
+.pd-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding: 2px 8px;
+  font-size: var(--text-xs);
+  font-weight: 600;
+  border-radius: var(--radius-pill);
+  border: 1px solid transparent;
+  white-space: nowrap;
+}
+
+.pd-badge-neutral {
+  background: var(--status-neutral-bg);
+  color: var(--status-neutral-fg);
+  border-color: var(--status-neutral-bd);
+}
+
+.pd-badge-info {
+  background: var(--status-info-bg);
+  color: var(--status-info-fg);
+  border-color: var(--status-info-bd);
+}
+
+.pd-badge-success {
+  background: var(--status-success-bg);
+  color: var(--status-success-fg);
+  border-color: var(--status-success-bd);
+}
+
+.pd-badge-warning {
+  background: var(--status-warning-bg);
+  color: var(--status-warning-fg);
+  border-color: var(--status-warning-bd);
+}
+
+.pd-badge-danger {
+  background: var(--status-danger-bg);
+  color: var(--status-danger-fg);
+  border-color: var(--status-danger-bd);
+}
+
+/* === Modal & Slide-Over Drawer Root (#appModalRoot) === */
+#appModalRoot {
+  position: relative;
+  z-index: var(--z-base);
+}
+
+.pd-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--space-4);
+  background: var(--surface-backdrop);
+  z-index: var(--z-modal-backdrop);
+  animation: pdFadeIn var(--duration-fast) var(--ease-out);
+}
+
+.pd-modal-backdrop--drawer {
+  justify-content: flex-end;
+  padding: 0;
+  z-index: var(--z-drawer-backdrop);
+}
+
+.pd-modal-backdrop--stacked {
+  z-index: var(--z-modal-stacked);
+}
+
+.pd-modal {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  max-width: 560px;
+  max-height: 90dvh;
+  background: var(--surface-card);
+  border-radius: var(--radius-xl);
+  box-shadow: var(--shadow-lg);
+  overflow: hidden;
+  z-index: var(--z-modal);
+  animation: pdScaleIn var(--duration-base) var(--ease-out);
+}
+
+.pd-modal--sm { max-width: 420px; }
+.pd-modal--md { max-width: 560px; }
+.pd-modal--lg { max-width: 780px; }
+.pd-modal--xl { max-width: 1040px; }
+
+.pd-modal--stacked {
+  z-index: var(--z-modal-stacked);
+}
+
+.pd-drawer {
+  display: flex;
+  flex-direction: column;
+  width: min(640px, 94vw);
+  height: 100dvh;
+  max-height: 100dvh;
+  background: var(--surface-card);
+  box-shadow: var(--shadow-lg);
+  z-index: var(--z-drawer);
+  animation: pdSlideLeft var(--duration-base) var(--ease-out);
+}
+
+.pd-modal-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: var(--space-4) var(--space-5);
+  border-bottom: 1px solid var(--border-default);
+  background: var(--surface-card);
+  flex-shrink: 0;
+}
+
+.pd-modal-title {
+  margin: 0;
+  font-size: var(--text-lg);
+  font-weight: 700;
+  color: var(--color-deep-navy);
+}
+
+.pd-modal-close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  border: 0;
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 1.25rem;
+  cursor: pointer;
+}
+
+.pd-modal-close:hover {
+  background: var(--surface-muted);
+  color: var(--text-primary);
+}
+
+.pd-modal-body {
+  flex: 1 1 auto;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  padding: var(--space-5);
+}
+
+.pd-modal-footer {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-5);
+  border-top: 1px solid var(--border-default);
+  background: var(--surface-subtle);
+  flex-shrink: 0;
+}
+
+body.pd-scroll-locked {
+  overflow: hidden;
+}
+
+/* === Toast Root (#appToastRoot) === */
+#appToastRoot {
+  position: fixed;
+  top: var(--space-4);
+  right: var(--space-4);
+  z-index: var(--z-toast);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  max-width: min(380px, calc(100vw - 2rem));
+  pointer-events: none;
+}
+
+.pd-toast {
+  pointer-events: auto;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-lg);
+  border: 1px solid var(--border-default);
+  background: var(--surface-card);
+  color: var(--text-primary);
+  box-shadow: var(--shadow-md);
+  font-size: var(--text-sm);
+  animation: pdSlideDown var(--duration-fast) var(--ease-out);
+}
+
+.pd-toast--success {
+  background: var(--status-success-bg);
+  color: var(--status-success-fg);
+  border-color: var(--status-success-bd);
+}
+
+.pd-toast--warning {
+  background: var(--status-warning-bg);
+  color: var(--status-warning-fg);
+  border-color: var(--status-warning-bd);
+}
+
+.pd-toast--danger {
+  background: var(--status-danger-bg);
+  color: var(--status-danger-fg);
+  border-color: var(--status-danger-bd);
+}
+
+.pd-toast--info {
+  background: var(--status-info-bg);
+  color: var(--status-info-fg);
+  border-color: var(--status-info-bd);
+}
+
+.pd-toast-close {
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font-size: 1rem;
+  line-height: 1;
+  cursor: pointer;
+  padding: 0;
+}
+
+.pd-inline-alert {
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-default);
+  font-size: var(--text-sm);
+  margin-bottom: var(--space-4);
+}
+
+.pd-inline-alert--info { background: var(--status-info-bg); color: var(--status-info-fg); border-color: var(--status-info-bd); }
+.pd-inline-alert--success { background: var(--status-success-bg); color: var(--status-success-fg); border-color: var(--status-success-bd); }
+.pd-inline-alert--warning { background: var(--status-warning-bg); color: var(--status-warning-fg); border-color: var(--status-warning-bd); }
+.pd-inline-alert--danger { background: var(--status-danger-bg); color: var(--status-danger-fg); border-color: var(--status-danger-bd); }
+
+/* === Compact Data Table & Pagination === */
+.pd-table-card {
+  background: var(--surface-card);
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-xs);
+  overflow: hidden;
+}
+
+.pd-table-wrap {
+  width: 100%;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
+.pd-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--text-sm);
+}
+
+.pd-table th {
+  text-align: left;
+  padding: var(--space-3) var(--space-4);
+  font-size: var(--text-xs);
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--text-muted);
+  background: var(--surface-subtle);
+  border-bottom: 1px solid var(--border-default);
+  white-space: nowrap;
+}
+
+.pd-table td {
+  padding: var(--space-3) var(--space-4);
+  border-bottom: 1px solid var(--border-subtle);
+  color: var(--text-primary);
+  vertical-align: middle;
+}
+
+.pd-table tbody tr:hover {
+  background: var(--surface-subtle);
+}
+
+.pd-table-expand-row td {
+  background: var(--surface-subtle);
+  padding: var(--space-4);
+}
+
+.pd-table-state {
+  padding: var(--space-8) var(--space-4);
+  text-align: center;
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+}
+
+.pd-pagination {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  border-top: 1px solid var(--border-default);
+  font-size: var(--text-xs);
+  color: var(--text-muted);
+  flex-wrap: wrap;
+}
+
+.pd-pagination-controls {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+/* === Viewport-Anchored ARIA Combobox Menu === */
+.pd-combobox-menu {
+  position: fixed;
+  z-index: var(--z-dropdown);
+  margin: 0;
+  padding: var(--space-1);
+  list-style: none;
+  background: var(--surface-card);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-md);
+  max-height: 260px;
+  overflow-y: auto;
+}
+
+.pd-combobox-menu--modal {
+  z-index: var(--z-modal-stacked);
+}
+
+.pd-combobox-option {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  font-size: var(--text-sm);
+  color: var(--text-primary);
+}
+
+.pd-combobox-option[aria-selected="true"],
+.pd-combobox-option:hover {
+  background: var(--status-info-bg);
+  color: var(--color-navy);
+}
+
+.pd-combobox-option-sub {
+  font-size: var(--text-xs);
+  color: var(--text-muted);
+  font-family: var(--font-mono);
+}
+
+.pd-combobox-empty {
+  padding: var(--space-2) var(--space-3);
+  font-size: var(--text-xs);
+  color: var(--text-muted);
+}
+
+/* === Form Validation & Locked/Read-Only Fields === */
+.pd-required-mark {
+  color: var(--status-danger-fg);
+  margin-left: 2px;
+  font-weight: 700;
+}
+
+.pd-field-error {
+  margin-top: var(--space-1);
+  font-size: var(--text-xs);
+  color: var(--status-danger-fg);
+  font-weight: 500;
+}
+
+.pd-input-invalid {
+  border-color: var(--status-danger-fg);
+  outline-color: var(--status-danger-fg);
+}
+
+.pd-field-locked {
+  background: var(--surface-muted);
+  color: var(--text-muted);
+  border-color: var(--border-default);
+  cursor: not-allowed;
+}
+
+/* === Keyframes === */
+@keyframes pdFadeIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes pdScaleIn {
+  from { opacity: 0; transform: scale(0.97) translateY(6px); }
+  to { opacity: 1; transform: scale(1) translateY(0); }
+}
+
+@keyframes pdSlideLeft {
+  from { transform: translateX(100%); }
+  to { transform: translateX(0); }
+}
+
+@keyframes pdSlideDown {
+  from { opacity: 0; transform: translateY(-6px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@media (max-width: 576px) {
+  .pd-modal-backdrop {
+    align-items: flex-end;
+    padding: 0;
+  }
+
+  .pd-modal {
+    max-width: 100%;
+    border-radius: var(--radius-xl) var(--radius-xl) 0 0;
+    max-height: 92dvh;
+  }
+
+  .pd-modal-close {
+    width: var(--touch-target-min);
+    height: var(--touch-target-min);
+  }
+}

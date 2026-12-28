@@ -1,0 +1,151 @@
+# PD One-Stop Hub — Dev Checkpoints & Rollback Ledger (`dev/foundation`)
+
+> **Dev Branch:** `dev/foundation` (branched cleanly from `main` @ `9013f37`)  
+> **Preview Alias:** `https://dev.pd-onestop.pages.dev` (`--branch=dev --project-name=pd-onestop`)  
+> **Production Guardrail:** `main` / `--branch=production` (`https://pd-onestop.pages.dev`) is **strictly isolated** and never modified by checkpoint deployments or rollbacks.  
+> **Pre-Branch Reference (F2.2 Preview):** `https://cfdcb69e.pd-onestop.pages.dev` (deployed prior to branching `dev/foundation`).
+
+---
+
+## 1. Branch Topology & `.gitignore` Hygiene
+
+### 1.1 Exact `.gitignore` Cleanup (Execute at `dev-pt-00`)
+Currently `!test-script/test-*.mjs` exposes **69** untracked local/step test scripts. Replace that broad rule with explicit CI/foundation whitelists and ignore `docs/_archive-m12/`:
+
+```gitignore
+# Local credentials backup (non-destructive, never commit)
+credential.md
+.dev.vars
+drive-proxy.json
+
+# Local M12 archive scratch artifacts
+docs/_archive-m12/
+
+# Test scripts (local dev only — explicitly whitelist tracked foundation/CI suites)
+test-*.mjs
+!test-script/test-shared-core-f1.mjs
+!test-script/test-f2-2-fixes.mjs
+!test-script/test-oauth-multirole.mjs
+!test-script/test-ip-whitelist-e2e.mjs
+!test-script/test-foundation-*.mjs
+test*.js
+test2.js
+pg-test.cjs
+```
+
+*(Non-`test-*.mjs` tooling like `audit-module-boundaries.mjs`, `audit-dom-ids.mjs`, `audit-esm-syntax.mjs`, and `uat-post-patch.mjs` stays tracked automatically; `.dev.vars`, `drive-proxy.json`, `credential.md`, `docs/_archive-m12/`, and ~65 legacy local scripts stay ignored.)*
+
+### 1.2 Creating `dev/foundation` & Tagging `dev-pt-00-f2.2-baseline`
+> **Remote Push Note:** Pushing `dev/foundation` to `origin` is purely a **remote Git backup**. Cloudflare Pages Preview deploys are triggered manually via `npx wrangler pages deploy public --branch=dev --project-name=pd-onestop` — confirm Cloudflare Pages auto-build branch settings before pushing so `main`/Production is never affected.
+
+```powershell
+Set-Location "d:\Google Antigravity\261030 PD Onestop\3. Cloudflare PDHub\step 44 - Production Stable"
+
+# 1. Branch dev/foundation directly from clean main (9013f37) without committing to main
+git checkout -b dev/foundation; if ($LASTEXITCODE -ne 0) { throw "Branch creation failed" }
+git rev-parse --short main origin/main
+
+# 2. Verify ONLY intended files appear after .gitignore cleanup, then commit & tag
+git status --short
+git add .gitignore dev2612_implementation_plan.md docs/ARCHITECTURE_BOUNDARIES.md docs/MODULARIZATION_ROADMAP.md docs/UI_DESIGN_SYSTEM.md docs/PORTAL_FEATURE_TEST_SPEC.md docs/DEV_CHECKPOINTS.md functions/ public/ test-script/audit-module-boundaries.mjs test-script/test-shared-core-f1.mjs test-script/test-f2-2-fixes.mjs test-script/test-oauth-multirole.mjs
+git commit -m "chore(foundation): capture F1 + F2.1 + F2.2 baseline on dev/foundation"; if ($LASTEXITCODE -ne 0) { throw "Commit failed" }
+
+# 3. Create immutable annotated tag (never force-move dev-pt-* tags)
+git tag -a dev-pt-00-f2.2-baseline -m "Checkpoint dev-pt-00: F1 + F2.1 + F2.2 baseline (allowlist=19)"; if ($LASTEXITCODE -ne 0) { throw "Tag failed" }
+
+# 4. Deploy dev preview & push branch + tag (remote Git backup only; never touches production / main)
+npx wrangler pages deploy public --branch=dev --project-name=pd-onestop
+git push -u origin dev/foundation; git push origin dev-pt-00-f2.2-baseline
+```
+
+---
+
+## 2. Checkpoint Ledger (9 Checkpoints)
+
+| Tag | Wave / Scope | Commit SHA | Immutable Preview URL | Cloudflare Deployment ID | Legacy Allowlist Count | Auditor Verdict | Date |
+| :--- | :--- | :--- | :--- | :--- | :---: | :--- | :--- |
+| `dev-pt-00-f2.2-baseline` | **Baseline:** F1 Layer 1 Shared Core + F2.1 Portal Registry + F2.2 PG `Promise.all`/DOM/TZ fixes + `PROJECT_STANDARDS.md` + `GEMINI.md` *(pre-branch ref: `https://cfdcb69e.pd-onestop.pages.dev`)* | *(see `git show dev-pt-00-f2.2-baseline`)* | `https://2b530b23.pd-onestop.pages.dev` | `2b530b23` | `19` | `PASS (Baseline)` | `2026-12-28` |
+| `dev-pt-01-layer1-adapters` | **Wave 1:** Layer 1 adapters (`combobox` `activeDialogZ+2`, `modal-engine`, `api-client`, `tabs`, `form-utils`), `oce-theme.css` (`:root` `!important`, z-index `145,527,644`, `>=44px` / `12px` mobile header), recursive `audit-dom-ids.mjs`, expanded `audit-module-boundaries.mjs`, `playwright-core` + `test-foundation-tier2.mjs` (`H-1`..`H-3`) | `TBD` | `TBD` | `TBD` | `16` | `TBD` | `TBD` |
+| `dev-pt-02-home-and-backend-core` | **Wave 2:** Retire all 7 `bannedDuplicate` backend entries + `functions/api/admin/roles.js` dedup (`role-assignment-service.js`) + Home `api-client.js` & Indigo cleanup | `TBD` | `TBD` | `TBD` | `9` | `TBD` | `TBD` |
+| `dev-pt-03-client-harmonization` | **Wave 3:** `/client/` vertical split (`<=600` lines/file), 3 modals, API, toast, dates, 36 inline → `data-action`, Indigo/3 breakpoints, remove `bootstrap.bundle.min.js` | `TBD` | `TBD` | `TBD` | `8` | `TBD` | `TBD` |
+| `dev-pt-04-trainee-harmonization` | **Wave 4:** `/trainee/` vertical split (`<=600` lines/file), 3 modals out of `<main>`, 6 modals, `#orgDisambiguationModal`, `onLangChange`, gold/Indigo/3 breakpoints, remove `bootstrap.bundle.min.js` | `TBD` | `TBD` | `TBD` | `5` | `TBD` | `TBD` |
+| `dev-pt-05-admin-harmonization` | **Wave 5:** `/admin/` frontend-only vertical split (`<=600` lines/file), 4 modals, 3 comboboxes, unified `api-client.js`, `ui/toast.js`, 85 inline → `data-action`, Indigo/3 breakpoints/z-index | `TBD` | `TBD` | `TBD` | `2` | `TBD` | `TBD` |
+| `dev-pt-06a-report-core` | **Wave 6a:** `/report` core (`state.js`, 32 raw `fetch()` → `api-client.js`, 5 dates, 2 comboboxes, `onLangChange`, toast, mobile CSS, Indigo/3 breakpoints, z-index `123,275`) | `TBD` | `TBD` | `TBD` | `0` | `TBD` | `TBD` |
+| `dev-pt-06b-report-modals-tabs` | **Wave 6b:** `/report` vertical split (`<=600` lines/file), 10 modals, 6 tabs (`ui/tabs.js`), 81 inline / 69 `window.*` → `data-action`, remove `bootstrap.bundle.min.js` | `TBD` | `TBD` | `TBD` | `0` | `TBD` | `TBD` |
+| `dev-pt-07-pre-pd-release-gate` | **Wave 7 (Gate):** Pre-`/pd/` Release Gate — 0 allowlist, 0 `bootstrap.bundle.min.js`, 0 `window.*`, 0 Indigo, full 5-portal QA pass | `TBD` | `TBD` | `TBD` | `0` | `TBD` | `TBD` |
+
+---
+
+## 3. Non-Destructive Restore Runbook (Windows PowerShell 5.1 Safe)
+
+### Step A — Archive Failed State First
+```powershell
+Set-Location "d:\Google Antigravity\261030 PD Onestop\3. Cloudflare PDHub\step 44 - Production Stable"
+$FailedWave = "dev-pt-03"                # wave being rolled back
+$TargetTag  = "dev-pt-02-home-and-backend-core"
+$Stamp      = Get-Date -Format "yyyyMMdd-HHmm"
+$ArchiveRef = "archive/$FailedWave-failed-$Stamp"
+
+$CurrentBranch = (git rev-parse --abbrev-ref HEAD).Trim()
+if ($CurrentBranch -ne "dev/foundation") { throw "Abort: expected dev/foundation, got $CurrentBranch" }
+
+$Dirty = git status --porcelain
+if ($Dirty) {
+  $SecretLeak = $Dirty | Select-String -Pattern '\.dev\.vars|drive-proxy\.json|credential\.md'
+  if ($SecretLeak) { throw "ABORT: Sensitive file detected in git status: $SecretLeak" }
+  git add -A; git commit -m "wip($FailedWave): snapshot failed state prior to rollback to $TargetTag"
+  if ($LASTEXITCODE -ne 0) { throw "Snapshot commit failed" }
+}
+
+git branch $ArchiveRef HEAD; if ($LASTEXITCODE -ne 0) { throw "Archive branch failed" }
+git tag -a "tag-$ArchiveRef" -m "Archived failed state of $FailedWave before reset to $TargetTag"; if ($LASTEXITCODE -ne 0) { throw "Archive tag failed" }
+Write-Output "Archived failed state at branch '$ArchiveRef' ($(git rev-parse --short HEAD))"
+```
+
+### Step B — Reset `dev/foundation` to Target Tag
+```powershell
+git rev-parse --verify "refs/tags/$TargetTag"; if ($LASTEXITCODE -ne 0) { throw "Unknown tag: $TargetTag" }
+git reset --hard $TargetTag; if ($LASTEXITCODE -ne 0) { throw "Reset failed" }
+node test-script/audit-esm-syntax.mjs; if ($LASTEXITCODE -ne 0) { throw "ESM audit failed" }
+node test-script/audit-module-boundaries.mjs; if ($LASTEXITCODE -ne 0) { throw "Boundary audit failed" }
+# Sync remote dev/foundation only if already pushed (never force-push main!):
+# git push --force-with-lease origin dev/foundation
+```
+
+### Step C — Re-Deploy Dev Preview & Verify SHA-256 Parity
+```powershell
+npx wrangler pages deploy public --branch=dev --project-name=pd-onestop
+if ($LASTEXITCODE -ne 0) { throw "Wrangler preview deploy failed" }
+
+$Health = Invoke-RestMethod -Uri "https://dev.pd-onestop.pages.dev/api/health" -Method Get -Headers @{ "Cache-Control" = "no-cache" }
+if (-not $Health.success -or $Health.dbMode -ne "psql") { throw "Preview /api/health failed" }
+Write-Output "Preview /api/health OK: dbMode=$($Health.dbMode) timestamp=$($Health.timestamp)"
+
+$Assets = @(
+  @{ Url = "https://dev.pd-onestop.pages.dev/portal-switcher.js";           Local = "public/portal-switcher.js" },
+  @{ Url = "https://dev.pd-onestop.pages.dev/js/shared/portal-registry.js"; Local = "public/js/shared/portal-registry.js" },
+  @{ Url = "https://dev.pd-onestop.pages.dev/css/shared/tokens.css";        Local = "public/css/shared/tokens.css" },
+  @{ Url = "https://dev.pd-onestop.pages.dev/";                             Local = "public/index.html" }
+)
+$Sha = [System.Security.Cryptography.SHA256]::Create()
+foreach ($a in $Assets) {
+  $RemoteBytes = (Invoke-WebRequest -Uri $a.Url -UseBasicParsing -Headers @{ "Cache-Control" = "no-cache" }).RawContentStream.ToArray()
+  $LocalBytes  = [System.IO.File]::ReadAllBytes((Resolve-Path $a.Local))
+  $RemoteHash  = [System.BitConverter]::ToString($Sha.ComputeHash($RemoteBytes)).Replace("-", "")
+  $LocalHash   = [System.BitConverter]::ToString($Sha.ComputeHash($LocalBytes)).Replace("-", "")
+  if ($RemoteHash -ne $LocalHash) { throw "Asset mismatch on $($a.Local): remote=$RemoteHash local=$LocalHash" }
+  Write-Output "MATCH $($a.Local) ($($LocalBytes.Length) bytes, SHA256=$($LocalHash.Substring(0,12)))"
+}
+```
+
+### Step D — Confirm Production (`main` / `--branch=production`) Is Untouched
+```powershell
+$LocalMain  = (git rev-parse main).Trim()
+$OriginMain = (git rev-parse origin/main).Trim()
+if ($LocalMain -ne $OriginMain) { throw "ALERT: local main ($LocalMain) diverged from origin/main ($OriginMain)!" }
+Write-Output "Git Production parity OK: main == origin/main == $($LocalMain.Substring(0,7))"
+
+$ProdHealth = Invoke-RestMethod -Uri "https://pd-onestop.pages.dev/api/health" -Method Get -Headers @{ "Cache-Control" = "no-cache" }
+if (-not $ProdHealth.success -or $ProdHealth.dbMode -ne "psql") { throw "Production /api/health failed!" }
+Write-Output "Production live OK: https://pd-onestop.pages.dev (dbMode=$($ProdHealth.dbMode))"
+```

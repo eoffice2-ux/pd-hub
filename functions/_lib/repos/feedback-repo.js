@@ -97,14 +97,12 @@ export async function getFormsForSectionPsql(env, email, sectionId, options = {}
   if (formIds.length > 0 && mappingIds.length > 0) {
     const formTable = quoteTableForKey(env, "FB_FORMS");
     const subTable = quoteTableForKey(env, "FB_SUBMISSIONS");
-    const [formsRes, subsRes] = await Promise.all([
-      queryPostgres(env, `SELECT * FROM ${formTable} WHERE "form_id" = ANY($1::text[])`, [formIds]),
-      queryPostgres(
-        env,
-        `SELECT "form_id", "mapping_id" FROM ${subTable} WHERE LOWER(TRIM("trainee_id")) = $1 AND "mapping_id" = ANY($2::text[])`,
-        [clean, mappingIds]
-      )
-    ]);
+    const formsRes = await queryPostgres(env, `SELECT * FROM ${formTable} WHERE "form_id" = ANY($1::text[])`, [formIds]);
+    const subsRes = await queryPostgres(
+      env,
+      `SELECT "form_id", "mapping_id" FROM ${subTable} WHERE LOWER(TRIM("trainee_id")) = $1 AND "mapping_id" = ANY($2::text[])`,
+      [clean, mappingIds]
+    );
     for (const f of formsRes.rows || []) {
       const fid = String(f.form_id || "").trim();
       if (fid) formMap.set(fid, f);

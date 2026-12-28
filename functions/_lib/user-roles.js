@@ -28,10 +28,21 @@ function getRolesSheetName(env) {
   return getTableSheetName(env, "USER_ROLES") || "pdc_user_roles";
 }
 
-function formatVNDateTime(date) {
-  const d = date || new Date();
-  const pad = (n) => String(n).padStart(2, "0");
-  return `${pad(d.getDate())}/${pad(d.getMonth() + 1)}/${d.getFullYear()} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
+export function formatVNDateTime(date) {
+  const d = date instanceof Date ? date : (date ? new Date(date) : new Date());
+  if (Number.isNaN(d.getTime())) return "";
+  const parts = new Intl.DateTimeFormat("en-GB", {
+    timeZone: "Asia/Ho_Chi_Minh",
+    day: "2-digit",
+    month: "2-digit",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+    hour12: false
+  }).formatToParts(d);
+  const map = Object.fromEntries(parts.map((p) => [p.type, p.value]));
+  return `${map.day}/${map.month}/${map.year} ${map.hour}:${map.minute}:${map.second}`;
 }
 
 /**
@@ -237,6 +248,7 @@ export async function getUserRole(env, email) {
   const roles = await getUserRoles(env, email);
   if (roles.includes("super_user")) return "super_user";
   if (roles.includes("admin")) return "admin";
+  if (roles.includes("pdadmin")) return "pdadmin";
   if (roles.includes("report_viewer")) return "report_viewer";
   if (roles.includes("client")) return "client";
   if (roles.includes("trainee")) return "trainee";

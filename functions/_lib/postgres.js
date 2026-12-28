@@ -75,6 +75,43 @@ export async function runWithRequestDb(context, nextFn) {
   }
 }
 
+/**
+ * Runs background/waitUntil database work inside an isolated pg.Client lifecycle,
+ * detached from the HTTP request's AsyncLocalStorage store so it cannot race
+ * with runWithRequestDb closing the request client after the response returns.
+ */
+export async function runWithIndependentDb(env, fn) {
+  const store = {
+    env: env || {},
+    connectionString: getPostgresConnectionString(env || {}),
+    client: null,
+    connectPromise: null
+  };
+
+  try {
+    return await requestDbStorage.run(store, fn);
+  } finally {
+    const client = store.client;
+    store.client = null;
+    store.connectPromise = null;
+    if (client) {
+      await client.end().catch(() => {});
+    }
+  }
+}
+
+/**
+ * Executes an array of async task thunks strictly sequentially so shared
+ * request-scoped pg.Client connections never receive concurrent queries.
+ */
+export async function runSequential(taskFns = []) {
+  const results = [];
+  for (const fn of taskFns) {
+    results.push(await fn());
+  }
+  return results;
+}
+
 async function getOrConnectRequestClient(store, env) {
   if (store.client) return store.client;
   if (!store.connectPromise) {

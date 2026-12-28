@@ -1,0 +1,133 @@
+/* ==========================================================================
+   public/css/shared/tokens.css
+   Layer 1 — Shared Platform Core Design Tokens (OCE / PDHub Identity)
+   Zero !important flags on custom properties.
+   ========================================================================== */
+
+:root {
+  /* === Brand Colors (OCE/PDHub Identity) === */
+  --color-deep-navy: #001a4e;
+  --color-navy: #003087;
+  --color-navy-hover: #00256b;
+  --color-gold: #c9a84c;
+  --color-gold-hover: #d8b85e;
+  --color-cyan-accent: #16a3c7;
+
+  /* === Surfaces === */
+  --surface-canvas: #f6f7f9;
+  --surface-card: #ffffff;
+  --surface-subtle: #f8fafc;
+  --surface-muted: #f1f5f9;
+  --surface-header: var(--color-deep-navy);
+  --surface-backdrop: rgba(0, 26, 78, 0.52);
+
+  /* === Text === */
+  --text-primary: #0f172a;
+  --text-secondary: #334155;
+  --text-muted: #64748b;
+  --text-inverse: #ffffff;
+  --text-inverse-muted: rgba(255, 255, 255, 0.78);
+
+  /* === Borders === */
+  --border-subtle: #edf2f7;
+  --border-default: #e2e8f0;
+  --border-strong: #cbd5e1;
+  --border-focus: var(--color-navy);
+
+  /* === Semantic Status (Neutral / Info / Success / Warning / Danger) === */
+  --status-neutral-bg: #f1f5f9;
+  --status-neutral-fg: #475569;
+  --status-neutral-bd: #e2e8f0;
+
+  --status-info-bg: #eff6ff;
+  --status-info-fg: #1d4ed8;
+  --status-info-bd: #bfdbfe;
+
+  --status-success-bg: #ecfdf5;
+  --status-success-fg: #047857;
+  --status-success-bd: #a7f3d0;
+
+  --status-warning-bg: #fffbeb;
+  --status-warning-fg: #b45309;
+  --status-warning-bd: #fde68a;
+
+  --status-danger-bg: #fef2f2;
+  --status-danger-fg: #b91c1c;
+  --status-danger-bd: #fecaca;
+
+  /* === Typography (Be Vietnam Pro Only) === */
+  --font-sans: "Be Vietnam Pro", system-ui, -apple-system, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+
+  --text-xs: 0.75rem;      /* 12px - eyebrows, badges, meta */
+  --text-sm: 0.875rem;     /* 14px - table cells, secondary labels */
+  --text-base: 0.9375rem;  /* 15px - primary body copy */
+  --text-lg: 1.125rem;     /* 18px - lead, card subtitles */
+  --text-xl: 1.25rem;      /* 20px - modal/section headers */
+  --text-2xl: 1.5rem;      /* 24px - page titles */
+  --text-3xl: 2rem;        /* 32px - KPI figures / major headings */
+
+  --leading-tight: 1.2;
+  --leading-base: 1.55;
+  --tracking-tight: -0.02em;
+
+  /* === Spacing Scale (4px base) === */
+  --space-1: 0.25rem;   /* 4px */
+  --space-2: 0.5rem;    /* 8px */
+  --space-3: 0.75rem;   /* 12px */
+  --space-4: 1rem;      /* 16px */
+  --space-5: 1.25rem;   /* 20px */
+  --space-6: 1.5rem;    /* 24px */
+  --space-8: 2rem;      /* 32px */
+  --space-12: 3rem;     /* 48px */
+
+  /* === Radii === */
+  --radius-sm: 6px;
+  --radius-md: 8px;
+  --radius-lg: 12px;
+  --radius-xl: 16px;
+  --radius-pill: 9999px;
+
+  /* === Shadows === */
+  --shadow-xs: 0 1px 2px rgba(15, 23, 42, 0.05);
+  --shadow-sm: 0 4px 12px rgba(15, 23, 42, 0.06);
+  --shadow-md: 0 10px 24px -6px rgba(0, 26, 78, 0.12);
+  --shadow-lg: 0 18px 40px -8px rgba(0, 26, 78, 0.20);
+
+  /* === Motion === */
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --duration-fast: 150ms;
+  --duration-base: 220ms;
+
+  /* === Layout === */
+  --container-max: 1400px;
+  --header-height: 64px;
+  --touch-target-min: 44px;
+
+  /* === Strict z-index Layer Scale (Bootstrap-5-safe, non-colliding) === */
+  --z-base: 0;
+  --z-raised: 10;
+  --z-sticky-subnav: 1020;
+  --z-header: 1030;
+  --z-dropdown: 1040;
+  --z-drawer-backdrop: 1050;
+  --z-drawer: 1055;
+  --z-modal-backdrop: 1060;
+  --z-modal: 1065;
+  --z-modal-stacked: 1080;
+  --z-loading: 1090;
+  --z-toast: 1100;
+
+  /* === Backward-Compatible Legacy Aliases === */
+  --c-deep-navy: var(--color-deep-navy);
+  --c-navy: var(--color-navy);
+  --c-gold: var(--color-gold);
+  --c-surface: var(--surface-canvas);
+  --c-white: var(--surface-card);
+  --pd-bg: var(--surface-canvas);
+  --pd-primary: var(--color-navy);
+  --pd-navy: var(--color-deep-navy);
+  --pd-gold: var(--color-gold);
+  --pd-border: var(--border-default);
+  --pd-muted: var(--text-muted);
+}

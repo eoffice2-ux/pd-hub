@@ -37,10 +37,8 @@ export async function getSectionDetailsPsql(env, sectionId) {
   if (!section) return null;
   const courseId = section["course id"] || section["course_id"] || "";
   const roomId = section["section room id"] || section["room id"] || section["room_id"] || "";
-  const [course, venue] = await Promise.all([
-    getCourseHelper(env, courseId),
-    getVenueHelper(env, roomId)
-  ]);
+  const course = await getCourseHelper(env, courseId);
+  const venue = await getVenueHelper(env, roomId);
   return { section, course, venue };
 }
 

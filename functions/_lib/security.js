@@ -1,4 +1,5 @@
-import { getRbacPolicy, resolveUserPermissions } from "./auth/rbac-service.js";
+import { getRbacPolicy, resolveUserPermissions, VALID_ROLES } from "./auth/rbac-service.js";
+import { ALLOWED_PORTAL_IDS } from "./auth/portal-registry.js";
 import { getUserRoles } from "./user-roles.js";
 
 const DEFAULT_SESSION_TTL_SECONDS = 8 * 60 * 60;
@@ -120,7 +121,7 @@ export async function readJson(request) {
   }
 }
 
-const ALLOWED_TOKEN_SCOPES = ["client", "trainee", "admin", "super_user", "report_viewer", "report", "pdadmin", "hub"];
+const ALLOWED_TOKEN_SCOPES = Array.from(new Set([...VALID_ROLES, ...ALLOWED_PORTAL_IDS, "hub"]));
 
 export function sanitizeNextPath(raw) {
   const val = String(raw || "").trim();

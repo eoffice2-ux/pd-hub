@@ -9,9 +9,19 @@ scratch/
 
 # Local credentials backup (non-destructive, never commit)
 credential.md
+.dev.vars
+drive-proxy.json
 
-# Test scripts (local dev only)
+# Local M12 archive scratch artifacts
+docs/_archive-m12/
+
+# Test scripts (local dev only — explicitly whitelist tracked foundation/CI suites)
 test-*.mjs
+!test-script/test-shared-core-f1.mjs
+!test-script/test-f2-2-fixes.mjs
+!test-script/test-oauth-multirole.mjs
+!test-script/test-ip-whitelist-e2e.mjs
+!test-script/test-foundation-*.mjs
 test*.js
 test2.js
 pg-test.cjs

@@ -2457,7 +2457,9 @@ function applyStaffToolbarPermissions(sec) {
   if (badge) {
     if (sec?.lastRemindedAt) {
       const dt = new Date(sec.lastRemindedAt);
-      const formatted = Number.isNaN(dt.getTime()) ? String(sec.lastRemindedAt) : dt.toLocaleString("vi-VN");
+      const formatted = Number.isNaN(dt.getTime())
+        ? String(sec.lastRemindedAt)
+        : dt.toLocaleString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh", hour12: false });
       badge.textContent = `Đã nhắc lúc ${formatted}`;
       badge.classList.remove("hidden");
     } else {

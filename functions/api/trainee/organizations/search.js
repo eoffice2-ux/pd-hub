@@ -51,10 +51,8 @@ export async function onRequestGet(context) {
 }
 
 async function searchOrganizationsFromPostgres(env, query) {
-  const [official, pending] = await Promise.all([
-    searchOrganizationsPsql(env, query, { limit: 12 }),
-    searchPendingOrgsPsql(env, query, { limit: 5 })
-  ]);
+  const official = await searchOrganizationsPsql(env, query, { limit: 12 });
+  const pending = await searchPendingOrgsPsql(env, query, { limit: 5 });
   const pendingFiltered = pending.filter((p) => p.resolved_status !== "OCE List Updated");
   return [
     ...official.map((o) => ({ ...o, source: "official" })),

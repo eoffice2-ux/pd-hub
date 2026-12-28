@@ -246,12 +246,10 @@ export async function getTraineeHistoryPsql(env, email, options = {}) {
   const logTable = quoteTableForKey(env, "CHECKIN_LOG");
   const sfTable = quoteTableForKey(env, "FB_SECTIONFORMS");
 
-  const [secRes, planRes, logRes, sfRes] = await Promise.all([
-    queryPostgres(env, `SELECT * FROM ${secTable} WHERE "section id" = ANY($1::text[])`, [sectionIds]),
-    queryPostgres(env, `SELECT "section id", "checkin slot id", "checkin date", "checkin valid to" FROM ${planTable} WHERE "section id" = ANY($1::text[])`, [sectionIds]),
-    queryPostgres(env, `SELECT DISTINCT cl."section id", cl."checkin slot id" FROM ${logTable} cl INNER JOIN ${planTable} cp ON cp."section id" = cl."section id" AND cp."checkin slot id" = cl."checkin slot id" WHERE LOWER(TRIM(cl."trainee id")) = $1 AND cl."section id" = ANY($2::text[])`, [clean, sectionIds]),
-    queryPostgres(env, `SELECT * FROM ${sfTable} WHERE "section id" = ANY($1::text[])`, [sectionIds])
-  ]);
+  const secRes = await queryPostgres(env, `SELECT * FROM ${secTable} WHERE "section id" = ANY($1::text[])`, [sectionIds]);
+  const planRes = await queryPostgres(env, `SELECT "section id", "checkin slot id", "checkin date", "checkin valid to" FROM ${planTable} WHERE "section id" = ANY($1::text[])`, [sectionIds]);
+  const logRes = await queryPostgres(env, `SELECT DISTINCT cl."section id", cl."checkin slot id" FROM ${logTable} cl INNER JOIN ${planTable} cp ON cp."section id" = cl."section id" AND cp."checkin slot id" = cl."checkin slot id" WHERE LOWER(TRIM(cl."trainee id")) = $1 AND cl."section id" = ANY($2::text[])`, [clean, sectionIds]);
+  const sfRes = await queryPostgres(env, `SELECT * FROM ${sfTable} WHERE "section id" = ANY($1::text[])`, [sectionIds]);
 
   const sectionMap = new Map();
   const courseIds = new Set();

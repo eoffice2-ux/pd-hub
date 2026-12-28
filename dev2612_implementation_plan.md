@@ -1,0 +1,98 @@
+# PD One-Stop Hub — Full Foundation Harmonization Master Plan (`dev2612`)
+
+> **Codebase:** `3. Cloudflare PDHub/step 44 - Production Stable`  
+> **Base Commit:** `main` @ `9013f37` (`origin/main`) — **unmodified**; current F1 + F2.1 + F2.2 work sits uncommitted in the working tree awaiting `dev/foundation` branch capture (`dev-pt-00-f2.2-baseline`).  
+> **Scope:** Harmonize all 5 existing portals (`/`, `/trainee/`, `/client/`, `/report/`, `/admin/`) onto Layer 1 Shared Core **with vertical internal modularization** **BEFORE** building `/pd/`.  
+> **Status:** Final Draft for Sign-Off — **No branches, tags, code edits, DB writes, or deployments until approved.**  
+> **Companions:** [`docs/PORTAL_FEATURE_TEST_SPEC.md`](./docs/PORTAL_FEATURE_TEST_SPEC.md) | [`docs/DEV_CHECKPOINTS.md`](./docs/DEV_CHECKPOINTS.md) | [`docs/ARCHITECTURE_BOUNDARIES.md`](./docs/ARCHITECTURE_BOUNDARIES.md) | [`docs/UI_DESIGN_SYSTEM.md`](./docs/UI_DESIGN_SYSTEM.md)
+
+---
+
+## 1. Locked Architecture Decisions & Key Audit Discoveries
+
+### 1.1 Locked Decisions
+1. **Zero-DB-Mutation Write Testing (Tier 2 vs. Tier 3):**
+   - **Tier 2 (Automated Headless Runner — `test-script/test-foundation-tier2.mjs`):** Uses `playwright-core` (devDependency only, launches local Chrome `channel: "chrome"` or cached Chromium from `%LOCALAPPDATA%\ms-playwright` with zero download). Intercepts **BOTH** read endpoints (`GET /api/auth/me` + data APIs) **AND** all write endpoints (`POST`/`PATCH`/`PUT`/`DELETE`) — **zero manual OAuth login, zero real DB hits**.
+   - **Tier 3 (Live Preview Read-Only UI/UX QA):** Uses a real signed-in session on `https://dev.pd-onestop.pages.dev` at Desktop `1440×900` & Mobile `375×812` — read-only checks only.
+2. **Bootstrap Strategy:** **Keep `bootstrap.min.css`** for grid/utilities in the 4 Bootstrap portals (avoiding layout regression), while **unifying all JS** onto Layer 1 (`public/js/shared/ui/*`) and **removing `bootstrap.bundle.min.js`** portal-by-portal (**3** active script tags verified in `client/index.html`, `trainee/index.html`, `report.html`; `index.html` and `admin/index.html` do not load it → threshold `3 → 0`).
+3. **Wave Order & Restore Points:** Execute wave-by-wave on isolated branch **`dev/foundation`** with **9 immutable annotated checkpoints** (`dev-pt-00` → `dev-pt-07`, splitting Wave 6 into `06a`/`06b`), Preview deploys only (`--branch=dev`), and fresh-context **Maker-vs-Checker** Independent Auditor sign-off after every wave.
+
+### 1.2 Feasibility & Audit Discoveries
+- **Bootstrap 5 JS Plugin Discovery:** Across all 4 Bootstrap portals (`index.html`, `trainee/index.html`, `client/index.html`, `report.html`), there are **28 `bootstrap.Modal` calls** and **ONLY 1 non-Modal Bootstrap JS plugin: `bootstrap.Tab`** (2 JS calls in `public/js/report/main.js:842-843`, 1 `shown.bs.tab` listener at `L2389`, 1 `data-bs-target` read at `L1484`, and 6 tab buttons in `report.html:836-876,994-997`). **Zero usage** of `Collapse`, `Dropdown`, `Tooltip`, `Popover`, `Toast`, or `Offcanvas`.
+- **Browser Runner Availability (Check 0.1):** Node `v24.16.0`; `playwright`/`playwright-core`/`puppeteer` are not yet installed in `node_modules` or global npm, **but** `%LOCALAPPDATA%\ms-playwright` already caches `chromium-1248`/`1254` & `chromium_headless_shell-1248`/`1254`, and system Chrome (`C:\Program Files\Google\Chrome\Application\chrome.exe`) + Edge are installed. Wave 1 setup: `npm install -D playwright-core` (zero Pages bundle impact).
+- **Recursive Audit Script Check (Check 0.2):**
+  - `test-script/audit-esm-syntax.mjs` is **already recursive** (`collectJsFiles("public/js")`).
+  - `test-script/audit-dom-ids.mjs` (`L48-70`) is **hardcoded to `main.js` only** → updating it to recursively scan all `.js` files under `public/js/<portal>/` is added to **Wave 1 (`dev-pt-01`)**.
+- **`window.*` & Inline Event Handler Baseline:**
+  | Portal | HTML Inline (`on*=`) | JS Template Inline (`on*=`) | Total Inline | `Object.assign(window)` | Direct `window.*` | Total Unique `window.*` |
+  | :--- | ---: | ---: | ---: | ---: | ---: | ---: |
+  | **Home** (`/`) | 0 | 0 | **0** | 0 | 0 | **0** |
+  | **Client** (`/client/`) | 33 | 3 | **36** | 30 | 3 | **32** |
+  | **Trainee** (`/trainee/`) | 23 | 23 | **46** | 40 | 6 | **43** |
+  | **Admin** (`/admin/`) | 76 | 13 | **85** *(76+9 raw attrs)* | 55 | 6 | **60** |
+  | **Report** (`/report`) | 62 | 19 | **81** | 69 | 0 | **69** |
+  | **Total** | **194** | **54** | **248** | **194** | **15** | **204** |
+- **CSS `!important`, Breakpoints & Legacy Indigo:** `oce-theme.css` (**228** `!important`), `portal-admin.css` (**57**), `portal-client.css` (**57**), `portal-trainee.css` (**53**), `portal-report.css` (**53**); **14** legacy Indigo literals (`#4f46e5`/`#3730a3`, incl. `admin/index.html:252`); 6 fragmented breakpoints (`1024/991/900/768/576/560px`).
+
+---
+
+## 2. Vertical Portal Modularization Standard (4 Heavy Portals)
+
+- **One-Way Internal Dependency Rule (Zero Circular Imports):**
+  `main.js` *(thin bootstrap, tabs, `onLangChange`, `data-action` router)* → feature sub-modules → `state.js` *(portal store + portal `api-client` instance)* + Layer 1 (`/js/shared/*`). Feature sub-modules must **NOT** mutate each other directly (communicate via `state.js` or explicit callbacks).
+- **File Size Ceiling:** Target `<= 500 lines` per portal JS file; hard cap **`<= 600 lines`** enforced by `audit-module-boundaries.mjs` for every harmonized portal.
+- **Target Sub-Module Map** *(`public/js/home/main.js` stays 286 lines as-is)*:
+  - **Wave 3 (`dev-pt-03` — `/client/`, 1,519 lines):** `public/js/client/{main,state,profile,inquiry,trainees,pin}.js`
+  - **Wave 4 (`dev-pt-04` — `/trainee/`, 3,181 lines):** `public/js/trainee/{main,state,profile-org,courses,checkin,feedback,pin}.js` *(`profile-org.js` owns `#orgDisambiguationModal`)*
+  - **Wave 5 (`dev-pt-05` — `/admin/`, 2,730 lines):** `public/js/admin/{main,state,status-logs,roles-rbac,oauth-settings,pending-orgs,pin}.js`
+  - **Wave 6a (`dev-pt-06a`) & Wave 6b (`dev-pt-06b` — `/report/`, 3,959 lines):** `public/js/report/{main,state,sections-table,enrollment,checkin-feedback,ip-whitelist,business-roles,export}.js` *(introduce `state.js` + core API/date/combobox/i18n/CSS extraction in `6a`; finish full sub-module split + 10 modals + 6 tabs + `data-action` + remove `bootstrap.bundle.min.js` in `6b`)*
+
+---
+
+## 3. Layer 1 Adapter & Tooling Specifications (Wave 1 Prerequisites)
+
+1. **`public/js/shared/api-client.js`:** Add `createApiClient({ getToken, clearToken, onUnauthorized, onConflict, mapError, checkSuccess = true })`. Inject Bearer token only when `_retried !== true` (skip stale token after 401 cookie recovery). Throw `ApiError` on `!response.ok || (checkSuccess && payload?.success === false)`, while **preserving** HTTP `200 { success: true, data: { ok: false } }` for PIN verification.
+2. **`public/js/shared/ui/modal-engine.js`:** Add `mountExistingModal(el, { closeOnBackdrop, closeOnEsc, onOpen, onClose, stacked })` mounting into `#appModalRoot` and **hiding** (never `.remove()`) on close so static form IDs/listeners survive. Replace binary `isStacked` with **stack-depth math** (`backdropZ = 1060 + depth * 10`, `dialogZ = 1065 + depth * 10`, capped below `--z-loading: 1090`).
+3. **`public/js/shared/ui/combobox.js`:** Add `minQueryLength` (`2` for trainee), `loadingText`, `renderOption(item, idx)`, `footerAction` / `onNoExactMatch(query, items)`, and `getLastResults()`. Inside stacked modals, dynamically set **`z-index = activeDialogZ + 2`** (capped below `--z-loading: 1090`) so dropdowns never hide behind depth-2 modals (`1085`).
+4. **`public/js/shared/ui/tabs.js` *(NEW, ~40 lines)*:** Lightweight replacement for `bootstrap.Tab` (`[data-pd-tab]` / `[data-bs-toggle="tab"]`, `.active`/`.show`, `aria-selected`, `pd:tab:shown` event, `showTab()`).
+5. **`public/js/shared/ui/form-utils.js`:** Add `bindDataActions(root, handlers)` (`click`/`change`/`input`/`keydown` delegation via `dataset.*`) and `bindDigitsOnly(root)` for `[data-digits-only]`.
+6. **Global CSS (`oce-theme.css`):** Remove `:root` `!important` flags (verified against `bootstrap.min.css`), move `.pd-toast-container` (`527`) → `var(--z-toast)` (`1100`), `.pd-loading-overlay` (`644`) → `var(--z-loading)` (`1090`), `.pd-oce-header` (`145`) → `var(--z-header)` (`1030`), enforce mobile header touch targets **`>= 44px`** (`.pd-lang-btn`, `#portalSwitcherBtn`), and set `375px` header horizontal padding to **`12px`** (instead of `2rem`).
+7. **Tooling (`test-script/`):**
+   - Update `audit-dom-ids.mjs` to recursively collect all `.js` files under `public/js/<portal>/`.
+   - Expand `audit-module-boundaries.mjs` with wave-tightening thresholds down to `0` by `dev-pt-06b`: `window.*` portal exports (`204 → 0`), inline `on*=` handlers (`248 → 0`), `bootstrap.bundle.min.js` tags (`3 → 0`), legacy Indigo `#4f46e5`/`#3730a3` (`14 → 0`), harmonized portal JS file size **`<= 600 lines`**, and **zero internal circular imports**.
+   - Install `npm install -D playwright-core` and create reusable Tier 2 runner `test-script/test-foundation-tier2.mjs` (passing on `/` Home `H-1`..`H-3` before Wave 2).
+   - Add `"verify:foundation"` npm script in `package.json` + zero-dependency `.githooks/pre-commit` script (activated via `git config core.hooksPath .githooks`) running `audit-esm-syntax.mjs`, `audit-dom-ids.mjs`, and `audit-module-boundaries.mjs`.
+
+---
+
+## 4. Phased 9-Checkpoint Wave Roadmap (`dev-pt-00` → `dev-pt-07`)
+
+| Tag / Wave | Scope & Key Deliverables | Allowlist Target | Verification Gate |
+| :--- | :--- | :---: | :--- |
+| **`dev-pt-00-f2.2-baseline`** | Branch `dev/foundation` from `main` (`9013f37`); narrow `.gitignore`; commit F1+F2.1+F2.2 + planning docs; deploy `--branch=dev` | **19** | `git status --short` + Tier 1 + Preview `/api/health` |
+| **`dev-pt-01-layer1-adapters`** | Layer 1 adapters (`api-client`, `modal-engine`, `combobox` `activeDialogZ+2`, `tabs`, `form-utils`), `oce-theme.css` (`:root` `!important`, z-index `145,527,644`, `>= 44px` header targets, `12px` mobile header padding), recursive `audit-dom-ids.mjs`, expanded `audit-module-boundaries.mjs`, `npm i -D playwright-core` + `test-foundation-tier2.mjs` passing on Home (`H-1`..`H-3`) | **16** *(−3)* | Tier 1 + Tier 2 Home + Independent Auditor (Smoke all 5) |
+| **`dev-pt-02-home-and-backend-core`** | Retire all 7 `bannedDuplicate` backend entries (`health`, `logout`, `debug/psql/table`, `oauth/callback`, `feedback-reminder`, `otp`, `webhook-email`); **move `functions/api/admin/roles.js` deduplication** (reuse `role-assignment-service.js`) here; migrate `home/main.js` → `api-client.js`; clean legacy Indigo in `portal-home.css` | **9** *(−7)* | Tier 1 + Home Tier 2 (`H-1`..`H-3`) + Auditor |
+| **`dev-pt-03-client-harmonization`** | `/client/` **vertical split** (`{main,state,profile,inquiry,trainees,pin}.js`, `<= 600` lines/file), 3 modals → `modal-engine.js`, `apiJson` → `api-client.js`, `ui/toast.js`, `date-format.js`, 36 inline handlers → `data-action`, Indigo cleanup + 3 breakpoints (`1024/768/576px`), `portal-client.css:108` z-index, remove `bootstrap.bundle.min.js` | **8** *(−1)* | Tier 1 + Client Tier 2 (`C-1`..`C-3`) + Deep Tier 3 + Auditor |
+| **`dev-pt-04-trainee-harmonization`** | `/trainee/` **vertical split** (`{main,state,profile-org,courses,checkin,feedback,pin}.js`, `<= 600` lines/file), move 3 modals out of `<main>`, 6 modals → `modal-engine.js`, `combobox.js` + `#orgDisambiguationModal`, `onLangChange`, brand gold `#c9a84c`, Indigo cleanup + 3 breakpoints, 46 inline handlers → `data-action`, remove `bootstrap.bundle.min.js` | **5** *(−3)* | Tier 1 + Trainee Tier 2 (`T-1`..`T-7`) + Deep Tier 3 + Auditor |
+| **`dev-pt-05-admin-harmonization`** | `/admin/` **100% frontend** **vertical split** (`{main,state,status-logs,roles-rbac,oauth-settings,pending-orgs,pin}.js`, `<= 600` lines/file), 4 modals → `modal-engine.js`, 3 comboboxes → `ui/combobox.js`, unify `api`/`apiBearerRequest` → `api-client.js`, `ui/toast.js`, 85 inline handlers → `data-action`, Indigo cleanup (incl. `admin/index.html:252`), 3 breakpoints + z-index | **2** *(−3)* | Tier 1 + Admin Tier 2 (`A-1`..`A-9`) + Deep Tier 3 + Auditor |
+| **`dev-pt-06a-report-core`** | `/report` **Core & CSS:** introduce `state.js` + core extraction, 32 raw `fetch()` → `api-client.js`, 5 date formatters → `date-format.js`, 2 comboboxes, `onLangChange` (preserving filters), `ui/toast.js`, mobile filter/table CSS, Indigo cleanup + 3 breakpoints, `portal-report.css` z-index (`123,275`). *(Keep 10 modals & Bootstrap JS untouched in `6a`.)* | **0** *(−2)* | Tier 1 + Report Tier 2 (`R-1`..`R-12`) + Deep Tier 3 + Auditor |
+| **`dev-pt-06b-report-modals-tabs`** | `/report` **Modals, Tabs & Split:** complete vertical split (`{main,state,sections-table,enrollment,checkin-feedback,ip-whitelist,business-roles,export}.js`, `<= 600` lines/file), 10 modals → `modal-engine.js`, 6 tabs → `ui/tabs.js`, 81 inline handlers / 69 `window.*` → `data-action`, remove `bootstrap.bundle.min.js` | **0** | Tier 1 (`window.*=0`, `on*=0`, `bs.js=0`, `indigo=0`) + Report Tier 2 + Deep Tier 3 + Auditor |
+| **`dev-pt-07-pre-pd-release-gate`** | Full-repo audit & sign-off; update `PROGRESS.md` & `DEV_CHECKPOINTS.md`; ready to build native `/pd/` (Phase F3) | **0** | Full Tier 1 + Tier 2 + Tier 3 across all 5 portals + Auditor |
+
+---
+
+## 5. Risk Mitigations & Approval Gate (STOP)
+
+| Risk | Mitigation |
+| :--- | :--- |
+| Breaking `bootstrap.min.css` grid/utility layout | Keep `bootstrap.min.css` loaded in all 4 Bootstrap portals; only remove `bootstrap.bundle.min.js` after modal/tab parity is verified. |
+| Destroying static modal DOM/event bindings on close | `mountExistingModal(el)` **hides** elements instead of `.remove()`. |
+| Stacked modal combobox hidden behind depth-2 modal | `combobox.js` dynamically sets `z-index = activeDialogZ + 2` (capped below `--z-loading: 1090`). |
+| Accidental DB writes during QA testing | Tier 2 (`playwright-core`) intercepts **both** reads & writes (`zero OAuth, zero DB writes`); Tier 3 is live read-only QA. |
+| Bad wave corrupting Preview or Production | Work strictly on `dev/foundation` (`--branch=dev`); secret-leak abort guard before `git add -A` in Restore Runbook; `main` / `--branch=production` untouched. |
+
+### Final Sign-Off (STOP)
+Confirm to execute **Wave 0 (`dev-pt-00-f2.2-baseline`)**:
+1. Approve the **9-checkpoint roadmap (`dev-pt-00` → `dev-pt-07` with `06a`/`06b`)**, vertical sub-module split (`<= 600 lines/file`), and allowlist schedule (`19 → 16 → 9 → 8 → 5 → 2 → 0 → 0 → 0`)?
+2. Approve the **Layer 1 adapter enhancements** (§3, including `activeDialogZ + 2`, `ui/tabs.js`, recursive `audit-dom-ids.mjs`, and `npm install -D playwright-core`)?
+3. Approve the **narrow `.gitignore` cleanup** in [`docs/DEV_CHECKPOINTS.md` §1.1](./docs/DEV_CHECKPOINTS.md) and branching `dev/foundation` from clean `main` (`9013f37`)?

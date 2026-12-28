@@ -1,4 +1,5 @@
 import { appendAppLog } from '../../_lib/app-logs.js';
+import { runWithIndependentDb } from '../../_lib/postgres.js';
 import { jsonResponse, normalizeEmail, readJson } from '../../_lib/security.js';
 
 export async function onRequestPost(context) {
@@ -15,7 +16,8 @@ export async function onRequestPost(context) {
     request: context.request
   };
   if (typeof context.waitUntil === 'function') {
-    context.waitUntil(appendAppLog(context.env || {}, logPayload));
+    const env = context.env || {};
+    context.waitUntil(runWithIndependentDb(env, () => appendAppLog(env, logPayload)));
     return jsonResponse({ success: true, logged: true, async: true });
   }
   const result = await appendAppLog(context.env || {}, logPayload);

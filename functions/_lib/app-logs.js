@@ -117,10 +117,8 @@ export async function readAppLogs(env, { limit = 50 } = {}) {
         ORDER BY "timestamp" DESC
         LIMIT $1
       `;
-      const [kpiRes, result] = await Promise.all([
-        queryPostgres(env, kpiSql),
-        queryPostgres(env, sql, [safeLimit])
-      ]);
+      const kpiRes = await queryPostgres(env, kpiSql);
+      const result = await queryPostgres(env, sql, [safeLimit]);
       const k = kpiRes.rows?.[0] || {};
       const totalRows = Number(k.total || 0);
       const rows = (result.rows || []).map((r, i) => ({

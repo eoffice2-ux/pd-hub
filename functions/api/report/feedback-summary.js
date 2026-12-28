@@ -83,23 +83,21 @@ export async function onRequestGet(context) {
     const targetFormIds = [...new Set(targetMappings.map(m => m.formId).filter(Boolean))];
     const targetMappingIds = [...new Set(targetMappings.map(m => m.mappingId).filter(Boolean))];
 
-    // 2. Fetch only relevant questions, submissions, and section attendees in parallel
-    const [questionsRes, submissionsRes, attendeesRes] = await Promise.all([
-      targetFormIds.length > 0
-        ? fetchTableAsMatrix(env, "FB_QUESTIONS", feedbackSpreadsheetId, {
-            whereSql: 'WHERE "form_id" = ANY($1::text[])',
-            params: [targetFormIds]
-          })
-        : Promise.resolve({ values: [] }),
-      fetchTableAsMatrix(env, "FB_SUBMISSIONS", feedbackSpreadsheetId, {
-        whereSql: 'WHERE "mapping_id" = ANY($1::text[])',
-        params: [targetMappingIds]
-      }),
-      fetchTableAsMatrix(env, "SECTION_ATTENDEE", coreSpreadsheetId, {
-        whereSql: 'WHERE "section id" = $1',
-        params: [sectionId]
-      })
-    ]);
+    // 2. Fetch only relevant questions, submissions, and section attendees sequentially on shared request pg.Client
+    const questionsRes = targetFormIds.length > 0
+      ? await fetchTableAsMatrix(env, "FB_QUESTIONS", feedbackSpreadsheetId, {
+          whereSql: 'WHERE "form_id" = ANY($1::text[])',
+          params: [targetFormIds]
+        })
+      : { values: [] };
+    const submissionsRes = await fetchTableAsMatrix(env, "FB_SUBMISSIONS", feedbackSpreadsheetId, {
+      whereSql: 'WHERE "mapping_id" = ANY($1::text[])',
+      params: [targetMappingIds]
+    });
+    const attendeesRes = await fetchTableAsMatrix(env, "SECTION_ATTENDEE", coreSpreadsheetId, {
+      whereSql: 'WHERE "section id" = $1',
+      params: [sectionId]
+    });
 
     const withdrawnSet = new Set();
     const attValues = attendeesRes.values || [];
@@ -137,23 +135,21 @@ export async function onRequestGet(context) {
       }
     }
 
-    // 3. Fetch only relevant responses and trainee profiles in parallel
+    // 3. Fetch only relevant responses and trainee profiles sequentially on shared request pg.Client
     const traineeKeyArr = Array.from(targetTraineeKeys);
-    const [responsesRes, traineeRes] = await Promise.all([
-      targetSubmissionIds.length > 0
-        ? fetchTableAsMatrix(env, "FB_RESPONSES", feedbackSpreadsheetId, {
-            whereSql: 'WHERE "submission_id" = ANY($1::text[])',
-            params: [targetSubmissionIds]
-          })
-        : Promise.resolve({ values: [] }),
-      traineeKeyArr.length > 0
-        ? fetchTableAsMatrix(env, "TRAINEE_PROFILE", coreSpreadsheetId, {
-            columns: '"trainee id", "trainee email"',
-            whereSql: 'WHERE LOWER(TRIM("trainee id")) = ANY($1::text[]) OR LOWER(TRIM("trainee email")) = ANY($1::text[])',
-            params: [traineeKeyArr]
-          })
-        : Promise.resolve({ values: [] })
-    ]);
+    const responsesRes = targetSubmissionIds.length > 0
+      ? await fetchTableAsMatrix(env, "FB_RESPONSES", feedbackSpreadsheetId, {
+          whereSql: 'WHERE "submission_id" = ANY($1::text[])',
+          params: [targetSubmissionIds]
+        })
+      : { values: [] };
+    const traineeRes = traineeKeyArr.length > 0
+      ? await fetchTableAsMatrix(env, "TRAINEE_PROFILE", coreSpreadsheetId, {
+          columns: '"trainee id", "trainee email"',
+          whereSql: 'WHERE LOWER(TRIM("trainee id")) = ANY($1::text[]) OR LOWER(TRIM("trainee email")) = ANY($1::text[])',
+          params: [traineeKeyArr]
+        })
+      : { values: [] };
 
     // Build trainee id -> email map
     const traineeEmailMap = {};

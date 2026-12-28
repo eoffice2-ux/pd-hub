@@ -1,5 +1,6 @@
 import { getOAuthSettings } from "../../../_lib/repos/system-settings-repo.js";
 import { getUserRoles } from "../../../_lib/user-roles.js";
+import { isValidPortalId, getPortalConfig, canRoleAccessPortal } from "../../../_lib/auth/portal-registry.js";
 import { buildSessionCookieHeader, issueSessionToken, normalizeEmail, sanitizeNextPath, timingSafeEqual, verifyHmacPayload } from "../../../_lib/security.js";
 import { appendAppLog } from "../../../_lib/app-logs.js";
 import { resolveAllowedOAuthOrigin, resolveOAuthRedirectUri } from "./login.js";
@@ -49,13 +50,15 @@ export async function onRequestGet(context) {
   const stateVerification = await verifyHmacPayload(stateStr, env);
   const state = stateVerification.ok ? stateVerification.payload : { portal: "trainee", provider: "google" };
 
-  const ALLOWED_PORTALS = ["hub", "trainee", "client", "report", "admin"];
   const rawPortal = String(state.portal || "trainee").toLowerCase().trim();
-  const portal = ALLOWED_PORTALS.includes(rawPortal) ? rawPortal : "trainee";
+  const portal = isValidPortalId(rawPortal) ? rawPortal : "trainee";
+  const portalCfg = getPortalConfig(portal);
   const provider = String(state.provider || "google").toLowerCase().trim();
   const origin = resolveAllowedOAuthOrigin(request, env, state.origin);
   const nextPath = sanitizeNextPath(state.next || "");
-  const portalPath = portal === "hub" ? "/" : (portal === "admin" ? "/admin" : (portal === "report" ? "/report.html" : (portal === "client" ? "/client" : "/trainee")));
+  const portalPath = portal === "report"
+    ? "/report.html"
+    : (portalCfg ? portalCfg.path.replace(/\/$/, "") || "/" : "/trainee");
 
   const secureFlag = url.protocol === "https:" ? "; Secure" : "";
   const clearNonceCookie = `pd_oauth_nonce=; Path=/api/auth/oauth; HttpOnly; SameSite=Lax; Max-Age=0${secureFlag}`;
@@ -164,17 +167,9 @@ export async function onRequestGet(context) {
     // RBAC Multi-Role Resolution
     const roles = await getUserRoles(env, verifiedEmail);
 
-    // Determine target portal and check authorization
-    let targetPortal = portal;
-    let accessDenied = false;
-
-    if (targetPortal === "report" && !roles.includes("report_viewer") && !roles.includes("pdadmin") && !roles.includes("admin") && !roles.includes("super_user")) {
-      accessDenied = true;
-    } else if (targetPortal === "admin" && !roles.includes("admin") && !roles.includes("super_user")) {
-      accessDenied = true;
-    } else if (targetPortal === "client" && !roles.includes("client") && !roles.includes("admin") && !roles.includes("super_user")) {
-      accessDenied = true;
-    }
+    // Determine target portal and check authorization via Portal Registry
+    const targetPortal = portal;
+    const accessDenied = !canRoleAccessPortal(targetPortal, { roles });
 
     // Issue session token containing full multi-role bundle
     const effectiveScope = accessDenied ? "trainee" : targetPortal;

@@ -1,5 +1,6 @@
 import { jsonResponse, normalizeEmail, readJson, requirePermission } from "../../_lib/security.js";
 import { registerTraineeForSectionPsql } from "../../_lib/repos/registration-repo.js";
+import { runWithIndependentDb } from "../../_lib/postgres.js";
 import { isSectionEndedPsql } from "../../_lib/repos/section-repo.js";
 import { sendRegistrationConfirmation } from "../../_lib/registration-mailer.js";
 import { appendAppLog } from "../../_lib/app-logs.js";
@@ -53,11 +54,13 @@ export async function onRequestPost(context) {
 
   if (shouldSendEmail && typeof context.waitUntil === "function") {
     context.waitUntil(
-      sendRegistrationConfirmation(env, {
-        traineeEmail,
-        sectionId,
-        sectionRow: result.section
-      }).catch((err) => {
+      runWithIndependentDb(env, () =>
+        sendRegistrationConfirmation(env, {
+          traineeEmail,
+          sectionId,
+          sectionRow: result.section
+        })
+      ).catch((err) => {
         console.error("[register-on-behalf] email failed:", err?.message || err);
       })
     );

@@ -1,4 +1,5 @@
 import { buildSessionCookieHeader, jsonResponse, normalizeEmail, isAdminEmail, issueSessionToken, timingSafeEqual } from "../../_lib/security.js";
+import { isValidPortalId, resolvePortalId, canRoleAccessPortal } from "../../_lib/auth/portal-registry.js";
 import { checkAuthRateLimit, rateLimitExceededResponse, recordAuthAttempt } from "../../_lib/rate-limit.js";
 import { getUserInfo, getUserRoles } from "../../_lib/user-roles.js";
 import { appendAppLog } from "../../_lib/app-logs.js";
@@ -88,29 +89,31 @@ export async function onRequestPost(context) {
       } catch (_) {}
     }
 
-    let authorized = false;
+    if (!isValidPortalId(portal)) {
+      return jsonResponse({ success: false, error: "Invalid portal parameter." }, 400);
+    }
+
+    const canonicalPortal = resolvePortalId(portal);
+    const authorized = canRoleAccessPortal(portal, { roles, isEnvAdmin });
     let resolvedRole = roles[0] || "trainee";
     let scope = "client";
-    const eventType = portal === "client" ? "client_login" : (portal === "hub" ? "hub_login" : "admin_login");
+    const eventType = canonicalPortal === "client" ? "client_login" : (canonicalPortal === "home" ? "hub_login" : "admin_login");
 
-    if (portal === "hub") {
-      authorized = true;
+    if (canonicalPortal === "home") {
       scope = "hub";
       resolvedRole = roles[0] || "trainee";
-    } else if (portal === "client") {
-      authorized = isEnvAdmin || roles.includes("super_user") || roles.includes("admin") || roles.includes("client");
+    } else if (canonicalPortal === "client") {
       scope = "client";
       resolvedRole = roles.includes("client") ? "client" : roles[0];
-    } else if (portal === "admin") {
-      authorized = isEnvAdmin || roles.includes("super_user") || roles.includes("admin");
+    } else if (canonicalPortal === "admin") {
       scope = "admin";
       resolvedRole = roles.includes("super_user") ? "super_user" : "admin";
-    } else if (portal === "report") {
-      authorized = isEnvAdmin || roles.includes("super_user") || roles.includes("admin") || roles.includes("report_viewer") || roles.includes("pdadmin");
+    } else if (canonicalPortal === "report") {
       scope = (isEnvAdmin || roles.includes("super_user") || roles.includes("admin")) ? "admin" : (roles.includes("pdadmin") ? "pdadmin" : "report_viewer");
       resolvedRole = roles.includes("super_user") ? "super_user" : (roles.includes("admin") ? "admin" : (roles.includes("pdadmin") ? "pdadmin" : "report_viewer"));
     } else {
-      return jsonResponse({ success: false, error: "Invalid portal parameter." }, 400);
+      scope = canonicalPortal;
+      resolvedRole = roles[0] || "trainee";
     }
 
     if (!authorized) {

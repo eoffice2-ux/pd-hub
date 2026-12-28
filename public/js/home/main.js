@@ -1,6 +1,8 @@
 import { initScrollReveal } from "/js/shared/scroll-reveal.js";
 import { sendAccessLog } from "/js/shared/access-log.js";
 import { t, applyI18n, onLangChange } from "/js/shared/i18n.js";
+import { getAuthorizedHomeCards } from "/js/shared/portal-registry.js";
+import { getSessionMe, clearSessionCache } from "/js/shared/auth-session.js";
 import "/js/shared/i18n-home.js";
 
 sendAccessLog({ page: "home", scope: "home" });
@@ -55,77 +57,42 @@ function renderAuthorizedPortals(me) {
   const grid = $("hubPortalGrid");
   if (!grid) return;
 
-  const cards = [];
-  const roles = Array.isArray(me.roles) ? me.roles : [];
-  const perms = me.permissions || {};
-
-  // Trainee Portal is always available for every authenticated user
-  cards.push(`
-    <a href="/trainee/" class="portal-card trainee">
-      <div class="portal-content">
-        <div class="d-flex align-items-center gap-3">
-          <div class="icon-circle icon-trainee mb-0">
-            <i class="fas fa-user-graduate"></i>
-          </div>
-          <div class="flex-grow-1 min-w-0">
-            <h4 class="fw-bold mb-1">${t("home.card.trainee.title")}</h4>
-          </div>
-          <i class="fas fa-arrow-right text-muted ms-auto portal-chevron"></i>
-        </div>
-        <p class="small text-muted mt-3 mb-0">${t("home.card.trainee.desc")}</p>
-      </div>
-    </a>
-  `);
-
-  if (roles.includes("client") || roles.includes("admin") || roles.includes("super_user")) {
-    const clientTitleKey =
-      me.clientContext?.isEiu === true
-        ? "home.card.client.title_staff"
-        : me.clientContext?.isEiu === false
-          ? "home.card.client.title_industry"
-          : "home.card.client.title_fallback";
-    cards.push(`
-      <a href="/client/" class="portal-card client">
+  const cards = getAuthorizedHomeCards(me).map((portal) => {
+    let titleKey = portal.cardTitleKey || portal.labelKey;
+    if (portal.id === "client") {
+      titleKey =
+        me.clientContext?.isEiu === true
+          ? "home.card.client.title_staff"
+          : me.clientContext?.isEiu === false
+            ? "home.card.client.title_industry"
+            : "home.card.client.title_fallback";
+    }
+    const cardClass = portal.cardClass || portal.id;
+    const iconClass = portal.iconClass || `icon-${portal.id}`;
+    return `
+      <a href="${portal.path}" class="portal-card ${cardClass}">
         <div class="portal-content">
           <div class="d-flex align-items-center gap-3">
-            <div class="icon-circle icon-client mb-0">
-              <i class="fas fa-building"></i>
+            <div class="icon-circle ${iconClass} mb-0">
+              <i class="fas ${portal.icon}"></i>
             </div>
             <div class="flex-grow-1 min-w-0">
-              <h4 class="fw-bold mb-1">${t(clientTitleKey)}</h4>
+              <h4 class="fw-bold mb-1">${t(titleKey)}</h4>
             </div>
             <i class="fas fa-arrow-right text-muted ms-auto portal-chevron"></i>
           </div>
-          <p class="small text-muted mt-3 mb-0">${t("home.card.client.desc")}</p>
+          <p class="small text-muted mt-3 mb-0">${t(portal.cardDescKey || "")}</p>
         </div>
       </a>
-    `);
-  }
-
-  if (perms.classroom_view_export) {
-    cards.push(`
-      <a href="/report" class="portal-card classroom">
-        <div class="portal-content">
-          <div class="d-flex align-items-center gap-3">
-            <div class="icon-circle icon-classroom mb-0">
-              <i class="fas fa-chalkboard-teacher"></i>
-            </div>
-            <div class="flex-grow-1 min-w-0">
-              <h4 class="fw-bold mb-1">${t("home.card.report.title")}</h4>
-            </div>
-            <i class="fas fa-arrow-right text-muted ms-auto portal-chevron"></i>
-          </div>
-          <p class="small text-muted mt-3 mb-0">${t("home.card.report.desc")}</p>
-        </div>
-      </a>
-    `);
-  }
+    `;
+  });
 
   grid.innerHTML = cards.join("");
 }
 
 function showUnauthenticated() {
   lastAuthMe = null;
+  clearSessionCache();
   if (window.clearLocalPortalAuth) window.clearLocalPortalAuth();
   document.getElementById("portalSwitcherDropdown")?.remove();
   document.documentElement.classList.remove("auth-checking");
@@ -134,13 +101,10 @@ function showUnauthenticated() {
   setStep("email");
 }
 
-async function hydrateHubSession() {
-  const token = localStorage.getItem("sessionToken") || localStorage.getItem("pdc_trainee_token") || "";
-  const headers = token ? { Authorization: `Bearer ${token}` } : {};
+async function hydrateHubSession({ forceRefresh = false } = {}) {
   try {
-    const res = await fetch("/api/auth/me", { credentials: "same-origin", cache: "no-store", headers });
-    const json = await res.json().catch(() => ({}));
-    if (res.ok && json?.authenticated && json?.email) {
+    const json = await getSessionMe({ forceRefresh });
+    if (json?.authenticated && json?.email) {
       if (json.roles) localStorage.setItem("userRoles", JSON.stringify(json.roles));
       if (json.email) localStorage.setItem("userEmail", json.email);
       if (json.clientContext !== undefined) {
@@ -240,7 +204,7 @@ async function handleVerifyPin() {
       return;
     }
     if (window.syncMultiPortalSession) window.syncMultiPortalSession(json.data);
-    await hydrateHubSession();
+    await hydrateHubSession({ forceRefresh: true });
   } catch (err) {
     showAlert(err?.message || t("home.err.pin_verify"));
   } finally {
@@ -271,7 +235,7 @@ async function handleVerifyOtp() {
       return;
     }
     if (window.syncMultiPortalSession) window.syncMultiPortalSession(json.data);
-    await hydrateHubSession();
+    await hydrateHubSession({ forceRefresh: true });
   } catch (err) {
     showAlert(err?.message || t("home.err.otp_verify"));
   } finally {

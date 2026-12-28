@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en">
+<html lang="vi">
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
@@ -15,8 +15,9 @@
       rel="stylesheet"
       href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css"
     />
+    <link rel="stylesheet" href="/css/shared/tokens.css" />
     <link rel="stylesheet" href="/oce-theme.css" />
-    <script src="/portal-switcher.js" defer></script>
+    <script type="module" src="/portal-switcher.js"></script>
     <link rel="stylesheet" href="/dev-theme.css" />
     <link rel="stylesheet" href="/css/portal-admin.css" />
   </head>
@@ -370,108 +371,6 @@
             </div>
             <div id="rolesList">
               <div class="empty muted">Nhấn "Tải lại" để xem danh sách.</div>
-            </div>
-
-            <!-- EDIT USER ROLE IN-PLACE MODAL (Zero jump to top) -->
-            <div id="editUserRoleModal" class="role-modal-overlay" role="dialog" aria-modal="true">
-              <div class="role-modal-content">
-                <div style="display:flex; justify-content:space-between; align-items:center; border-bottom:1px solid #e2e8f0; padding-bottom:12px; margin-bottom:16px;">
-                  <h3 style="margin:0; color:#003087; font-size:1.15rem; display:flex; align-items:center; gap:8px;">
-                    <i class="fas fa-user-edit text-primary"></i> <span data-i18n="admin.roles.edit_title">Chỉnh sửa Quyền & Phạm vi Báo cáo</span>
-                  </h3>
-                  <button type="button" class="close-btn" aria-label="Close" onclick="closeEditUserModal()" style="background:transparent; border:none; font-size:24px; cursor:pointer; color:#64748b; line-height:1;">&times;</button>
-                </div>
-
-                <input type="hidden" id="modalUserEmail" />
-                <div id="modalUserEmailBadge" style="font-size:13px; font-weight:700; color:#0f172a; margin-bottom:14px; background:#f8fafc; padding:10px 14px; border-radius:8px; border:1px solid #e2e8f0;"></div>
-
-                <div style="margin-bottom:14px;">
-                  <label class="small muted"><b>Chọn vai trò (Multiple Roles)</b></label>
-                  <div style="display:flex; gap:10px; flex-wrap:wrap; margin-top:6px; padding:10px 14px; background:#f8fafc; border:1px solid #e2e8f0; border-radius:10px;">
-                    <label class="admin-check-row">
-                      <input type="checkbox" id="modalChkRoleTrainee" value="trainee"> 🎓 Trainee
-                    </label>
-                    <label class="admin-check-row">
-                      <input type="checkbox" id="modalChkRoleClient" value="client" onchange="toggleModalClientOrg(this.checked)"> 🏢 Client
-                    </label>
-                    <label class="admin-check-row">
-                      <input type="checkbox" id="modalChkRoleReport" value="report_viewer"> 📊 Report Viewer
-                    </label>
-                    <label class="admin-check-row">
-                      <input type="checkbox" id="modalChkRolePdadmin" value="pdadmin"> 📋 PDAdmin
-                    </label>
-                    <label class="admin-check-row">
-                      <input type="checkbox" id="modalChkRoleAdmin" value="admin"> 🛡️ Admin
-                    </label>
-                    <label style="display:flex; align-items:center; gap:5px; font-size:13px; cursor:pointer; color:#b91c1c; font-weight:600;">
-                      <input type="checkbox" id="modalChkRoleSuper" value="super_user"> ⚡ Super User
-                    </label>
-                  </div>
-                </div>
-
-                <!-- Modal Client Organization & Scope Box -->
-                <div id="modalClientOrgConfigBox" class="hidden" style="margin-bottom:16px; padding:14px; background:#fff; border:1px solid #cbd5e1; border-radius:10px;">
-                  <div style="font-weight:700; color:#003087; margin-bottom:4px; font-size:13px; display:flex; align-items:center; gap:6px;">
-                    <i class="fas fa-chart-pie text-primary"></i> <span data-i18n="admin.roles.scope_title">Phạm vi Báo cáo Client</span> (Dùng cho trang /client)
-                  </div>
-                  <div class="small text-muted" style="margin-bottom:12px; font-size:11.5px;">
-                    Các trường này xác định học viên, khoa/phòng ban và chỉ số KPI hiển thị trong Cổng Khách hàng (Client Portal).
-                  </div>
-
-                  <div class="admin-two-col">
-                    <div style="position:relative;">
-                      <label class="small muted"><b data-i18n="admin.roles.company_name">Tên Tổ chức / Công ty</b></label>
-                      <input type="text" id="modalRoleClientCompany" placeholder="vd: EIU hoặc OCE..." style="margin-top:4px;" oninput="searchModalRoleClientCompanyDebounced(this.value)" autocomplete="off" />
-                      <div id="modalRoleClientCompanyResults" style="display:none; position:absolute; top:100%; left:0; right:0; background:#fff; border:1px solid #cbd5e1; border-radius:6px; max-height:180px; overflow-y:auto; z-index:100; box-shadow:0 10px 15px -3px rgba(0,0,0,0.1);"></div>
-                      <div style="display:flex; justify-content:space-between; align-items:center; margin-top:4px;">
-                        <small class="muted" style="font-size:11px;">Gõ để tìm kiếm công ty.</small>
-                        <button type="button" class="light" style="font-size:10px; padding:2px 6px; border-radius:4px;" onclick="setModalRoleCompanyQuick('EIU', 'Eastern International University')">Chọn nhanh EIU</button>
-                      </div>
-                      <div id="modalRoleClientCompanyPreview" class="hidden small" style="margin-top:4px; padding:4px 8px; background:#ecfdf5; color:#047857; border-radius:4px; font-weight:600;"></div>
-                    </div>
-                    <div>
-                      <label class="small muted"><b data-i18n="admin.roles.user_types">Phạm vi Đối tượng (Industry / Staff / Student)</b></label>
-                      <div id="modalRoleClientTypeCheckboxes" class="admin-pill-row">
-                        <label class="dept-pill-checkbox">
-                          <input type="checkbox" id="modalRoleTypeIndustry" value="Industry" checked>
-                          <span>Khối Doanh nghiệp (Industry)</span>
-                        </label>
-                        <label class="dept-pill-checkbox" id="modalRoleTypeStaffWrapper">
-                          <input type="checkbox" id="modalRoleTypeStaff" value="Staff" checked>
-                          <span>Cán bộ - Giảng viên (Staff)</span>
-                        </label>
-                        <label class="dept-pill-checkbox" id="modalRoleTypeStudentWrapper">
-                          <input type="checkbox" id="modalRoleTypeStudent" value="Student" checked>
-                          <span>Sinh viên (Student)</span>
-                        </label>
-                      </div>
-                    </div>
-                  </div>
-
-                  <!-- Modal EIU Departments Container -->
-                  <div id="modalRoleClientDeptsBox" style="margin-top:12px; border-top:1px dashed #cbd5e1; padding-top:10px;">
-                    <label class="small muted" style="display:flex; justify-content:space-between; align-items:center;">
-                      <b>Khoa / Phòng ban EIU (Chọn 1 hoặc nhiều đơn vị)</b>
-                      <span style="font-size:11px; color:#475569;">
-                        <a href="javascript:void(0)" onclick="toggleAllDepts('modalRoleClientDeptsContainer', true)">Chọn tất cả</a> · 
-                        <a href="javascript:void(0)" onclick="toggleAllDepts('modalRoleClientDeptsContainer', false)">Bỏ chọn</a>
-                      </span>
-                    </label>
-                    <div id="modalRoleClientDeptsContainer" class="admin-pill-row">
-                      <!-- Rendered dynamically -->
-                    </div>
-                  </div>
-                </div>
-
-                <div id="modalRoleMsg" class="empty hidden" style="margin-bottom:12px;"></div>
-
-                <div style="display:flex; justify-content:flex-end; gap:10px; border-top:1px solid #e2e8f0; padding-top:14px;">
-                  <button type="button" class="secondary" onclick="closeEditUserModal()" data-i18n="common.cancel">Hủy</button>
-                  <button type="button" class="primary" onclick="saveModalUserRoles(this)" style="font-weight:600; padding:8px 18px;">
-                    <i class="fas fa-save me-1"></i> <span data-i18n="admin.roles.save_changes">Lưu thay đổi</span>
-                  </button>
-                </div>
-              </div>
             </div>
           </div>
         </section>
@@ -873,6 +772,108 @@
         </section>
       </section>
     </main>
+
+    <!-- EDIT USER ROLE MODAL (direct child of <body>, outside #panelRoles) -->
+    <div id="editUserRoleModal" class="role-modal-overlay" role="dialog" aria-modal="true">
+      <div class="role-modal-content">
+        <div style="display:flex; justify-content:space-between; align-items:center; border-bottom:1px solid #e2e8f0; padding-bottom:12px; margin-bottom:16px;">
+          <h3 style="margin:0; color:#003087; font-size:1.15rem; display:flex; align-items:center; gap:8px;">
+            <i class="fas fa-user-edit text-primary"></i> <span data-i18n="admin.roles.edit_title">Chỉnh sửa Quyền & Phạm vi Báo cáo</span>
+          </h3>
+          <button type="button" class="close-btn" aria-label="Close" onclick="closeEditUserModal()" style="background:transparent; border:none; font-size:24px; cursor:pointer; color:#64748b; line-height:1;">&times;</button>
+        </div>
+
+        <input type="hidden" id="modalUserEmail" />
+        <div id="modalUserEmailBadge" style="font-size:13px; font-weight:700; color:#0f172a; margin-bottom:14px; background:#f8fafc; padding:10px 14px; border-radius:8px; border:1px solid #e2e8f0;"></div>
+
+        <div style="margin-bottom:14px;">
+          <label class="small muted"><b>Chọn vai trò (Multiple Roles)</b></label>
+          <div style="display:flex; gap:10px; flex-wrap:wrap; margin-top:6px; padding:10px 14px; background:#f8fafc; border:1px solid #e2e8f0; border-radius:10px;">
+            <label class="admin-check-row">
+              <input type="checkbox" id="modalChkRoleTrainee" value="trainee"> 🎓 Trainee
+            </label>
+            <label class="admin-check-row">
+              <input type="checkbox" id="modalChkRoleClient" value="client" onchange="toggleModalClientOrg(this.checked)"> 🏢 Client
+            </label>
+            <label class="admin-check-row">
+              <input type="checkbox" id="modalChkRoleReport" value="report_viewer"> 📊 Report Viewer
+            </label>
+            <label class="admin-check-row">
+              <input type="checkbox" id="modalChkRolePdadmin" value="pdadmin"> 📋 PDAdmin
+            </label>
+            <label class="admin-check-row">
+              <input type="checkbox" id="modalChkRoleAdmin" value="admin"> 🛡️ Admin
+            </label>
+            <label style="display:flex; align-items:center; gap:5px; font-size:13px; cursor:pointer; color:#b91c1c; font-weight:600;">
+              <input type="checkbox" id="modalChkRoleSuper" value="super_user"> ⚡ Super User
+            </label>
+          </div>
+        </div>
+
+        <!-- Modal Client Organization & Scope Box -->
+        <div id="modalClientOrgConfigBox" class="hidden" style="margin-bottom:16px; padding:14px; background:#fff; border:1px solid #cbd5e1; border-radius:10px;">
+          <div style="font-weight:700; color:#003087; margin-bottom:4px; font-size:13px; display:flex; align-items:center; gap:6px;">
+            <i class="fas fa-chart-pie text-primary"></i> <span data-i18n="admin.roles.scope_title">Phạm vi Báo cáo Client</span> (Dùng cho trang /client)
+          </div>
+          <div class="small text-muted" style="margin-bottom:12px; font-size:11.5px;">
+            Các trường này xác định học viên, khoa/phòng ban và chỉ số KPI hiển thị trong Cổng Khách hàng (Client Portal).
+          </div>
+
+          <div class="admin-two-col">
+            <div style="position:relative;">
+              <label class="small muted"><b data-i18n="admin.roles.company_name">Tên Tổ chức / Công ty</b></label>
+              <input type="text" id="modalRoleClientCompany" placeholder="vd: EIU hoặc OCE..." style="margin-top:4px;" oninput="searchModalRoleClientCompanyDebounced(this.value)" autocomplete="off" />
+              <div id="modalRoleClientCompanyResults" style="display:none; position:absolute; top:100%; left:0; right:0; background:#fff; border:1px solid #cbd5e1; border-radius:6px; max-height:180px; overflow-y:auto; z-index:100; box-shadow:0 10px 15px -3px rgba(0,0,0,0.1);"></div>
+              <div style="display:flex; justify-content:space-between; align-items:center; margin-top:4px;">
+                <small class="muted" style="font-size:11px;">Gõ để tìm kiếm công ty.</small>
+                <button type="button" class="light" style="font-size:10px; padding:2px 6px; border-radius:4px;" onclick="setModalRoleCompanyQuick('EIU', 'Eastern International University')">Chọn nhanh EIU</button>
+              </div>
+              <div id="modalRoleClientCompanyPreview" class="hidden small" style="margin-top:4px; padding:4px 8px; background:#ecfdf5; color:#047857; border-radius:4px; font-weight:600;"></div>
+            </div>
+            <div>
+              <label class="small muted"><b data-i18n="admin.roles.user_types">Phạm vi Đối tượng (Industry / Staff / Student)</b></label>
+              <div id="modalRoleClientTypeCheckboxes" class="admin-pill-row">
+                <label class="dept-pill-checkbox">
+                  <input type="checkbox" id="modalRoleTypeIndustry" value="Industry" checked>
+                  <span>Khối Doanh nghiệp (Industry)</span>
+                </label>
+                <label class="dept-pill-checkbox" id="modalRoleTypeStaffWrapper">
+                  <input type="checkbox" id="modalRoleTypeStaff" value="Staff" checked>
+                  <span>Cán bộ - Giảng viên (Staff)</span>
+                </label>
+                <label class="dept-pill-checkbox" id="modalRoleTypeStudentWrapper">
+                  <input type="checkbox" id="modalRoleTypeStudent" value="Student" checked>
+                  <span>Sinh viên (Student)</span>
+                </label>
+              </div>
+            </div>
+          </div>
+
+          <!-- Modal EIU Departments Container -->
+          <div id="modalRoleClientDeptsBox" style="margin-top:12px; border-top:1px dashed #cbd5e1; padding-top:10px;">
+            <label class="small muted" style="display:flex; justify-content:space-between; align-items:center;">
+              <b>Khoa / Phòng ban EIU (Chọn 1 hoặc nhiều đơn vị)</b>
+              <span style="font-size:11px; color:#475569;">
+                <a href="javascript:void(0)" onclick="toggleAllDepts('modalRoleClientDeptsContainer', true)">Chọn tất cả</a> · 
+                <a href="javascript:void(0)" onclick="toggleAllDepts('modalRoleClientDeptsContainer', false)">Bỏ chọn</a>
+              </span>
+            </label>
+            <div id="modalRoleClientDeptsContainer" class="admin-pill-row">
+              <!-- Rendered dynamically -->
+            </div>
+          </div>
+        </div>
+
+        <div id="modalRoleMsg" class="empty hidden" style="margin-bottom:12px;"></div>
+
+        <div style="display:flex; justify-content:flex-end; gap:10px; border-top:1px solid #e2e8f0; padding-top:14px;">
+          <button type="button" class="secondary" onclick="closeEditUserModal()" data-i18n="common.cancel">Hủy</button>
+          <button type="button" class="primary" onclick="saveModalUserRoles(this)" style="font-weight:600; padding:8px 18px;">
+            <i class="fas fa-save me-1"></i> <span data-i18n="admin.roles.save_changes">Lưu thay đổi</span>
+          </button>
+        </div>
+      </div>
+    </div>
 
     <!-- Batch Reassign Org Modal -->
     <div

@@ -1,4 +1,5 @@
 import { jsonResponse, normalizeEmail, isAdminEmail } from "../../_lib/security.js";
+import { isValidPortalId, canRoleAccessPortal } from "../../_lib/auth/portal-registry.js";
 import { getUserInfo, getUserRoles } from "../../_lib/user-roles.js";
 import { isPsql } from "../../_lib/repos/repo-utils.js";
 import { getTraineeProfilePsql } from "../../_lib/repos/trainee-profile-repo.js";
@@ -59,19 +60,11 @@ export async function onRequestGet(context) {
       } catch (_) {}
     }
 
-    let authorized = false;
-
-    if (portal === "hub") {
-      authorized = true;
-    } else if (portal === "client") {
-      authorized = isEnvAdmin || roles.includes("super_user") || roles.includes("admin") || roles.includes("client");
-    } else if (portal === "admin") {
-      authorized = isEnvAdmin || roles.includes("super_user") || roles.includes("admin");
-    } else if (portal === "report") {
-      authorized = isEnvAdmin || roles.includes("super_user") || roles.includes("admin") || roles.includes("report_viewer");
-    } else {
+    if (!isValidPortalId(portal)) {
       return jsonResponse({ success: false, error: "Invalid portal parameter." }, 400);
     }
+
+    const authorized = canRoleAccessPortal(portal, { roles, isEnvAdmin });
 
     if (!authorized) {
       const portalLabel = portal === "client" ? "Cổng Doanh nghiệp (Client Portal)" : portal;

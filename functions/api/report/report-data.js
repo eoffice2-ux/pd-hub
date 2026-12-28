@@ -21,27 +21,21 @@ export async function onRequestGet(context) {
     const spreadsheetId = getCoreSpreadsheetId(env);
     const feedbackSpreadsheetId = getFeedbackSpreadsheetId(env);
 
-    // Fetch core data in parallel
-    const [secRes, regRes, checkinRes, checkinPlanRes, courseRes, venueRes, traineeRes] = await Promise.all([
-      fetchTableAsMatrix(env, "SECTION", spreadsheetId),
-      fetchTableAsMatrix(env, "SECTION_ATTENDEE", spreadsheetId),
-      fetchTableAsMatrix(env, "CHECKIN_LOG", spreadsheetId),
-      fetchTableAsMatrix(env, "CHECKIN_PLAN", spreadsheetId),
-      fetchTableAsMatrix(env, "COURSE_MASTER", spreadsheetId),
-      fetchTableAsMatrix(env, "VENUE", spreadsheetId),
-      fetchTableAsMatrix(env, "TRAINEE_PROFILE", spreadsheetId)
-    ]);
+    // Fetch core data sequentially on shared request pg.Client
+    const secRes = await fetchTableAsMatrix(env, "SECTION", spreadsheetId);
+    const regRes = await fetchTableAsMatrix(env, "SECTION_ATTENDEE", spreadsheetId);
+    const checkinRes = await fetchTableAsMatrix(env, "CHECKIN_LOG", spreadsheetId);
+    const checkinPlanRes = await fetchTableAsMatrix(env, "CHECKIN_PLAN", spreadsheetId);
+    const courseRes = await fetchTableAsMatrix(env, "COURSE_MASTER", spreadsheetId);
+    const venueRes = await fetchTableAsMatrix(env, "VENUE", spreadsheetId);
+    const traineeRes = await fetchTableAsMatrix(env, "TRAINEE_PROFILE", spreadsheetId);
 
     // Fetch feedback data in parallel if feedbackSpreadsheetId is available or sourced from PSQL
     let fbSecFormsRes = { values: [] };
     let fbSubmissionsRes = { values: [] };
     if (feedbackSpreadsheetId || getTableSource(env, "FB_SECTIONFORMS") === "psql" || getTableSource(env, "FB_SUBMISSIONS") === "psql") {
-      const fbData = await Promise.all([
-        fetchTableAsMatrix(env, "FB_SECTIONFORMS", feedbackSpreadsheetId),
-        fetchTableAsMatrix(env, "FB_SUBMISSIONS", feedbackSpreadsheetId)
-      ]);
-      fbSecFormsRes = fbData[0];
-      fbSubmissionsRes = fbData[1];
+      fbSecFormsRes = await fetchTableAsMatrix(env, "FB_SECTIONFORMS", feedbackSpreadsheetId);
+      fbSubmissionsRes = await fetchTableAsMatrix(env, "FB_SUBMISSIONS", feedbackSpreadsheetId);
     }
 
     const secValues = secRes.values || [];

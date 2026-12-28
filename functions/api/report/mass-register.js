@@ -1,5 +1,5 @@
 import { jsonResponse, normalizeEmail, readJson, requirePermission } from "../../_lib/security.js";
-import { queryPostgres } from "../../_lib/postgres.js";
+import { queryPostgres, runWithIndependentDb } from "../../_lib/postgres.js";
 import { getSectionPsql, isSectionEndedPsql } from "../../_lib/repos/section-repo.js";
 import { getTraineeProfilePsql, updateTraineeProfileFromUiPsql } from "../../_lib/repos/trainee-profile-repo.js";
 import { getRegistrationPsql, registerTraineeForSectionPsql } from "../../_lib/repos/registration-repo.js";
@@ -299,11 +299,13 @@ export async function onRequestPost(context) {
       if (shouldSend && typeof context.waitUntil === "function") {
         emailSentCount++;
         context.waitUntil(
-          sendRegistrationConfirmation(env, {
-            traineeEmail: email,
-            sectionId,
-            sectionRow: section
-          }).catch((err) => {
+          runWithIndependentDb(env, () =>
+            sendRegistrationConfirmation(env, {
+              traineeEmail: email,
+              sectionId,
+              sectionRow: section
+            })
+          ).catch((err) => {
             console.error("[mass-register] email failed for", email, err?.message || err);
           })
         );
