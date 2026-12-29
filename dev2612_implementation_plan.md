@@ -171,3 +171,9 @@ Follows the 5-Agent Parallel Pre-Human-UAT Audit on `dev/foundation` @ `da8e627`
 - [x] `public/js/client/trainees.js` + `public/js/client/main.js` + `public/js/shared/i18n-client.js`: Replace inline scope badge, wire 29 VI/EN keys, re-render on `onLangChange`.
 - [x] `public/js/shared/i18n-admin.js` + `public/admin/index.html` (`"Quản Trị PD Hub"`), `public/js/shared/i18n-report.js` + `public/report.html` (`"Wi-Fi Whitelist"`), plus short-nav keys.
 - [x] `test-script/test-foundation-adapters.mjs` (`10/10`) & `test-script/test-foundation-tier2.mjs` (`09a-1..3`, `52/52`).
+
+### 7.3 Session Handoff Snapshot (Ready for `dev-pt-09f-contract-tests-governance`)
+- **Verified Baseline:** `dev/foundation` tag **`dev-pt-09e-hotfix`** @ **`f929c10`** (immutable Preview `https://1be52355.pd-onestop.pages.dev`, alias `https://dev.pd-onestop.pages.dev`).
+- **Production Isolation:** `main == origin/main == 9013f37` untouched; shared PostgreSQL `centralhub` had `0` writes during `09e`/`09e-hotfix` QA.
+- **Health & Invariants:** Tier 1 `npm run verify:foundation` exit `0` (`57/57` ESM, `8/8` F1, `8/8` F2.2, `39/39` OAuth, `12/12` Adapters, All-Zeros `0/0`), Tier 2 **`63 passed, 0 failed (0 real DB writes)`**, max JS file `595/600` raw lines (`public/js/admin/roles-rbac.js`), `unified-profile.js` `558L`, `public/_headers` serves `public, max-age=0, must-revalidate` for JS/CSS (`/assets/*` `max-age=86400`).
+- **Remaining Milestone (`dev-pt-09f-contract-tests-governance`):** Add the 5 Tier 2 UI/UX & Data Contracts (including `C-I18N` ban on slash-concatenated bilingual labels and untranslated EN labels in VI) and codify `UI/UX Invariants` in `GEMINI.md` and `docs/PROJECT_STANDARDS.md`, then proceed to final human UAT & Production promotion decision.
