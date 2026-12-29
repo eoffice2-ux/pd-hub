@@ -1,4 +1,4 @@
-import { jsonResponse, requireTraineeSession, readJson } from "../../../_lib/security.js";
+import { isPdadminPreviewOnly, jsonResponse, pdadminPreviewReadonlyResponse, requireTraineeSession, readJson } from "../../../_lib/security.js";
 import { queryPostgres } from "../../../_lib/postgres.js";
 import { getTablePsqlName, quoteIdentifierPath } from "../../../_lib/data-source.js";
 import { appendAppLog } from "../../../_lib/app-logs.js";
@@ -31,6 +31,7 @@ export async function onRequestPost(context) {
 
   const auth = await requireTraineeSession(request, env);
   if (!auth.ok) return auth.response;
+  if (await isPdadminPreviewOnly(auth, env)) return pdadminPreviewReadonlyResponse();
 
   const bodyReq = await readJson(request);
   if (!bodyReq.ok) return jsonResponse({ success: false, error: bodyReq.error }, 400);

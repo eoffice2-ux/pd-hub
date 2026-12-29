@@ -1,4 +1,4 @@
-import { jsonResponse, readJson, requireAdminOrDebug, requireAdminSession, isAdminEmail } from "../../_lib/security.js";
+import { jsonResponse, readJson, requireAdminOrDebug, requireReportSession, isAdminEmail } from "../../_lib/security.js";
 import { appendAppLog } from "../../_lib/app-logs.js";
 import { getUserRole } from "../../_lib/user-roles.js";
 
@@ -11,20 +11,22 @@ export async function onRequestPost(context) {
   if (debugAuth.ok) {
     viewerEmail = debugAuth.session?.email || "admin@debug";
   } else {
-    const sessionAuth = await requireAdminSession(request, env);
+    const sessionAuth = await requireReportSession(request, env);
     if (!sessionAuth.ok) return sessionAuth.response;
     const sessionRoles = Array.isArray(sessionAuth.session.roles) ? sessionAuth.session.roles : [sessionAuth.session.scope];
-    const role = await getUserRole(env, sessionAuth.session.email);
+    const role = await getUserRole(env, sessionAuth.session.email).catch(() => "");
     const isEnvAdmin = isAdminEmail(sessionAuth.session.email, env);
     const hasReportAccess = isEnvAdmin ||
                             sessionRoles.includes("super_user") ||
                             sessionRoles.includes("admin") ||
+                            sessionRoles.includes("pdadmin") ||
                             sessionRoles.includes("report_viewer") ||
                             role === "admin" ||
                             role === "super_user" ||
+                            role === "pdadmin" ||
                             role === "report_viewer";
     if (!hasReportAccess) {
-      return jsonResponse({ success: false, error: "Forbidden. Requires admin or report_viewer role." }, 403);
+      return jsonResponse({ success: false, error: "Forbidden. Requires admin, pdadmin, or report_viewer role." }, 403);
     }
     viewerEmail = sessionAuth.session.email;
   }

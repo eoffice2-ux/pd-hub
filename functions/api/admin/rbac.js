@@ -1,4 +1,5 @@
-import { jsonResponse, readJson, requireAdminOrDebug } from "../../_lib/security.js";
+import { isAdminEmail, jsonResponse, readJson, requireAdminOrDebug, requireAdminSession } from "../../_lib/security.js";
+import { isSuperUser } from "../../_lib/user-roles.js";
 import {
   DEFAULT_RBAC_POLICY,
   EDITABLE_RBAC_ROLES,
@@ -29,14 +30,21 @@ export async function onRequestGet(context) {
 
 export async function onRequestPost(context) {
   const env = context.env || {};
-  const auth = await requireAdminOrDebug(context.request, env);
-  if (!auth.ok) return auth.response;
+  const adminAuth = await requireAdminSession(context.request, env);
+  if (!adminAuth.ok) return adminAuth.response;
+
+  const email = adminAuth.session.email;
+  const sessionRoles = Array.isArray(adminAuth.session.roles) ? adminAuth.session.roles : [];
+  const allowed = isAdminEmail(email, env) || sessionRoles.includes("super_user") || await isSuperUser(env, email);
+  if (!allowed) {
+    return jsonResponse({ success: false, error: "Forbidden. You need Super User role to update RBAC policy." }, 403);
+  }
 
   const parsed = await readJson(context.request);
   if (!parsed.ok) return jsonResponse({ success: false, error: parsed.error }, 400);
 
   const policyInput = parsed.data?.policy || parsed.data || {};
-  const updatedBy = auth.session?.email || "debug-token";
+  const updatedBy = email;
 
   try {
     const saved = await saveRbacPolicy(env, policyInput, updatedBy);

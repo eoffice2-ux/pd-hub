@@ -150,3 +150,23 @@ You are an **Independent QA Auditor (Checker)**. You did NOT write this code and
 4. **Tier 3 Table:** Portal | Viewport | Console/Page Errors | `scrollWidth/innerWidth` | Min Touch Target | VI<->EN Form State | Modal/Combobox/Toast Layering | Status
 5. **Blocking Defects (if any):** Exact `file:line` or URL + reproduction steps + observed vs. expected.
 ```
+
+---
+
+## 5. Phase 8 (`dev-pt-08a` → `08c`) Hardening Regression Matrix
+
+| Milestone | ID | Assertion | Expected Outcome |
+| :--- | :--- | :--- | :--- |
+| **`08a`** | `SEC-1` | `sanitizeNextPath` XSS rejection | Rejects `/</script><script>alert(1)</script>`, `/"`, `/'`, `` /` ``, `//evil.com`, control chars; allows `/client/?inquiry=INQ-1`, `/report`. |
+| **`08a`** | `SEC-2` | OAuth callback inline `<script nonce>` & headers | `serializeInlineScriptJson` escapes `<`, `>`, `&`, `\u2028`, `\u2029`; emits `X-Content-Type-Options: nosniff` + per-request `Content-Security-Policy: ... script-src 'nonce-<hex>'` matching `<script nonce="<hex>">`; executes cleanly in Playwright with `0` CSP errors. |
+| **`08a`** | `SEC-3` | `admin` → `super_user` escalation block | Plain `admin` gets `403` attempting to assign `super_user`/`admin`/`pdadmin` or revoke a `super_user` via `role-assignment-service` / `/api/report/business-roles`; `GET` omits `"super_user"` from `allowedRoles` for non-`super_user`. |
+| **`08a`** | `RBAC-1` | `pdadmin` / `report_viewer` PIN & email-view log | Allowed (`200`, not `403`) on `/api/auth/set-pin` (preserving existing roles, never defaulting to `"client"`) and `/api/report/log-email-view`. |
+| **`08a`** | `RBAC-2` | `pdadmin` preview-readonly on trainee writes | `403 { code: "PDADMIN_PREVIEW_READONLY" }` on `POST /api/trainee/organizations/register-pending` and `POST /api/trainee/pin/set` (in addition to existing 4 write routes). |
+| **`08a`** | `RBAC-3` | `admin/rbac` write & `ip-whitelist` permission | Plain `admin` gets `403` on `POST /api/admin/rbac`; `/api/report/ip-whitelist` checks `requirePermission("classroom_checkin_reminder")`. |
+| **`08a`** | `HDR-1` | Live Preview `Cache-Control` & `/api/health` | Static assets (`/oce-theme.css`, `/css/shared/tokens.css`, `/js/shared/auth-session.js`, `/portal-switcher.js`) do **NOT** contain `no-cache`; HTML routes (`/`, `/client/`, `/trainee/`, `/admin/`, `/report`) contain `no-cache`; `/api/health` omits `"mock-signed-session-token"`. |
+| **`08b`** | `PERF-1` | Single `/api/auth/me` per load | Strictly `1` `/api/auth/me` call on `/`, `/client/`, `/trainee/`, `/admin/`, `/report`; `/admin/` falls back to `isAdminUser(me)`. |
+| **`08b`** | `UI-1` | `combobox.js` `Esc`/`Enter`/race & debounce | `Esc` closes dropdown only (not modal); `Enter` on `#useThisNameBtn` triggers `onNoExactMatch`; stale async responses ignored; debounce clears stale options. |
+| **`08b`** | `UI-2` | Mobile `375px` header & perf quick wins | Header controls fit within `375px` (`0px` clip); logo self-hosted; SheetJS lazy-loaded in `/report`. |
+| **`08c`** | `UX-1` | Client cookie PIN, deep-link escape, double-submit | Cookie-only client can change PIN; `/client/?inquiry=INQ-1` Cancel/tab/save returns to list; double-click sends `1` POST. |
+| **`08c`** | `UX-2` | Trainee registration & `pdadmin` preview UX | Double-click sends `1` POST; optimistic capacity not clobbered; `PDADMIN_PREVIEW_READONLY` keeps `.code` (`Notice` title); banner translates on `VI↔EN`. |
+| **`08c`** | `UX-3` | Admin `VI↔EN` RBAC preservation & CTAs | Dirty `.rbac-toggle` checkboxes & dynamic `#message` survive `VI↔EN`; 3 primary CTAs (`assign-roles`, `save-oauth`, `update-admin-pin`) styled with `class="primary"`. |

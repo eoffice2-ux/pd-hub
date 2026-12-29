@@ -3,7 +3,7 @@
 > **Codebase:** `3. Cloudflare PDHub/step 44 - Production Stable`  
 > **Base Commit:** `main` @ `9013f37` (`origin/main`) — **unmodified / isolated Production baseline**.  
 > **Scope:** Harmonize all 5 existing portals (`/`, `/trainee/`, `/client/`, `/report/`, `/admin/`) onto Layer 1 Shared Core **with vertical internal modularization** **BEFORE** building `/pd/`.  
-> **Status:** **COMPLETE (Waves 0–7 Verified — `dev-pt-07-pre-pd-release-gate`)** — Ready for Manual UAT on `https://dev.pd-onestop.pages.dev` before Production promotion & Phase F3 (`/pd/`).  
+> **Status:** **Waves 0–7 Verified (`dev-pt-07-pre-pd-release-gate`) — Phase 8 Pre-Human-UAT Hardening (`dev-pt-08a` → `08c`) Active** on `https://dev.pd-onestop.pages.dev` before real Human UAT, Production promotion & Phase F3 (`/pd/`).  
 > **Companions:** [`docs/PORTAL_FEATURE_TEST_SPEC.md`](./docs/PORTAL_FEATURE_TEST_SPEC.md) | [`docs/DEV_CHECKPOINTS.md`](./docs/DEV_CHECKPOINTS.md) | [`docs/ARCHITECTURE_BOUNDARIES.md`](./docs/ARCHITECTURE_BOUNDARIES.md) | [`docs/UI_DESIGN_SYSTEM.md`](./docs/UI_DESIGN_SYSTEM.md)
 
 ---
@@ -96,3 +96,35 @@ Confirm to execute **Wave 0 (`dev-pt-00-f2.2-baseline`)**:
 1. Approve the **9-checkpoint roadmap (`dev-pt-00` → `dev-pt-07` with `06a`/`06b`)**, vertical sub-module split (`<= 600 lines/file`), and allowlist schedule (`19 → 16 → 9 → 8 → 5 → 2 → 0 → 0 → 0`)?
 2. Approve the **Layer 1 adapter enhancements** (§3, including `activeDialogZ + 2`, `ui/tabs.js`, recursive `audit-dom-ids.mjs`, and `npm install -D playwright-core`)?
 3. Approve the **narrow `.gitignore` cleanup** in [`docs/DEV_CHECKPOINTS.md` §1.1](./docs/DEV_CHECKPOINTS.md) and branching `dev/foundation` from clean `main` (`9013f37`)?
+
+---
+
+## 6. Phase 8 — Pre-Human-UAT Hardening (`dev-pt-08a` → `dev-pt-08c`)
+
+Follows the 5-Agent Parallel Pre-Human-UAT Audit on `dev/foundation` @ `da8e627` (Option A+: 2 P0 + all 13 P1 + selected high-ROI P2 perf/hardening fixes). Executed as 3 independently verified milestones on `dev/foundation` (`--branch=dev` Preview only, `main == 9013f37` untouched, zero real DB writes, All-Zeros invariants preserved).
+
+| Milestone Tag | Scope & Target Files | Definition of Done (DoD) | Verification Gate |
+| :--- | :--- | :--- | :--- |
+| **`dev-pt-08a-security-backend-headers`** | Security P0s (`P0-1`, `P0-2`), Backend P1s (`P1-1`, `P1-2`), `public/_headers` (`P1-4`), small backend P2 hardening (`admin/rbac.js`, `report/ip-whitelist.js`, `health.js`), unit tests | `sanitizeNextPath` & callback nonce CSP + `nosniff`, `admin`→`super_user` blocked (`403`), `pdadmin`/`report_viewer` PIN & email-log working, trainee preview-readonly on all 6 writes, static CSS/JS without `no-cache` | `npm run verify:foundation` + live headers + Tier 2 `32/32` + CSP Playwright check + Independent Auditor PASS |
+| **`dev-pt-08b-layer1-perf-shell`** | Layer 1 & Shell P1s (`P1-3` single `/api/auth/me` + `isAdminUser`, `P1-5` `combobox.js` `Esc`/`Enter`/stale-race, `P1-11` mobile header `375px` fit), Perf quick wins (self-host `Logo-white-021.png`, lazy-load SheetJS), Layer 1 P2 guards (`combobox.js` debounce flash, `modal-engine.js` out-of-order `insertBefore`) | `1` `/api/auth/me` per load across all 5 portals, `combobox` keyboard/race clean, `375px` header `0px` clip, logo self-hosted, SheetJS lazy-loaded | Tier 1 + Tier 2 `32/32` + targeted Playwright checks + perf delta + Independent Auditor PASS |
+| **`dev-pt-08c-portal-ux-hardening`** | Portal P1s (`P1-6` cookie-only client PIN, `P1-7` `?inquiry=` deep-link escape, `P1-8` client double-submit locks, `P1-9` trainee double-submit + optimistic capacity clobber, `P1-10` `PDADMIN_PREVIEW_READONLY` `.code` + banner i18n, `P1-12` admin `VI↔EN` RBAC preservation + `#message`, `P1-13` 3 unstyled admin primary CTA buttons) + small same-file P2 fixes | All 7 portal P1 flows pass Desktop + `375×812` Mobile with `0` regressions | Tier 1 + Tier 2 `32/32` + targeted UAT checks + Independent Auditor PASS |
+
+### 6.1 Milestone `dev-pt-08a-security-backend-headers` Checklist
+- [x] `functions/_lib/security.js`: Tighten `sanitizeNextPath` to reject `<`, `>`, `"`, `'`, `` ` ``, control chars, `\`, and `//`.
+- [x] `functions/api/auth/oauth/login.js`: Add `Cache-Control: no-store` on both 302 redirect responses.
+- [x] `functions/api/auth/oauth/callback.js`: Add `serializeInlineScriptJson`, per-request cryptographic `nonce` CSP (`script-src 'nonce-...'`), and `X-Content-Type-Options: nosniff`.
+- [x] `functions/_lib/auth/role-assignment-service.js` & `functions/api/report/business-roles.js`: Introduce `isSuperUserCaller`, block plain `admin` from granting/modifying/revoking `super_user` or privileged accounts, hide `"super_user"` from `allowedRoles` for non-`super_user`, add `try/catch` in POST/DELETE.
+- [x] `functions/api/auth/set-pin.js`: Allow `pdadmin`/`report_viewer`/`super_user` scopes while preserving existing DB roles (never default to `"client"`).
+- [x] `functions/api/report/log-email-view.js`: Switch `requireAdminSession` → `requireReportSession` and include `"pdadmin"` in `hasReportAccess`.
+- [x] `functions/api/trainee/organizations/register-pending.js` & `functions/api/trainee/pin/set.js`: Enforce `isPdadminPreviewOnly` → `403 PDADMIN_PREVIEW_READONLY`.
+- [x] `public/_headers`: Remove `Cache-Control: no-cache` from `/*`, cache static assets (`/css/*`, `/js/*`, `/oce-theme.css`, `/dev-theme.css`, `/portal-switcher.js`, `/assets/*`), pin `no-cache, must-revalidate` to all HTML entrypoints.
+- [x] `functions/api/admin/rbac.js`: Enforce `super_user` / `ADMIN_EMAILS` on `onRequestPost`.
+- [x] `functions/api/report/ip-whitelist.js`: Replace `requireSessionScope` with `requirePermission(..., "classroom_checkin_reminder")`.
+- [x] `functions/api/health.js`: Remove stale `"mock-signed-session-token"` & `sheetsDebug` text while preserving `success`, `dbMode`, `timestamp`.
+- [x] `test-script/test-foundation-adapters.mjs`: Add security & RBAC regression unit tests for all `08a` fixes.
+
+### 6.2 Deferred Post-UAT P2 Backlog
+1. **Bulk Static HTML VI/EN i18n Wiring:** Remaining hardcoded labels/placeholders/empty states across `/client/`, `/trainee/`, `/report`, and `/admin/`.
+2. **Client Update Column Allowlist Rewrite:** Replace column denylist with explicit editable-column allowlist in `functions/api/client/profile/update.js` and `functions/api/client/inquiry/update.js` (pending live Postgres schema verification).
+3. **Secondary Mobile Touch-Target Polish:** Minor `34–42px` secondary body/modal buttons and inputs on `375×812` across `/admin/`, `/report`, and `/trainee/`.
+4. **Google Fonts Weight Trimming:** Trim unused `Be Vietnam Pro` italic/extra weights (~180 KB across ~11 `.woff2` files).

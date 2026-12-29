@@ -17,6 +17,13 @@ export function isEiuOrganization(companyId, companyName) {
   );
 }
 
+export function isSuperUserCaller(auth) {
+  return Boolean(
+    auth?.isEnvAdmin ||
+    (Array.isArray(auth?.roles) && auth.roles.includes("super_user"))
+  );
+}
+
 export function isPrivilegedCaller(auth) {
   return Boolean(
     auth?.isEnvAdmin ||
@@ -40,15 +47,15 @@ export async function assignUserRolesShared(env, auth, body = {}) {
   }
 
   const callerEmail = normalizeEmail(auth?.email || auth?.session?.email || "");
-  const callerIsAdmin = isPrivilegedCaller(auth);
+  const callerIsSuperUser = isSuperUserCaller(auth);
 
-  if (callerEmail && targetEmail === callerEmail && callerIsAdmin) {
-    if (!requestedRoles.includes("admin") && !requestedRoles.includes("super_user")) {
-      return { ok: false, status: 400, error: "Cannot remove or downgrade your own admin/super_user role." };
+  if (callerEmail && targetEmail === callerEmail && callerIsSuperUser) {
+    if (!requestedRoles.includes("super_user")) {
+      return { ok: false, status: 400, error: "Cannot remove or downgrade your own super_user role." };
     }
   }
 
-  if (!callerIsAdmin) {
+  if (!callerIsSuperUser) {
     const forbiddenRole = requestedRoles.find((r) => !ALLOWED_BUSINESS_ROLES.includes(r));
     if (forbiddenRole) {
       return {
@@ -128,13 +135,13 @@ export async function revokeUserRolesShared(env, auth, rawTargetEmail) {
   }
 
   const callerEmail = normalizeEmail(auth?.email || auth?.session?.email || "");
-  const callerIsAdmin = isPrivilegedCaller(auth);
+  const callerIsSuperUser = isSuperUserCaller(auth);
 
-  if (callerEmail && targetEmail === callerEmail && callerIsAdmin) {
-    return { ok: false, status: 400, error: "Cannot delete your own admin role." };
+  if (callerEmail && targetEmail === callerEmail && callerIsSuperUser) {
+    return { ok: false, status: 400, error: "Cannot delete your own super_user role." };
   }
 
-  if (!callerIsAdmin) {
+  if (!callerIsSuperUser) {
     const existingRoles = await getUserRoles(env, targetEmail);
     const targetIsPrivileged =
       isAdminEmail(targetEmail, env) || existingRoles.some((r) => PRIVILEGED_ROLES.includes(r));

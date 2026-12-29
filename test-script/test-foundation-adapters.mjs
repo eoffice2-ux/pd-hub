@@ -13,6 +13,15 @@ import { bindDataActions, bindDigitsOnly } from "../public/js/shared/ui/form-uti
 import { escapeHtml } from "../functions/_lib/html-escape.js";
 import { onRequestGet as healthGet } from "../functions/api/health.js";
 import { onRequestPost as logoutPost } from "../functions/api/auth/logout.js";
+import { sanitizeNextPath, issueSessionToken } from "../functions/_lib/security.js";
+import { buildOAuthCallbackResponse, serializeInlineScriptJson } from "../functions/api/auth/oauth/callback.js";
+import { isSuperUserCaller, assignUserRolesShared, revokeUserRolesShared } from "../functions/_lib/auth/role-assignment-service.js";
+import { onRequestGet as businessRolesGet } from "../functions/api/report/business-roles.js";
+import { onRequestPost as setPinPost } from "../functions/api/auth/set-pin.js";
+import { onRequestPost as logEmailViewPost } from "../functions/api/report/log-email-view.js";
+import { onRequestPost as registerPendingPost } from "../functions/api/trainee/organizations/register-pending.js";
+import { onRequestPost as traineePinSetPost } from "../functions/api/trainee/pin/set.js";
+import { onRequestPost as adminRbacPost } from "../functions/api/admin/rbac.js";
 
 let passed = 0;
 async function test(name, fn) {
@@ -155,6 +164,161 @@ await test("Wave 2 backend: shared html-escape, health, logout cookies & roles.j
   const rolesSrc = fs.readFileSync("functions/api/admin/roles.js", "utf8");
   assert.ok(rolesSrc.includes("assignUserRolesShared"), "roles.js must reuse assignUserRolesShared");
   assert.ok(rolesSrc.includes("revokeUserRolesShared"), "roles.js must reuse revokeUserRolesShared");
+  assert.equal(healthJson.authMode, undefined, "health.js must not leak stale authMode mock note");
+  assert.ok(!JSON.stringify(healthJson).includes("mock-signed-session-token"));
+});
+
+await test("Phase 08a SEC-1 & SEC-2: sanitizeNextPath XSS rejection + OAuth callback escaped JSON & nonce CSP", async () => {
+  assert.equal(sanitizeNextPath("/client/?inquiry=INQ-1"), "/client/?inquiry=INQ-1");
+  assert.equal(sanitizeNextPath("/report"), "/report");
+  assert.equal(sanitizeNextPath("/</script><script>alert(1)</script>"), "");
+  assert.equal(sanitizeNextPath("/foo\"bar"), "");
+  assert.equal(sanitizeNextPath("/foo'bar"), "");
+  assert.equal(sanitizeNextPath("/foo`bar"), "");
+  assert.equal(sanitizeNextPath("//evil.com"), "");
+  assert.equal(sanitizeNextPath("/foo\nbar"), "");
+
+  const escaped = serializeInlineScriptJson("</script>&\u2028\u2029");
+  assert.ok(!escaped.includes("<"), "must escape <");
+  assert.ok(!escaped.includes(">"), "must escape >");
+  assert.ok(!escaped.includes("&"), "must escape &");
+  assert.ok(escaped.includes("\\u003c"), "must emit \\u003c");
+  assert.ok(escaped.includes("\\u2028") && escaped.includes("\\u2029"));
+
+  const cbRes = buildOAuthCallbackResponse({
+    verifiedEmail: "u@eiu.edu.vn",
+    token: "v1.abc.def",
+    expiresAt: "2026-12-30T00:00:00Z",
+    roles: ["trainee"],
+    finalRedirectUrl: "https://dev.pd-onestop.pages.dev/</script><script>alert(1)</script>",
+    request: new Request("https://dev.pd-onestop.pages.dev/api/auth/oauth/callback"),
+    expiresInSeconds: 3600,
+    clearNonceCookie: "pd_oauth_nonce=; Path=/api/auth/oauth; Max-Age=0"
+  });
+  assert.equal(cbRes.headers.get("x-content-type-options"), "nosniff");
+  assert.match(cbRes.headers.get("cache-control") || "", /no-store/);
+  const csp = cbRes.headers.get("content-security-policy") || "";
+  const nonceMatch = csp.match(/script-src 'nonce-([a-f0-9]+)'/);
+  assert.ok(nonceMatch, `expected nonce CSP, got: ${csp}`);
+  const html = await cbRes.text();
+  assert.ok(html.includes(`<script nonce="${nonceMatch[1]}">`), "script tag must match CSP nonce");
+  assert.ok(!html.includes("</script><script>alert(1)</script>"), "raw XSS payload must not appear");
+  assert.ok(html.includes("\\u003c/script\\u003e"), "redirect URL must be unicode-escaped");
+});
+
+await test("Phase 08a SEC-3: admin cannot escalate to super_user or revoke privileged accounts", async () => {
+  const mockEnv = { DB_MODE: "mock", API_SESSION_SECRET: "unit-test-secret-08a", ADMIN_EMAILS: "root@eiu.edu.vn,super@eiu.edu.vn" };
+  assert.equal(isSuperUserCaller({ isEnvAdmin: false, roles: ["admin"] }), false);
+  assert.equal(isSuperUserCaller({ isEnvAdmin: false, roles: ["super_user"] }), true);
+  assert.equal(isSuperUserCaller({ isEnvAdmin: true, roles: [] }), true);
+
+  const plainAdminAuth = { email: "plain.admin@eiu.edu.vn", isEnvAdmin: false, roles: ["admin"] };
+  for (const targetRole of ["super_user", "admin", "pdadmin"]) {
+    const out = await assignUserRolesShared(mockEnv, plainAdminAuth, { email: "victim@eiu.edu.vn", roles: [targetRole] });
+    assert.equal(out.ok, false);
+    assert.equal(out.status, 403, `plain admin must get 403 assigning ${targetRole}`);
+  }
+  const revokeEnvAdmin = await revokeUserRolesShared(mockEnv, plainAdminAuth, "root@eiu.edu.vn");
+  assert.equal(revokeEnvAdmin.ok, false);
+  assert.equal(revokeEnvAdmin.status, 403);
+
+  // Verify business-roles.js uses isSuperUserCaller (not isPrivilegedCaller) for allowedRoles & editable
+  const brSrc = fs.readFileSync("functions/api/report/business-roles.js", "utf8");
+  assert.ok(brSrc.includes("isSuperUserCaller"), "business-roles.js must use isSuperUserCaller");
+  assert.ok(!brSrc.includes("isPrivilegedCaller"), "business-roles.js must not use isPrivilegedCaller");
+
+  const adminTok = await issueSessionToken("plain.admin@eiu.edu.vn", mockEnv, "admin", ["admin"]);
+  const brAdminDenied = await businessRolesGet({
+    env: mockEnv,
+    request: new Request("https://dev.pd-onestop.pages.dev/api/report/business-roles", {
+      headers: { Authorization: `Bearer ${adminTok.token}` }
+    })
+  });
+  // In mock mode without DB row, requirePermission resolves ['trainee'] -> 403
+  assert.equal(brAdminDenied.status, 403);
+
+  const superTok = await issueSessionToken("super@eiu.edu.vn", mockEnv, "admin", ["super_user"]);
+  const brSuperRes = await businessRolesGet({
+    env: mockEnv,
+    request: new Request("https://dev.pd-onestop.pages.dev/api/report/business-roles", {
+      headers: { Authorization: `Bearer ${superTok.token}` }
+    })
+  });
+  assert.equal(brSuperRes.status, 200);
+  const brSuperJson = await brSuperRes.json();
+  assert.ok(brSuperJson.data.allowedRoles.includes("super_user"), "super_user should see super_user in allowedRoles");
+});
+
+await test("Phase 08a RBAC-1..3: pdadmin/report_viewer PIN & log-email-view, preview-readonly 403, admin/rbac super_user write", async () => {
+  const mockEnv = { DB_MODE: "mock", API_SESSION_SECRET: "unit-test-secret-08a" };
+  const pdTok = await issueSessionToken("pd@eiu.edu.vn", mockEnv, "report", ["pdadmin"]);
+  const rvTok = await issueSessionToken("rv@eiu.edu.vn", mockEnv, "report", ["report_viewer"]);
+  const adminTok = await issueSessionToken("plain.admin@eiu.edu.vn", mockEnv, "admin", ["admin"]);
+
+  for (const [label, tok] of [["pdadmin", pdTok], ["report_viewer", rvTok]]) {
+    const pinRes = await setPinPost({
+      env: mockEnv,
+      request: new Request("https://dev.pd-onestop.pages.dev/api/auth/set-pin", {
+        method: "POST",
+        headers: { Authorization: `Bearer ${tok.token}`, "content-type": "application/json" },
+        body: JSON.stringify({ pin: "1234" })
+      })
+    });
+    assert.equal(pinRes.status, 200, `${label} must be allowed on /api/auth/set-pin`);
+
+    const logRes = await logEmailViewPost({
+      env: mockEnv,
+      request: new Request("https://dev.pd-onestop.pages.dev/api/report/log-email-view", {
+        method: "POST",
+        headers: { Authorization: `Bearer ${tok.token}`, "content-type": "application/json" },
+        body: JSON.stringify({ sectionId: "S1", mappingId: "M1", action: "show" })
+      })
+    });
+    assert.equal(logRes.status, 200, `${label} must be allowed on /api/report/log-email-view`);
+  }
+
+  // pdadmin preview-readonly guard present on register-pending & trainee/pin/set
+  const pdTraineeTok = await issueSessionToken("pd@eiu.edu.vn", mockEnv, "trainee", ["pdadmin", "trainee"]);
+  for (const file of [
+    "functions/api/trainee/organizations/register-pending.js",
+    "functions/api/trainee/pin/set.js"
+  ]) {
+    const src = fs.readFileSync(file, "utf8");
+    assert.ok(src.includes("isPdadminPreviewOnly"), `${file} must call isPdadminPreviewOnly`);
+    assert.ok(src.includes("pdadminPreviewReadonlyResponse"), `${file} must return pdadminPreviewReadonlyResponse`);
+  }
+  // Confirm non-trainee pdadmin token is rejected 403 on trainee write routes
+  const regRes = await registerPendingPost({
+    env: mockEnv,
+    request: new Request("https://dev.pd-onestop.pages.dev/api/trainee/organizations/register-pending", {
+      method: "POST",
+      headers: { Authorization: `Bearer ${pdTok.token}`, "content-type": "application/json" },
+      body: JSON.stringify({ name: "Test Org" })
+    })
+  });
+  assert.equal(regRes.status, 403);
+
+  const trPinRes = await traineePinSetPost({
+    env: mockEnv,
+    request: new Request("https://dev.pd-onestop.pages.dev/api/trainee/pin/set", {
+      method: "POST",
+      headers: { Authorization: `Bearer ${pdTok.token}`, "content-type": "application/json" },
+      body: JSON.stringify({ email: "pd@eiu.edu.vn", pin: "1234" })
+    })
+  });
+  assert.equal(trPinRes.status, 403);
+  assert.ok(pdTraineeTok.token.startsWith("v1."));
+
+  // admin/rbac POST blocked for plain admin
+  const rbacRes = await adminRbacPost({
+    env: mockEnv,
+    request: new Request("https://dev.pd-onestop.pages.dev/api/admin/rbac", {
+      method: "POST",
+      headers: { Authorization: `Bearer ${adminTok.token}`, "content-type": "application/json" },
+      body: JSON.stringify({ policy: {} })
+    })
+  });
+  assert.equal(rbacRes.status, 403, "plain admin must be blocked from updating RBAC policy");
 });
 
 console.log(`\nResult: ${passed} passed, 0 failed.`);

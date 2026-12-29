@@ -5,7 +5,7 @@ import {
   ALLOWED_BUSINESS_ROLES,
   PRIVILEGED_ROLES,
   assignUserRolesShared,
-  isPrivilegedCaller,
+  isSuperUserCaller,
   revokeUserRolesShared
 } from "../../_lib/auth/role-assignment-service.js";
 
@@ -15,7 +15,7 @@ export async function onRequestGet(context) {
   if (!auth.ok) return auth.response;
 
   const users = await listUserRoles(env);
-  const callerIsAdmin = isPrivilegedCaller(auth);
+  const callerIsSuperUser = isSuperUserCaller(auth);
 
   const safeUsers = users.map((u) => {
     const roles = Array.isArray(u.roles) ? u.roles : [];
@@ -28,7 +28,7 @@ export async function onRequestGet(context) {
       clientScope: u.clientScope || null,
       assignedBy: u.assignedBy || "",
       assignedAt: u.assignedAt || "",
-      editable: callerIsAdmin || !hasPrivileged
+      editable: callerIsSuperUser || !hasPrivileged
     };
   });
 
@@ -36,7 +36,7 @@ export async function onRequestGet(context) {
     success: true,
     data: {
       users: safeUsers,
-      allowedRoles: callerIsAdmin
+      allowedRoles: callerIsSuperUser
         ? [...ALLOWED_BUSINESS_ROLES, "trainee", "pdadmin", "admin", "super_user"]
         : ALLOWED_BUSINESS_ROLES
     }
@@ -51,24 +51,28 @@ export async function onRequestPost(context) {
   const parsed = await readJson(context.request);
   if (!parsed.ok) return jsonResponse({ success: false, error: parsed.error }, 400);
 
-  const out = await assignUserRolesShared(env, auth, parsed.data || {});
-  if (!out.ok) {
-    return jsonResponse({ success: false, error: out.error }, out.status);
+  try {
+    const out = await assignUserRolesShared(env, auth, parsed.data || {});
+    if (!out.ok) {
+      return jsonResponse({ success: false, error: out.error }, out.status);
+    }
+
+    await appendAppLog(env, {
+      event: "business_role_assign",
+      scope: "pdadmin",
+      email: auth.email,
+      success: true,
+      detail: JSON.stringify({ targetEmail: out.targetEmail, roles: out.requestedRoles }),
+      request: context.request
+    });
+
+    return jsonResponse({
+      success: true,
+      data: out.result
+    });
+  } catch (err) {
+    return jsonResponse({ success: false, error: "Failed to assign business roles." }, 500);
   }
-
-  await appendAppLog(env, {
-    event: "business_role_assign",
-    scope: "pdadmin",
-    email: auth.email,
-    success: true,
-    detail: JSON.stringify({ targetEmail: out.targetEmail, roles: out.requestedRoles }),
-    request: context.request
-  });
-
-  return jsonResponse({
-    success: true,
-    data: out.result
-  });
 }
 
 export async function onRequestDelete(context) {
@@ -77,22 +81,26 @@ export async function onRequestDelete(context) {
   if (!auth.ok) return auth.response;
 
   const url = new URL(context.request.url);
-  const out = await revokeUserRolesShared(env, auth, url.searchParams.get("email") || "");
-  if (!out.ok) {
-    return jsonResponse({ success: false, error: out.error }, out.status);
+  try {
+    const out = await revokeUserRolesShared(env, auth, url.searchParams.get("email") || "");
+    if (!out.ok) {
+      return jsonResponse({ success: false, error: out.error }, out.status);
+    }
+
+    await appendAppLog(env, {
+      event: "business_role_revoke",
+      scope: "pdadmin",
+      email: auth.email,
+      success: true,
+      detail: JSON.stringify({ targetEmail: out.targetEmail }),
+      request: context.request
+    });
+
+    return jsonResponse({
+      success: true,
+      data: out.result
+    });
+  } catch (err) {
+    return jsonResponse({ success: false, error: "Failed to revoke business roles." }, 500);
   }
-
-  await appendAppLog(env, {
-    event: "business_role_revoke",
-    scope: "pdadmin",
-    email: auth.email,
-    success: true,
-    detail: JSON.stringify({ targetEmail: out.targetEmail }),
-    request: context.request
-  });
-
-  return jsonResponse({
-    success: true,
-    data: out.result
-  });
 }

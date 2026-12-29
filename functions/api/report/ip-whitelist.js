@@ -3,7 +3,7 @@ import {
   jsonResponse,
   NO_STORE_HEADERS,
   readJson,
-  requireSessionScope
+  requirePermission
 } from "../../_lib/security.js";
 import { appendAppLog } from "../../_lib/app-logs.js";
 import {
@@ -12,11 +12,9 @@ import {
   saveCheckinIpWhitelist
 } from "../../_lib/checkin-ip-whitelist.js";
 
-const ALLOWED_STAFF_ROLES = ["pdadmin", "admin", "super_user"];
-
 export async function onRequestGet(context) {
   const env = context.env || {};
-  const auth = await requireSessionScope(context.request, env, ALLOWED_STAFF_ROLES);
+  const auth = await requirePermission(context.request, env, "classroom_checkin_reminder");
   if (!auth.ok) return auth.response;
 
   try {
@@ -38,7 +36,7 @@ export async function onRequestGet(context) {
 
 export async function onRequestPost(context) {
   const env = context.env || {};
-  const auth = await requireSessionScope(context.request, env, ALLOWED_STAFF_ROLES);
+  const auth = await requirePermission(context.request, env, "classroom_checkin_reminder");
   if (!auth.ok) return auth.response;
 
   const parsedBody = await readJson(context.request);
@@ -95,7 +93,7 @@ export async function onRequestPost(context) {
 
 export async function onRequestDelete(context) {
   const env = context.env || {};
-  const auth = await requireSessionScope(context.request, env, ALLOWED_STAFF_ROLES);
+  const auth = await requirePermission(context.request, env, "classroom_checkin_reminder");
   if (!auth.ok) return auth.response;
 
   const url = new URL(context.request.url);

@@ -90,6 +90,7 @@ export async function onRequestGet(context) {
       status: 302,
       headers: {
         Location: authUrl.toString(),
+        "Cache-Control": "no-store",
         "Set-Cookie": nonceCookie
       }
     });
@@ -116,6 +117,7 @@ export async function onRequestGet(context) {
       status: 302,
       headers: {
         Location: authUrl.toString(),
+        "Cache-Control": "no-store",
         "Set-Cookie": nonceCookie
       }
     });

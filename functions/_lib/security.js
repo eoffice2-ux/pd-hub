@@ -126,7 +126,7 @@ const ALLOWED_TOKEN_SCOPES = Array.from(new Set([...VALID_ROLES, ...ALLOWED_PORT
 export function sanitizeNextPath(raw) {
   const val = String(raw || "").trim();
   if (!val) return "";
-  if (/^\/(?!\/)[^\x00-\x1f\\]*$/.test(val)) return val;
+  if (/^\/(?!\/)[^\x00-\x1f\x7f\\<>"'`]*$/.test(val)) return val;
   return "";
 }
 
