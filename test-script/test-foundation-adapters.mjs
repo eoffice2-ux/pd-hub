@@ -321,4 +321,42 @@ await test("Phase 08a RBAC-1..3: pdadmin/report_viewer PIN & log-email-view, pre
   assert.equal(rbacRes.status, 403, "plain admin must be blocked from updating RBAC policy");
 });
 
+await test("Phase 08b: self-hosted logo PNG, zero postimg/eager sheetjs, combobox race & modal-engine insertBefore guards", () => {
+  // 1. Self-hosted logo exists & is valid PNG
+  const logoBuf = fs.readFileSync("public/assets/logo-white.png");
+  assert.ok(logoBuf.length > 1000, "logo-white.png must be non-empty");
+  assert.deepEqual([...logoBuf.subarray(0, 8)], [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+
+  // 2. Zero postimg.cc references across all 5 HTML entrypoints
+  for (const html of ["public/index.html", "public/admin/index.html", "public/client/index.html", "public/trainee/index.html", "public/report.html"]) {
+    const src = fs.readFileSync(html, "utf8");
+    assert.ok(!src.includes("postimg.cc"), `${html} must not reference postimg.cc`);
+    assert.ok(src.includes("/assets/logo-white.png"), `${html} must reference /assets/logo-white.png`);
+  }
+
+  // 3. No eager SheetJS script tag in report.html; lazy loader exists in enrollment.js
+  const reportHtml = fs.readFileSync("public/report.html", "utf8");
+  assert.ok(!reportHtml.includes("cdn.sheetjs.com"), "report.html must not eagerly load SheetJS");
+  const enrollmentSrc = fs.readFileSync("public/js/report/enrollment.js", "utf8");
+  assert.ok(enrollmentSrc.includes("ensureXlsxLoaded"), "enrollment.js must lazy-load SheetJS via ensureXlsxLoaded");
+
+  // 4. Static source guards for combobox race/Esc/Enter & modal-engine insertBefore
+  const comboSrc = fs.readFileSync("public/js/shared/ui/combobox.js", "utf8");
+  assert.ok(comboSrc.includes("seq !== querySeq || !isOpen"), "combobox.js must guard stale async responses");
+  assert.ok(comboSrc.includes("e.stopPropagation();"), "combobox.js Escape must stopPropagation when open");
+  assert.ok(comboSrc.includes('new MouseEvent("mousedown"'), "combobox.js Enter must trigger custom footerAction");
+
+  const modalSrc = fs.readFileSync("public/js/shared/ui/modal-engine.js", "utf8");
+  assert.ok(modalSrc.includes("entry.originalNextSibling.parentElement === entry.originalParent"), "modal-engine.js must guard insertBefore refNode");
+
+  // 5. Single /api/auth/me & isAdminUser fallback
+  const adminMain = fs.readFileSync("public/js/admin/main.js", "utf8");
+  assert.ok(!adminMain.includes('fetch("/api/auth/me"'), "admin/main.js must use getSessionMe()");
+  assert.ok(adminMain.includes("isAdminUser(me)"), "admin/main.js must use isAdminUser(me)");
+  const traineeMain = fs.readFileSync("public/js/trainee/main.js", "utf8");
+  assert.ok(!traineeMain.includes('fetch("/api/auth/me"'), "trainee/main.js must use getSessionMe()");
+  const switcherSrc = fs.readFileSync("public/portal-switcher.js", "utf8");
+  assert.ok(switcherSrc.includes("preserveSessionCache: true"), "portal-switcher.js must preserve unauth cache during boot");
+});
+
 console.log(`\nResult: ${passed} passed, 0 failed.`);

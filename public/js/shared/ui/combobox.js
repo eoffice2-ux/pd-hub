@@ -42,6 +42,7 @@ export function createCombobox(inputEl, options = {}) {
   let activeIndex = -1;
   let isOpen = false;
   let debounceTimer = null;
+  let querySeq = 0;
 
   if (placeholder) inputEl.setAttribute("placeholder", placeholder);
   inputEl.setAttribute("role", "combobox");
@@ -153,6 +154,11 @@ export function createCombobox(inputEl, options = {}) {
   }
 
   function closeMenu() {
+    ++querySeq;
+    if (debounceTimer) {
+      clearTimeout(debounceTimer);
+      debounceTimer = null;
+    }
     if (!isOpen) return;
     isOpen = false;
     menuEl.hidden = true;
@@ -181,15 +187,19 @@ export function createCombobox(inputEl, options = {}) {
   }
 
   async function runQuery(query) {
+    const seq = ++querySeq;
     const q = String(query || "").trim();
     if (q.length < minQueryLength) {
       closeMenu();
       return;
     }
     if (typeof fetchItems === "function") {
+      currentOptions = [];
+      activeIndex = -1;
       menuEl.innerHTML = `<li class="pd-combobox-empty">${escapeHtml(loadingText)}</li>`;
       positionMenu();
       const res = await fetchItems(q);
+      if (seq !== querySeq || !isOpen) return;
       if (Array.isArray(res)) {
         renderMenu(res, q);
       } else if (res && typeof res === "object") {
@@ -216,21 +226,34 @@ export function createCombobox(inputEl, options = {}) {
       currentValue = inputEl.value;
       currentLabel = inputEl.value;
     }
-    if (String(inputEl.value || "").trim().length < minQueryLength) {
+    const trimmed = String(inputEl.value || "").trim();
+    if (trimmed.length < minQueryLength) {
       closeMenu();
       return;
     }
+    if (typeof fetchItems === "function") {
+      ++querySeq;
+      currentOptions = [];
+      activeIndex = -1;
+      menuEl.innerHTML = `<li class="pd-combobox-empty">${escapeHtml(loadingText)}</li>`;
+    }
     openMenu();
     if (debounceTimer) clearTimeout(debounceTimer);
+    const seqAtSchedule = querySeq;
     debounceTimer = setTimeout(() => {
-      runQuery(inputEl.value).catch(() => renderMenu([], inputEl.value));
+      debounceTimer = null;
+      runQuery(inputEl.value).catch(() => {
+        if (seqAtSchedule === querySeq && isOpen) renderMenu([], inputEl.value);
+      });
     }, fetchItems ? debounceMs : 0);
   };
 
   const onFocus = () => {
     if (String(inputEl.value || "").trim().length < minQueryLength) return;
     openMenu();
-    runQuery(inputEl.value).catch(() => renderMenu([], inputEl.value));
+    runQuery(inputEl.value).catch(() => {
+      if (isOpen) renderMenu([], inputEl.value);
+    });
   };
 
   const onKeyDown = (e) => {
@@ -244,9 +267,29 @@ export function createCombobox(inputEl, options = {}) {
       highlightIndex(activeIndex - 1);
     } else if (e.key === "Enter" && isOpen && activeIndex >= 0) {
       e.preventDefault();
-      selectOption(currentOptions[activeIndex]);
+      const opts = menuEl.querySelectorAll(".pd-combobox-option");
+      const activeEl = opts[activeIndex];
+      if (!activeEl) return;
+      const rawIdx = activeEl.getAttribute("data-idx");
+      if (rawIdx !== null) {
+        const idx = Number(rawIdx);
+        if (Number.isInteger(idx) && currentOptions[idx]) {
+          selectOption(currentOptions[idx]);
+        }
+        return;
+      }
+      if (typeof onNoExactMatch === "function") {
+        closeMenu();
+        onNoExactMatch(inputEl.value.trim(), currentOptions);
+        return;
+      }
+      activeEl.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, cancelable: true }));
     } else if (e.key === "Escape") {
-      closeMenu();
+      if (isOpen) {
+        e.preventDefault();
+        e.stopPropagation();
+        closeMenu();
+      }
     }
   };
 

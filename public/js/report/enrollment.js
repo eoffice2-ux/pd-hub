@@ -211,36 +211,61 @@ export async function submitSaveAndRegisterOnBehalf(btn) {
   }
 }
 
-export function downloadMassRegisterTemplate() {
-  if (!window.XLSX) {
-    return showStaffModalMsg("massRegMsg", "Thư viện Excel đang tải, vui lòng thử lại sau vài giây.");
+let xlsxLoadPromise = null;
+
+function ensureXlsxLoaded() {
+  if (window.XLSX) return Promise.resolve(window.XLSX);
+  if (xlsxLoadPromise) return xlsxLoadPromise;
+  xlsxLoadPromise = new Promise((resolve, reject) => {
+    const s = document.createElement("script");
+    s.src = "https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js";
+    s.async = true;
+    s.onload = () => {
+      if (window.XLSX) resolve(window.XLSX);
+      else {
+        xlsxLoadPromise = null;
+        reject(new Error("Không thể khởi tạo thư viện Excel."));
+      }
+    };
+    s.onerror = () => {
+      xlsxLoadPromise = null;
+      reject(new Error("Không thể tải thư viện Excel. Vui lòng kiểm tra kết nối và thử lại."));
+    };
+    document.head.appendChild(s);
+  });
+  return xlsxLoadPromise;
+}
+
+export async function downloadMassRegisterTemplate() {
+  try {
+    const XLSX = await ensureXlsxLoaded();
+    const rows = [
+      ["email", "full_name", "gender", "phone", "organization", "position"],
+      ["nguyenvana@eiu.edu.vn", "Nguyen Van A", "Male", "0901234567", "Trường Đại học Quốc tế Miền Đông", "Lecturer"]
+    ];
+    const ws = XLSX.utils.aoa_to_sheet(rows);
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, "MassRegister");
+    XLSX.writeFile(wb, "PDHub_Mass_Register_Template.xlsx");
+  } catch (err) {
+    showStaffModalMsg("massRegMsg", err?.message || "Thư viện Excel chưa sẵn sàng, vui lòng thử lại.");
   }
-  const rows = [
-    ["email", "full_name", "gender", "phone", "organization", "position"],
-    ["nguyenvana@eiu.edu.vn", "Nguyen Van A", "Male", "0901234567", "Trường Đại học Quốc tế Miền Đông", "Lecturer"]
-  ];
-  const ws = window.XLSX.utils.aoa_to_sheet(rows);
-  const wb = window.XLSX.utils.book_new();
-  window.XLSX.utils.book_append_sheet(wb, ws, "MassRegister");
-  window.XLSX.writeFile(wb, "PDHub_Mass_Register_Template.xlsx");
 }
 
 export async function handleMassRegisterFile(input) {
   showStaffModalMsg("massRegMsg", "");
   const file = input?.files?.[0];
   if (!file) return;
-  if (!window.XLSX) {
-    return showStaffModalMsg("massRegMsg", "Thư viện Excel chưa sẵn sàng, vui lòng thử lại.");
-  }
   const sectionId = reportState.currentModalSection?.sectionId || "";
   if (!sectionId) return showStaffModalMsg("massRegMsg", "Không xác định được lớp học.");
 
   try {
+    const XLSX = await ensureXlsxLoaded();
     const buf = await file.arrayBuffer();
-    const wb = window.XLSX.read(buf, { type: "array" });
+    const wb = XLSX.read(buf, { type: "array" });
     const firstSheet = wb.SheetNames[0];
     if (!firstSheet) throw new Error("File Excel trống.");
-    const rawRows = window.XLSX.utils.sheet_to_json(wb.Sheets[firstSheet], { defval: "" });
+    const rawRows = XLSX.utils.sheet_to_json(wb.Sheets[firstSheet], { defval: "" });
     if (rawRows.length === 0) throw new Error("Không có dòng dữ liệu nào trong file.");
     if (rawRows.length > 100) throw new Error("Tối đa 100 dòng mỗi lần tải lên.");
 

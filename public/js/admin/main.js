@@ -3,6 +3,7 @@
  * Thin bootstrap, tab switching, i18n subscription & data-action router.
  */
 
+import { getSessionMe, isAdminUser } from "/js/shared/auth-session.js";
 import { sendAccessLog } from "/js/shared/access-log.js";
 import { escapeHtml } from "/js/shared/dom.js";
 import { t, applyI18n, onLangChange } from "/js/shared/i18n.js";
@@ -256,10 +257,9 @@ async function boot() {
   }
 
   try {
-    const res = await fetch("/api/auth/me", { credentials: "same-origin" });
-    const me = await res.json();
+    const me = await getSessionMe();
     if (me?.authenticated && me.email) {
-      if (me.canAccessAdmin) {
+      if (isAdminUser(me)) {
         const roles = Array.isArray(me.roles) ? me.roles : [];
         localStorage.setItem("pdhub_admin_email", me.email);
         localStorage.setItem("pdhub_admin_role", roles.includes("super_user") ? "super_user" : "admin");

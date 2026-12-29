@@ -1808,6 +1808,210 @@ async function runReportTier2(browser) {
   return passed;
 }
 
+async function runPhase08bTier2(browser) {
+  console.log(`\n=== Tier 2 Phase 08b Hardening (${BASE_URL}) ===`);
+  let passed = 0;
+
+  async function runCase(name, opts, fn) {
+    const ctx = await browser.newContext(opts);
+    const page = await ctx.newPage();
+    try {
+      await fn(page);
+      passed++;
+      console.log(`✅ ${name}`);
+    } finally {
+      await ctx.close();
+    }
+  }
+
+  const superMe = {
+    authenticated: true,
+    email: "superadmin.uat@eiu.edu.vn",
+    roles: ["super_user", "admin", "pdadmin", "report_viewer", "client", "trainee"],
+    canAccessAdmin: true,
+    permissions: {
+      classroom_view_export: true,
+      classroom_profile_register: true,
+      classroom_checkin_reminder: true,
+      assign_business_roles: true
+    }
+  };
+
+  // 08b-1: Single /api/auth/me across all 5 authenticated portals + zero postimg/initial sheetjs
+  await runCase("08b-1: Single /api/auth/me across 5 portals + 0 postimg/initial sheetjs", { viewport: { width: 1440, height: 900 } }, async (page) => {
+    for (const p of ["/", "/client/", "/trainee/", "/admin/", "/report"]) {
+      let authMeCount = 0;
+      let postimgCount = 0;
+      let sheetjsCount = 0;
+      const onReq = (req) => {
+        const u = req.url();
+        if (u.includes("postimg.cc")) postimgCount++;
+        if (u.includes("cdn.sheetjs.com")) sheetjsCount++;
+      };
+      page.on("request", onReq);
+      await page.unrouteAll({ behavior: "ignoreErrors" });
+      await page.route("**/api/**", async (route) => {
+        const url = new URL(route.request().url());
+        if (url.pathname === "/api/auth/me") {
+          authMeCount++;
+          return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(superMe) });
+        }
+        if (url.pathname === "/api/report/sections") {
+          return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ success: true, data: [] }) });
+        }
+        return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ success: true, data: [] }) });
+      });
+      await page.goto(`${BASE_URL}${p}`, { waitUntil: "networkidle" });
+      page.off("request", onReq);
+      assert.equal(authMeCount, 1, `Expected 1 /api/auth/me on ${p}, got ${authMeCount}`);
+      assert.equal(postimgCount, 0, `Expected 0 postimg.cc requests on ${p}, got ${postimgCount}`);
+      if (p === "/report") {
+        assert.equal(sheetjsCount, 0, `Expected 0 eager cdn.sheetjs.com requests on /report`);
+      }
+    }
+  });
+
+  // 08b-2: Mobile 375x812 header fit with long email superadmin.uat@eiu.edu.vn across all 5 portals
+  await runCase("08b-2: Mobile 375x812 header fit (0px clipping, >=44px targets, logo gap)", { viewport: { width: 375, height: 812 } }, async (page) => {
+    for (const p of ["/", "/client/", "/trainee/", "/admin/", "/report"]) {
+      await page.unrouteAll({ behavior: "ignoreErrors" });
+      await page.route("**/api/**", async (route) => {
+        const url = new URL(route.request().url());
+        if (url.pathname === "/api/auth/me") {
+          return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(superMe) });
+        }
+        return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ success: true, data: [] }) });
+      });
+      await page.goto(`${BASE_URL}${p}`, { waitUntil: "networkidle" });
+      await page.waitForSelector("#portalSwitcherBtn");
+      const m = await page.evaluate(() => {
+        const hdr = document.querySelector(".pd-oce-header-inner");
+        const logo = document.querySelector(".pd-oce-logo")?.getBoundingClientRect();
+        const lang = document.getElementById("pdLangToggle")?.getBoundingClientRect();
+        const sw = document.getElementById("portalSwitcherBtn")?.getBoundingClientRect();
+        const langBtns = [...document.querySelectorAll("#pdLangToggle .pd-lang-btn")].map((b) => {
+          const r = b.getBoundingClientRect();
+          return { w: r.width, h: r.height };
+        });
+        return {
+          docSW: document.documentElement.scrollWidth,
+          innerW: window.innerWidth,
+          hdrSW: hdr ? hdr.scrollWidth : 0,
+          logoRight: logo ? Math.round(logo.right) : 0,
+          langLeft: lang ? Math.round(lang.left) : 0,
+          swRight: sw ? Math.round(sw.right) : 0,
+          swH: sw ? Math.round(sw.height) : 0,
+          langBtns
+        };
+      });
+      assert.ok(m.docSW <= m.innerW, `${p}: docSW=${m.docSW} > ${m.innerW}`);
+      assert.ok(m.hdrSW <= m.innerW, `${p}: hdrSW=${m.hdrSW} > ${m.innerW}`);
+      assert.ok(m.swRight <= m.innerW, `${p}: swRight=${m.swRight} > ${m.innerW}`);
+      assert.ok(m.logoRight < m.langLeft, `${p}: logo (${m.logoRight}) must leave gap before lang (${m.langLeft})`);
+      assert.ok(m.swH >= 44, `${p}: #portalSwitcherBtn height ${m.swH} < 44`);
+      for (const b of m.langBtns) {
+        assert.ok(b.h >= 44 && b.w >= 44, `${p}: lang btn ${b.w}x${b.h} < 44`);
+      }
+    }
+  });
+
+  // 08b-3: Combobox Escape inside modal closes ONLY dropdown (not modal)
+  await runCase("08b-3: Combobox Escape inside #staffRegisterModal closes only dropdown", { viewport: { width: 1440, height: 900 } }, async (page) => {
+    await page.route("**/api/**", async (route) => {
+      const url = new URL(route.request().url());
+      if (url.pathname === "/api/auth/me") {
+        return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(superMe) });
+      }
+      if (url.pathname === "/api/report/report-data") {
+        return route.fulfill({
+          status: 200,
+          contentType: "application/json",
+          body: JSON.stringify({
+            success: true,
+            permissions: superMe.permissions,
+            data: [{ sectionId: "SEC-08B", courseName: "Audit Course", sectionName: "Batch A", status: "Open", learningStart: "2026-12-28T01:00:00Z", totalRegistrations: 0, registrations: [], checkins: [], forms: [] }]
+          })
+        });
+      }
+      if (url.pathname === "/api/report/trainee-profile") {
+        return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ success: true, exists: false, profile: null }) });
+      }
+      if (url.pathname === "/api/trainee/organizations/search") {
+        return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ success: true, data: [{ id: "ORG-1", name: "Becamex IDC", nameVn: "Becamex IDC" }] }) });
+      }
+      return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ success: true, data: [] }) });
+    });
+
+    await page.goto(`${BASE_URL}/report`, { waitUntil: "networkidle" });
+    await page.waitForSelector("#cardsGrid .class-card");
+    await page.click('#cardsGrid .class-card[data-section-id="SEC-08B"]');
+    await page.waitForSelector("#classDetailModal.show");
+    await page.click("#btnStaffProfileReg");
+    await page.waitForSelector("#staffRegisterModal.show");
+    await page.fill("#staffRegEmail", "new@acme.vn");
+    await page.click("#btnStaffLookup");
+    await page.waitForFunction(() => !document.getElementById("staffRegFields").disabled);
+    await page.fill("#staffRegOrg", "Becamex");
+    await page.waitForSelector(".pd-combobox-menu:not([hidden]) .pd-combobox-option");
+
+    await page.keyboard.press("Escape");
+    await page.waitForTimeout(80);
+    const afterFirstEsc = await page.evaluate(() => ({
+      menuHidden: document.querySelector(".pd-combobox-menu")?.hidden ?? true,
+      staffOpen: document.getElementById("staffRegisterModal")?.classList.contains("show") ?? false,
+      classOpen: document.getElementById("classDetailModal")?.classList.contains("show") ?? false
+    }));
+    assert.equal(afterFirstEsc.menuHidden, true, "First Esc must close combobox menu");
+    assert.equal(afterFirstEsc.staffOpen, true, "First Esc must NOT close #staffRegisterModal");
+    assert.equal(afterFirstEsc.classOpen, true, "#classDetailModal must stay open");
+
+    await page.keyboard.press("Escape");
+    await page.waitForTimeout(80);
+    const afterSecondEsc = await page.evaluate(() => ({
+      staffOpen: document.getElementById("staffRegisterModal")?.classList.contains("show") ?? false,
+      classOpen: document.getElementById("classDetailModal")?.classList.contains("show") ?? false
+    }));
+    assert.equal(afterSecondEsc.staffOpen, false, "Second Esc must close #staffRegisterModal");
+    assert.equal(afterSecondEsc.classOpen, true, "#classDetailModal must still stay open");
+  });
+
+  // 08b-4: Trainee combobox ArrowDown -> Enter on #useThisNameBtn triggers register-pending
+  await runCase("08b-4: Combobox ArrowDown -> Enter on #useThisNameBtn calls register-pending", { viewport: { width: 1440, height: 900 } }, async (page) => {
+    let pendingCalled = false;
+    await page.route("**/api/**", async (route) => {
+      const url = new URL(route.request().url());
+      if (url.pathname === "/api/auth/me") {
+        return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ authenticated: true, email: "tr@gmail.com", roles: ["trainee"], permissions: {} }) });
+      }
+      if (url.pathname === "/api/trainee/profile") {
+        return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ success: true, data: { fullName: "Test User", organization: "", organizationId: "", traineeType: "Industry", isNew: false } }) });
+      }
+      if (url.pathname === "/api/trainee/organizations/search") {
+        return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ success: true, data: [{ id: "ORG-9", name: "Beta Corp", source: "official" }] }) });
+      }
+      if (url.pathname === "/api/trainee/organizations/register-pending") {
+        pendingCalled = true;
+        return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ success: true, pd_id: "pd_kbd_08b", name: "Kbd New Co" }) });
+      }
+      return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ success: true, data: [] }) });
+    });
+
+    await page.goto(`${BASE_URL}/trainee/?view=profile`, { waitUntil: "networkidle" });
+    await page.click("#editBtn");
+    await page.fill("#profOrg", "Kbd New Co");
+    await page.waitForSelector("#useThisNameBtn");
+    await page.keyboard.press("ArrowDown");
+    await page.keyboard.press("ArrowDown");
+    const isFooterSelected = await page.getAttribute("#useThisNameBtn", "aria-selected");
+    assert.equal(isFooterSelected, "true", "#useThisNameBtn must be highlighted via ArrowDown");
+    await page.keyboard.press("Enter");
+    await page.waitForFunction(() => document.getElementById("profOrgId")?.value === "pd_kbd_08b");
+    assert.equal(pendingCalled, true, "Enter on #useThisNameBtn must call POST /api/trainee/organizations/register-pending");
+  });
+
+  return passed;
+}
+
 async function main() {
   const browser = await launchBrowser();
   try {
@@ -1816,7 +2020,8 @@ async function main() {
     const traineePassed = await runTraineeTier2(browser);
     const adminPassed = await runAdminTier2(browser);
     const reportPassed = await runReportTier2(browser);
-    console.log(`\nTier 2 Result: ${homePassed + clientPassed + traineePassed + adminPassed + reportPassed} passed, 0 failed (0 real DB writes).`);
+    const p08bPassed = await runPhase08bTier2(browser);
+    console.log(`\nTier 2 Result: ${homePassed + clientPassed + traineePassed + adminPassed + reportPassed + p08bPassed} passed, 0 failed (0 real DB writes).`);
   } finally {
     await browser.close();
   }

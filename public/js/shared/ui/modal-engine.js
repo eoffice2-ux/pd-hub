@@ -87,7 +87,11 @@ function closeModalEntry(entry) {
     el.style.display = "none";
     el.setAttribute("aria-hidden", "true");
     if (entry.originalParent && el.parentElement !== entry.originalParent) {
-      entry.originalParent.insertBefore(el, entry.originalNextSibling || null);
+      const refNode =
+        entry.originalNextSibling && entry.originalNextSibling.parentElement === entry.originalParent
+          ? entry.originalNextSibling
+          : null;
+      entry.originalParent.insertBefore(el, refNode);
     }
     entry.backdropEl.remove();
   } else {

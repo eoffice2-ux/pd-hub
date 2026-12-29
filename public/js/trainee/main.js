@@ -3,6 +3,7 @@
  * Thin bootstrap, view navigation, i18n subscription & data-action router.
  */
 
+import { getSessionMe } from "/js/shared/auth-session.js";
 import { sendAccessLog } from "/js/shared/access-log.js";
 import { t, applyI18n, onLangChange } from "/js/shared/i18n.js";
 import "/js/shared/i18n-trainee.js";
@@ -242,8 +243,7 @@ bindProfileFormSubmit();
 
 async function bootTraineeApp() {
   try {
-    const res = await fetch("/api/auth/me", { credentials: "same-origin" });
-    const me = await res.json();
+    const me = await getSessionMe();
     if (me?.authenticated && me.email) {
       state.userEmail = me.email;
       const roles = Array.isArray(me.roles) ? me.roles : [];

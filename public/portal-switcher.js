@@ -40,17 +40,6 @@ function injectStyles() {
       z-index: var(--z-header, 1030);
       font-family: 'Be Vietnam Pro', sans-serif;
     }
-    @media (max-width: 576px) {
-      .pd-oce-header-inner .pd-oce-dept {
-        display: none;
-      }
-      #pdLangToggle {
-        margin-left: auto;
-      }
-      #portalSwitcherDropdown {
-        margin-left: 6px;
-      }
-    }
     #portalSwitcherBtn {
       display: inline-flex;
       align-items: center;
@@ -92,6 +81,27 @@ function injectStyles() {
       overflow: hidden;
       text-overflow: ellipsis;
       white-space: nowrap;
+      min-width: 0;
+    }
+    @media (max-width: 576px) {
+      .pd-oce-header-inner .pd-oce-dept {
+        display: none;
+      }
+      #pdLangToggle {
+        margin-left: auto;
+      }
+      #portalSwitcherDropdown {
+        margin-left: 0;
+        min-width: 0;
+        flex: 0 1 auto;
+      }
+      #portalSwitcherBtn {
+        max-width: 142px;
+        padding: 4px 10px 4px 5px;
+        gap: 6px;
+        min-height: 44px;
+        overflow: hidden;
+      }
     }
     #portalSwitcherMenu {
       display: none;
@@ -276,9 +286,9 @@ const LOCAL_AUTH_KEYS = [
   "pd_user_email", "traineeEmail", "clientEmail", "adminEmail", "pd_client_ctx"
 ];
 
-function clearLocalAuthKeys() {
+function clearLocalAuthKeys({ preserveSessionCache = false } = {}) {
   lastAuthData = null;
-  clearSessionCache();
+  if (!preserveSessionCache) clearSessionCache();
   LOCAL_AUTH_KEYS.forEach((k) => {
     try { localStorage.removeItem(k); } catch (_) {}
     try { sessionStorage.removeItem(k); } catch (_) {}
@@ -490,7 +500,7 @@ async function autoInitUserMenu() {
       renderUserMenu(me);
       return;
     }
-    clearLocalAuthKeys();
+    clearLocalAuthKeys({ preserveSessionCache: true });
   } catch (_) {
     if (!lastAuthData?.authenticated) {
       const dropdown = document.getElementById("portalSwitcherDropdown");
