@@ -1,11 +1,9 @@
 /**
  * public/js/report/pin.js
  * Session bootstrap (via auth-session.js — 0 raw fetch), local OTP/PIN login,
- * #setupPinModal lifecycle, profile toggle & change PIN (R-12).
+ * and #setupPinModal lifecycle for /report.
  */
 
-import { escapeHtml } from "/js/shared/dom.js";
-import { t } from "/js/shared/i18n.js";
 import { getSessionMe } from "/js/shared/auth-session.js";
 import { mountExistingModal, closeModalByElement } from "/js/shared/ui/modal-engine.js";
 import {
@@ -15,7 +13,6 @@ import {
   reportState,
   getReportToken,
   setReportSession,
-  notifyToast,
   showLoader,
   showLoginMsg,
   showPane,
@@ -70,11 +67,13 @@ export async function checkAutoLogin() {
       );
       localStorage.setItem("userEmail", me.email);
       localStorage.setItem("userRoles", JSON.stringify(roles));
+      reportState.livePermissions = {
+        ...reportState.livePermissions,
+        ...(me.permissions || {})
+      };
       document.documentElement.classList.remove("auth-checking");
       if (window.initUserMenu) window.initUserMenu(me);
-      showPane("reportApp");
-      document.getElementById("profileBtn")?.classList.remove("hidden");
-      await reportState.callbacks.loadReportData();
+      await reportState.callbacks.enterReportShell();
       return;
     }
     showLoginMsg(
@@ -215,9 +214,7 @@ export async function submitReportPin(btn) {
       throw new Error(json.error || "Mã PIN không chính xác.");
     }
     setReportSession(json.data || {});
-    document.getElementById("profileBtn")?.classList.remove("hidden");
-    showPane("reportApp");
-    await reportState.callbacks.loadReportData();
+    await reportState.callbacks.enterReportShell();
   } catch (err) {
     showLoginMsg(err.message || "Lỗi xác thực PIN.", "bad");
   } finally {
@@ -229,10 +226,8 @@ export async function submitReportPin(btn) {
 }
 
 function finalizeReportLogin() {
-  document.getElementById("profileBtn")?.classList.remove("hidden");
-  showPane("reportApp");
   document.title = "Báo cáo Lớp học · PD Hub";
-  reportState.callbacks.loadReportData();
+  reportState.callbacks.enterReportShell();
 }
 
 export async function verifyOtp(btn) {
@@ -318,82 +313,6 @@ export async function processReportPinFirst(btn) {
   }
 }
 
-export async function updateReportPin(btn) {
-  const pin = document.getElementById("changePinInput")?.value.trim() || "";
-  const confirmPin = document.getElementById("confirmChangePinInput")?.value.trim() || "";
-  const msgEl = document.getElementById("changePinMsg");
-  if (msgEl) msgEl.className = "small mt-2 hidden";
-
-  if (!/^\d{4}$/.test(pin)) {
-    if (msgEl) {
-      msgEl.className = "small mt-2 text-danger";
-      msgEl.textContent = "Mã PIN phải gồm đúng 4 chữ số.";
-    }
-    return;
-  }
-  if (pin !== confirmPin) {
-    if (msgEl) {
-      msgEl.className = "small mt-2 text-danger";
-      msgEl.textContent = "Mã xác nhận PIN không khớp.";
-    }
-    return;
-  }
-  const token = getReportToken();
-  if (!token) {
-    if (msgEl) {
-      msgEl.className = "small mt-2 text-danger";
-      msgEl.textContent = "Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.";
-    }
-    return;
-  }
-
-  const oldText = btn?.innerText || "";
-  if (btn) {
-    btn.disabled = true;
-    btn.innerText = "Saving...";
-  }
-  try {
-    await reportPost("/api/auth/set-pin", { pin }, { headers: { Authorization: "Bearer " + token } });
-    if (msgEl) {
-      msgEl.className = "small mt-2 text-success fw-bold";
-      msgEl.textContent = "Đổi PIN thành công!";
-    }
-    notifyToast("Đổi PIN thành công!", "success");
-    const pinEl = document.getElementById("changePinInput");
-    const confirmEl = document.getElementById("confirmChangePinInput");
-    if (pinEl) pinEl.value = "";
-    if (confirmEl) confirmEl.value = "";
-  } catch (err) {
-    if (msgEl) {
-      msgEl.className = "small mt-2 text-danger";
-      msgEl.textContent = "Lỗi đổi PIN: " + err.message;
-    }
-  } finally {
-    if (btn) {
-      btn.disabled = false;
-      btn.innerText = oldText;
-    }
-  }
-}
-
-export function toggleReportProfile() {
-  const btn = document.getElementById("profileBtn");
-  const profileVisible = !document.getElementById("reportProfile")?.classList.contains("hidden");
-  if (profileVisible) {
-    showPane("reportApp");
-    if (btn) btn.innerHTML = `<i class="fas fa-user-cog me-2"></i><span data-i18n="common.profile">${escapeHtml(t("common.profile"))}</span>`;
-    document.title = "Báo cáo Lớp học · PD Hub";
-  } else {
-    showPane("reportProfile");
-    if (btn) btn.innerHTML = `<i class="fas fa-arrow-left me-2"></i><span data-i18n="report.profile.back">${escapeHtml(t("report.profile.back"))}</span>`;
-    document.title = "Admin Profile · PD Hub";
-    const emailEl = document.getElementById("profileEmail");
-    const roleEl = document.getElementById("profileRole");
-    if (emailEl) emailEl.innerText = localStorage.getItem(REPORT_EMAIL_KEY) || "N/A";
-    if (roleEl) roleEl.innerText = localStorage.getItem(REPORT_ROLE_KEY) || "report_viewer";
-  }
-}
-
 export function backToChoice() {
   document.getElementById("stepPin")?.classList.add("hidden");
   document.getElementById("stepOtp")?.classList.add("hidden");
@@ -433,8 +352,7 @@ export async function loginWithDebugToken() {
       role: "admin",
       expiresAt: new Date(Date.now() + 4 * 3600000).toISOString()
     });
-    showPane("reportApp");
-    await reportState.callbacks.loadReportData();
+    await reportState.callbacks.enterReportShell();
   } catch (err) {
     showLoginMsg(err.message, "bad");
   } finally {

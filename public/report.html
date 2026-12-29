@@ -43,56 +43,9 @@
       </div>
     </nav>
 
-    <nav id="reportTopNav" class="pd-local-tabs hidden">
-      <div class="container pd-app-nav-inner">
-        <div class="pd-page-header-row">
-          <div class="pd-page-title me-auto">
-            <h2>
-              <i class="fas fa-chalkboard-teacher me-2"></i><span data-i18n="report.title">Quản lý Lớp học</span>
-            </h2>
-            <span class="text-muted small" data-i18n="report.subtitle"
-              >Thống kê chỉ số đăng ký, điểm danh (check-in) và khảo sát.</span
-            >
-          </div>
-          <button
-            type="button"
-            id="profileBtn"
-            class="pd-btn-ghost-icon pd-profile-btn-inline hidden"
-            data-action="toggle-profile"
-          >
-            <i class="fas fa-user-cog"></i><span data-i18n="common.profile">Hồ sơ</span>
-          </button>
-        </div>
-        <div class="pd-utility-toolbar w-100 mt-1">
-          <button
-            type="button"
-            id="btnShowCheckinQr"
-            class="btn btn-outline-primary btn-sm fw-semibold hidden"
-            data-action="open-checkin-qr"
-          >
-            <i class="fas fa-qrcode me-1"></i><span data-i18n="report.btn.checkin_link">QR Điểm danh</span>
-          </button>
-          <button
-            type="button"
-            id="btnOpenBusinessRoles"
-            class="btn btn-outline-secondary btn-sm fw-semibold hidden"
-            data-action="open-business-roles"
-          >
-            <i class="fas fa-user-tag me-1"></i><span data-i18n="report.btn.roles">Phân quyền</span>
-          </button>
-          <button
-            type="button"
-            id="btnOpenIpWhitelist"
-            class="btn btn-outline-primary btn-sm fw-semibold hidden"
-            data-action="open-ip-whitelist"
-          >
-            <i class="fas fa-wifi me-1"></i><span data-i18n="report.btn.ip_whitelist">Wi-Fi Whitelist</span>
-          </button>
-        </div>
-      </div>
-    </nav>
-
     <main class="container">
+      <div id="reportShellNav" class="hidden"></div>
+
       <!-- LOGIN VIEW -->
       <section id="loginCard" class="pd-oce-hero" style="min-height: 80vh">
         <div class="container" style="margin-top: 40px">
@@ -373,10 +326,40 @@
         </div>
       </section>
 
-      <!-- REPORT VIEW -->
+      <!-- REPORT CLASSES VIEW -->
       <section id="reportApp" class="hidden">
-        <!-- Filters and Summary -->
-        <div class="filters-bar">
+        <article class="pd-main-card">
+          <header class="pd-main-card-header">
+            <div class="pd-main-card-heading">
+              <h1 class="pd-main-card-title">
+                <i class="fas fa-chalkboard-teacher me-2"></i><span data-i18n="report.title">Quản lý Lớp học</span>
+              </h1>
+              <p class="pd-main-card-subtitle" data-i18n="report.subtitle">
+                Thống kê chỉ số đăng ký, điểm danh (check-in) và khảo sát.
+              </p>
+            </div>
+            <div class="pd-main-card-actions">
+              <button
+                type="button"
+                id="btnShowCheckinQr"
+                class="pd-btn pd-btn-outline pd-btn-sm"
+                data-action="open-checkin-qr"
+              >
+                <i class="fas fa-qrcode"></i><span data-i18n="report.btn.checkin_link">QR Điểm danh</span>
+              </button>
+              <button
+                type="button"
+                id="btnRefreshReportData"
+                class="pd-btn pd-btn-outline pd-btn-sm"
+                data-action="refresh-report-list"
+              >
+                <i class="fas fa-sync-alt"></i><span data-i18n="report.btn.refresh">Làm mới</span>
+              </button>
+            </div>
+          </header>
+
+          <!-- Filters and Summary -->
+          <div class="filters-bar">
           <div class="d-flex flex-wrap gap-3 align-items-center">
             <div class="filter-btn-group">
               <button
@@ -467,76 +450,153 @@
         </div>
 
         <!-- Cards Grid -->
-        <div class="row g-4" id="cardsGrid">
-          <!-- Rendered via JS -->
-        </div>
+          <div class="row g-4" id="cardsGrid">
+            <!-- Rendered via JS -->
+          </div>
+        </article>
       </section>
 
-      <!-- PROFILE VIEW -->
-      <section id="reportProfile" class="hidden">
-        <div
-          class="card p-5 mx-auto shadow"
-          style="max-width: 600px; border-radius: 16px; border: none"
-        >
-          <h4 class="fw-bold text-primary mb-3">
-            <i class="fas fa-user-cog me-2"></i>Admin Profile
-          </h4>
-          <div class="mb-4 border-bottom pb-3">
-            <div class="row g-3">
-              <div class="col-sm-6">
-                <span class="text-muted small d-block">Logged in as:</span>
-                <span id="profileEmail" class="fw-bold text-dark fs-5"></span>
+      <!-- BUSINESS ROLES PAGE-FIRST VIEW -->
+      <section id="viewReportRoles" class="hidden">
+        <article class="pd-main-card">
+          <header class="pd-main-card-header">
+            <div class="pd-main-card-heading">
+              <h1 class="pd-main-card-title">
+                <i class="fas fa-user-tag me-2"></i><span data-i18n="report.roles.title">Phân quyền người dùng</span>
+              </h1>
+              <p class="pd-main-card-subtitle" data-i18n="report.roles.subtitle">
+                Cấp hoặc thu hồi quyền truy cập Cổng Doanh nghiệp và Báo cáo.
+              </p>
+            </div>
+          </header>
+          <div id="businessRolesMsg" class="alert d-none small py-2 px-3 mb-3"></div>
+          <div class="row g-2 align-items-end mb-3">
+            <div class="col-md-5">
+              <label for="bizRoleEmail" class="form-label small fw-bold" data-i18n="report.roles.email_lbl">Email người dùng</label>
+              <input type="email" id="bizRoleEmail" class="form-control form-control-sm" placeholder="user@company.com" />
+            </div>
+            <div class="col-md-4">
+              <label class="form-label small fw-bold" data-i18n="report.roles.roles_lbl">Vai trò nghiệp vụ</label>
+              <div class="d-flex flex-wrap gap-3 pt-1">
+                <label class="small"><input type="checkbox" id="bizChkClient" value="client" data-action-change="biz-toggle-client" /> <span data-i18n="report.roles.role_client">Đại diện doanh nghiệp</span></label>
+                <label class="small"><input type="checkbox" id="bizChkReportViewer" value="report_viewer" /> <span data-i18n="report.roles.role_viewer">Xem báo cáo</span></label>
               </div>
-              <div class="col-sm-6">
-                <span class="text-muted small d-block">Role:</span>
-                <span id="profileRole" class="fw-bold text-dark fs-5"></span>
+            </div>
+            <div class="col-md-3">
+              <button type="button" class="btn btn-primary btn-sm w-100 fw-semibold" data-action="save-biz-roles" data-i18n="report.roles.save_btn">Lưu phân quyền</button>
+            </div>
+          </div>
+          <div id="bizClientCompanyBox" class="mb-3 p-3 bg-light border rounded-3 d-none">
+            <div class="row g-2 mb-2">
+              <div class="col-md-6 position-relative">
+                <label for="bizRoleCompany" class="form-label small fw-bold mb-1" data-i18n="report.roles.org_lbl">Tổ chức doanh nghiệp</label>
+                <input type="text" id="bizRoleCompany" class="form-control form-control-sm" data-i18n-placeholder="report.roles.org_ph" placeholder="Tìm tên tổ chức..." autocomplete="off" />
+              </div>
+              <div class="col-md-6">
+                <label class="form-label small fw-bold mb-1" data-i18n="report.roles.scope_lbl">Phạm vi đối tượng</label>
+                <div class="d-flex flex-wrap gap-3 pt-1">
+                  <label class="small"><input type="checkbox" id="bizScopeTypeIndustry" value="Industry" checked /> Industry</label>
+                  <label class="small"><input type="checkbox" id="bizScopeTypeStaff" value="Staff" /> Staff</label>
+                  <label class="small"><input type="checkbox" id="bizScopeTypeStudent" value="Student" /> Student</label>
+                </div>
+              </div>
+            </div>
+            <div id="bizDeptBox" class="mt-2 pt-2 border-top">
+              <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-1">
+                <label class="form-label small fw-bold mb-0" data-i18n="report.roles.eiu_dept_lbl">Khoa hoặc Phòng ban EIU (chọn 1 hoặc nhiều)</label>
+                <input type="text" id="bizDeptSearch" class="form-control form-control-sm" style="max-width: 240px;" data-i18n-placeholder="report.roles.eiu_dept_ph" placeholder="Tìm Khoa hoặc Phòng ban..." data-action-input="biz-dept-filter" />
+              </div>
+              <div id="bizDeptList" class="border rounded-2 p-2 bg-white d-flex flex-wrap gap-2" style="max-height: 150px; overflow-y: auto;"></div>
+            </div>
+          </div>
+          <div class="mb-2">
+            <input type="text" id="bizRoleSearch" class="form-control form-control-sm" data-i18n-placeholder="report.roles.search_ph" placeholder="Tìm người dùng theo email hoặc tổ chức..." data-action-input="biz-role-search" />
+          </div>
+          <div class="table-responsive border rounded-3 bg-white">
+            <table class="table table-sm table-hover small mb-0">
+              <thead class="table-light">
+                <tr>
+                  <th data-i18n="report.roles.col_email">Email</th>
+                  <th data-i18n="report.roles.col_roles">Vai trò</th>
+                  <th data-i18n="report.roles.col_action">Thao tác</th>
+                </tr>
+              </thead>
+              <tbody id="businessRolesList"></tbody>
+            </table>
+          </div>
+        </article>
+      </section>
+
+      <!-- IP WHITELIST PAGE-FIRST VIEW -->
+      <section id="viewReportWifi" class="hidden">
+        <article class="pd-main-card">
+          <header class="pd-main-card-header">
+            <div class="pd-main-card-heading">
+              <h1 class="pd-main-card-title">
+                <i class="fas fa-wifi me-2"></i><span data-i18n="report.ipwl.title">Danh sách IP Wi-Fi điểm danh (Industry / Community)</span>
+              </h1>
+              <p class="pd-main-card-subtitle" data-i18n="report.ipwl.desc">
+                Học viên thuộc lớp Industry hoặc Community truy cập từ IP đã lưu có thể điểm danh 1 chạm không cần nhập mã 6 số.
+              </p>
+            </div>
+          </header>
+          <div id="ipwlMsg" class="alert d-none small py-2 px-3 mb-3"></div>
+          <div class="p-3 bg-light border rounded-3 mb-3">
+            <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
+              <span class="small fw-bold" data-i18n="report.ipwl.current_lbl">IP công cộng hiện tại của bạn:</span>
+              <div class="d-flex align-items-center gap-2">
+                <code id="ipwlCurrentIp" class="px-2 py-1 bg-white border rounded small fw-bold text-primary">-</code>
+                <button type="button" id="btnIpwlRefreshIp" class="btn btn-outline-secondary btn-sm py-0 px-2" data-action="ipwl-refresh" data-i18n-title="report.ipwl.refresh_title" title="Kiểm tra lại IP công cộng hiện tại">
+                  <i class="fas fa-sync-alt me-1"></i><span data-i18n="report.ipwl.refresh_btn">Làm mới IP</span>
+                </button>
+              </div>
+            </div>
+            <div class="row g-2 align-items-center">
+              <div class="col-md-7">
+                <input type="text" id="ipwlQuickNote" class="form-control form-control-sm" maxlength="120" data-i18n-placeholder="report.ipwl.note_ph" placeholder="Ghi chú (vd: Wi-Fi Tòa B10 - Line VNPT)" />
+              </div>
+              <div class="col-md-5">
+                <button type="button" id="btnIpwlQuickAdd" class="btn btn-primary btn-sm w-100 fw-semibold" data-action="ipwl-quick-add">
+                  <i class="fas fa-plus-circle me-1"></i><span data-i18n="report.ipwl.quick_add">Thêm IP này vào danh sách</span>
+                </button>
               </div>
             </div>
           </div>
-
-          <h5 class="fw-bold text-dark mb-3">Change PIN</h5>
-          <p class="small text-muted">Vui lòng nhập mã PIN mới gồm 4 chữ số và xác nhận lại.</p>
-          <div class="row align-items-center g-3">
-            <div class="col-sm-4 col-12">
-              <input
-                type="password"
-                id="changePinInput"
-                class="form-control text-center pin-box"
-                placeholder="New PIN"
-                maxlength="4"
-                style="
-                  letter-spacing: 10px;
-                  font-size: 1.2rem;
-                  background-color: #f8f9fa;
-                "
-              />
-            </div>
-            <div class="col-sm-4 col-12">
-              <input
-                type="password"
-                id="confirmChangePinInput"
-                class="form-control text-center pin-box"
-                placeholder="Confirm PIN"
-                maxlength="4"
-                style="
-                  letter-spacing: 10px;
-                  font-size: 1.2rem;
-                  background-color: #f8f9fa;
-                "
-              />
-            </div>
-            <div class="col-sm-4 col-12">
-              <button
-                class="btn btn-primary w-100 py-2 fw-bold"
-                data-action="update-pin"
-              >
-                Save PIN
-              </button>
+          <div class="p-3 bg-white border rounded-3 mb-3">
+            <div class="small fw-bold mb-2" data-i18n="report.ipwl.manual_lbl">Hoặc nhập thủ công IP / CIDR</div>
+            <div class="row g-2 align-items-center">
+              <div class="col-md-4">
+                <input type="text" id="ipwlManualIp" class="form-control form-control-sm" data-i18n-placeholder="report.ipwl.manual_ip_ph" placeholder="203.113.10.5 hoặc /24" />
+              </div>
+              <div class="col-md-5">
+                <input type="text" id="ipwlManualNote" class="form-control form-control-sm" maxlength="120" data-i18n-placeholder="report.ipwl.note_ph" placeholder="Ghi chú (vd: Wi-Fi Tòa B10 - Line VNPT)" />
+              </div>
+              <div class="col-md-3">
+                <button type="button" id="btnIpwlManualAdd" class="btn btn-outline-primary btn-sm w-100 fw-semibold" data-action="ipwl-manual-add">
+                  <i class="fas fa-save me-1"></i><span data-i18n="report.ipwl.manual_add">Thêm IP/CIDR</span>
+                </button>
+              </div>
             </div>
           </div>
-          <div id="changePinMsg" class="small mt-2 hidden"></div>
-        </div>
+          <div class="table-responsive border rounded-3 bg-white">
+            <table class="table table-sm table-hover align-middle small mb-0">
+              <thead class="table-light">
+                <tr>
+                  <th data-i18n="report.ipwl.col_ip">IP / CIDR</th>
+                  <th data-i18n="report.ipwl.col_note">Ghi chú</th>
+                  <th data-i18n="report.ipwl.col_by">Người thêm</th>
+                  <th data-i18n="report.ipwl.col_at">Thời gian</th>
+                  <th class="text-end" data-i18n="report.ipwl.col_action">Thao tác</th>
+                </tr>
+              </thead>
+              <tbody id="ipwlList"></tbody>
+            </table>
+          </div>
+        </article>
       </section>
+
+      <!-- UNIFIED PROFILE VIEW -->
+      <section id="viewReportProfile" class="hidden"></section>
     </main>
 
     <!-- LOADING OVERLAY -->
@@ -545,171 +605,32 @@
       <span id="loadingText">Đang xử lý dữ liệu...</span>
     </div>
 
-    <!-- BUSINESS ROLE ASSIGNMENT MODAL -->
-    <div class="modal fade" id="businessRolesModal" tabindex="-1" aria-hidden="true">
-      <div class="modal-dialog modal-lg modal-dialog-centered">
-        <div class="modal-content">
-          <div class="modal-header">
-            <h5 class="modal-title"><i class="fas fa-user-tag me-2"></i><span data-i18n="report.modal.roles_title">Phân quyền người dùng</span></h5>
-            <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
-          </div>
-          <div class="modal-body p-4">
-            <div id="businessRolesMsg" class="alert d-none small py-2 px-3 mb-3"></div>
-            <div class="row g-2 align-items-end mb-2">
-              <div class="col-md-5">
-                <label for="bizRoleEmail" class="form-label small fw-bold">User Email</label>
-                <input type="email" id="bizRoleEmail" class="form-control form-control-sm" placeholder="user@company.com" />
-              </div>
-              <div class="col-md-4">
-                <label class="form-label small fw-bold">Business Roles</label>
-                <div class="d-flex gap-3 pt-1">
-                  <label class="small"><input type="checkbox" id="bizChkClient" value="client" data-action-change="biz-toggle-client" /> Client</label>
-                  <label class="small"><input type="checkbox" id="bizChkReportViewer" value="report_viewer" /> Report Viewer</label>
-                </div>
-              </div>
-              <div class="col-md-3">
-                <button type="button" class="btn btn-primary btn-sm w-100 fw-semibold" data-action="save-biz-roles">Save Roles</button>
-              </div>
-            </div>
-            <div id="bizClientCompanyBox" class="mb-3 p-3 bg-light border rounded-3 d-none">
-              <div class="row g-2 mb-2">
-                <div class="col-md-6 position-relative">
-                  <label for="bizRoleCompany" class="form-label small fw-bold mb-1">Client Organization</label>
-                  <input type="text" id="bizRoleCompany" class="form-control form-control-sm" placeholder="Search organization..."  autocomplete="off" />
-                  <div id="bizRoleCompanyResults" class="list-group position-absolute w-100 shadow-sm d-none" style="z-index: 1080; max-height: 180px; overflow-y: auto;"></div>
-                </div>
-                <div class="col-md-6">
-                  <label class="form-label small fw-bold mb-1">Phạm vi Đối tượng (Industry / Staff / Student)</label>
-                  <div class="d-flex flex-wrap gap-3 pt-1">
-                    <label class="small"><input type="checkbox" id="bizScopeTypeIndustry" value="Industry" checked  /> Industry</label>
-                    <label class="small"><input type="checkbox" id="bizScopeTypeStaff" value="Staff"  /> Staff</label>
-                    <label class="small"><input type="checkbox" id="bizScopeTypeStudent" value="Student"  /> Student</label>
-                  </div>
-                </div>
-              </div>
-              <div id="bizDeptBox" class="mt-2 pt-2 border-top">
-                <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-1">
-                  <label class="form-label small fw-bold mb-0">Khoa / Phòng ban EIU (Chọn 1 hoặc nhiều đơn vị)</label>
-                  <input type="text" id="bizDeptSearch" class="form-control form-control-sm" style="max-width: 240px;" placeholder="Tìm Khoa / Phòng ban..." data-action-input="biz-dept-filter" />
-                </div>
-                <div id="bizDeptList" class="border rounded-2 p-2 bg-white d-flex flex-wrap gap-2" style="max-height: 150px; overflow-y: auto;"></div>
-              </div>
-            </div>
-            <div class="mb-2">
-              <input type="text" id="bizRoleSearch" class="form-control form-control-sm" placeholder="Search assigned users by email or org..." data-action-input="biz-role-search" />
-            </div>
-            <div style="max-height: 260px; overflow-y: auto;">
-              <table class="table table-sm table-hover small mb-0">
-                <thead>
-                  <tr><th>Email</th><th>Roles</th><th>Action</th></tr>
-                </thead>
-                <tbody id="businessRolesList"></tbody>
-              </table>
-            </div>
-          </div>
-        </div>
-      </div>
-    </div>
-
     <!-- CHECK-IN QR MODAL -->
     <div class="modal fade" id="checkinQrModal" tabindex="-1" aria-hidden="true">
       <div class="modal-dialog modal-dialog-centered" style="max-width: 420px;">
         <div class="modal-content">
           <div class="modal-header">
-            <h5 class="modal-title"><i class="fas fa-qrcode me-2"></i>Universal Check-in Link</h5>
+            <h5 class="modal-title"><i class="fas fa-qrcode me-2"></i><span data-i18n="report.qr.title">Mã QR Điểm danh</span></h5>
             <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
           </div>
           <div class="modal-body text-center p-4">
-            <p class="small text-muted mb-3">
-              Học viên quét mã QR hoặc mở đường dẫn dưới đây để tự điểm danh vào lớp học đang hoạt động.<br />
-              <span class="en">Trainees can scan this QR code or open the link below to check in.</span>
+            <p class="small text-muted mb-3" data-i18n="report.qr.desc">
+              Học viên quét mã QR hoặc mở đường dẫn dưới đây để tự điểm danh vào lớp học đang hoạt động.
             </p>
             <div id="checkinQrSvgBox" class="d-inline-block p-3 bg-white border rounded-3 shadow-sm mb-3"></div>
             <div class="input-group input-group-sm mb-2">
               <input type="text" id="checkinQrUrlInput" class="form-control" readonly />
               <button type="button" id="btnCopyCheckinQr" class="btn btn-primary fw-semibold" data-action="copy-checkin-qr">
-                <i class="fas fa-copy me-1"></i>Copy Link
+                <i class="fas fa-copy me-1"></i><span data-i18n="report.qr.copy_btn">Sao chép liên kết</span>
               </button>
             </div>
-            <div id="checkinQrCopyMsg" class="small text-success fw-semibold hidden">Đã sao chép đường dẫn!</div>
+            <div id="checkinQrCopyMsg" class="small text-success fw-semibold hidden" data-i18n="report.qr.copied">Đã sao chép đường dẫn!</div>
           </div>
         </div>
       </div>
     </div>
 
-    <!-- IP WHITELIST MANAGEMENT MODAL -->
-    <div class="modal fade" id="ipWhitelistModal" tabindex="-1" aria-hidden="true">
-      <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
-        <div class="modal-content">
-          <div class="modal-header">
-            <h5 class="modal-title"><i class="fas fa-wifi me-2"></i><span data-i18n="report.ipwl.title">Danh sách IP Wi-Fi điểm danh (Industry / Community)</span></h5>
-            <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
-          </div>
-          <div class="modal-body p-4">
-            <div id="ipwlMsg" class="alert d-none small py-2 px-3 mb-3"></div>
-            <p class="small text-muted mb-3" data-i18n="report.ipwl.desc">
-              Học viên thuộc lớp Industry hoặc Community truy cập từ IP đã lưu có thể điểm danh 1 chạm không cần nhập mã 6 số.
-            </p>
-
-            <div class="p-3 bg-light border rounded-3 mb-3">
-              <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
-                <span class="small fw-bold" data-i18n="report.ipwl.current_lbl">IP công cộng hiện tại của bạn:</span>
-                <div class="d-flex align-items-center gap-2">
-                  <code id="ipwlCurrentIp" class="px-2 py-1 bg-white border rounded small fw-bold text-primary">-</code>
-                  <button type="button" id="btnIpwlRefreshIp" class="btn btn-outline-secondary btn-sm py-0 px-2" data-action="ipwl-refresh" data-i18n-title="report.ipwl.refresh_title" title="Kiểm tra lại IP công cộng hiện tại">
-                    <i class="fas fa-sync-alt me-1"></i><span data-i18n="report.ipwl.refresh_btn">Làm mới IP</span>
-                  </button>
-                </div>
-              </div>
-              <div class="row g-2 align-items-center">
-                <div class="col-md-7">
-                  <input type="text" id="ipwlQuickNote" class="form-control form-control-sm" maxlength="120" data-i18n-placeholder="report.ipwl.note_ph" placeholder="Ghi chú (vd: Wi-Fi Tòa B10 - Line VNPT)" />
-                </div>
-                <div class="col-md-5">
-                  <button type="button" id="btnIpwlQuickAdd" class="btn btn-primary btn-sm w-100 fw-semibold" data-action="ipwl-quick-add">
-                    <i class="fas fa-plus-circle me-1"></i><span data-i18n="report.ipwl.quick_add">Thêm IP này vào danh sách</span>
-                  </button>
-                </div>
-              </div>
-            </div>
-
-            <div class="p-3 bg-white border rounded-3 mb-3">
-              <div class="small fw-bold mb-2" data-i18n="report.ipwl.manual_lbl">Hoặc nhập thủ công IP / CIDR</div>
-              <div class="row g-2 align-items-center">
-                <div class="col-md-4">
-                  <input type="text" id="ipwlManualIp" class="form-control form-control-sm" data-i18n-placeholder="report.ipwl.manual_ip_ph" placeholder="203.113.10.5 hoặc /24" />
-                </div>
-                <div class="col-md-5">
-                  <input type="text" id="ipwlManualNote" class="form-control form-control-sm" maxlength="120" data-i18n-placeholder="report.ipwl.note_ph" placeholder="Ghi chú (vd: Wi-Fi Tòa B10 - Line VNPT)" />
-                </div>
-                <div class="col-md-3">
-                  <button type="button" id="btnIpwlManualAdd" class="btn btn-outline-primary btn-sm w-100 fw-semibold" data-action="ipwl-manual-add">
-                    <i class="fas fa-save me-1"></i><span data-i18n="report.ipwl.manual_add">Thêm IP/CIDR</span>
-                  </button>
-                </div>
-              </div>
-            </div>
-
-            <div class="table-responsive border rounded-3 bg-white" style="max-height: 280px; overflow-y: auto;">
-              <table class="table table-sm table-hover align-middle small mb-0">
-                <thead class="table-light sticky-top">
-                  <tr>
-                    <th data-i18n="report.ipwl.col_ip">IP / CIDR</th>
-                    <th data-i18n="report.ipwl.col_note">Ghi chú</th>
-                    <th data-i18n="report.ipwl.col_by">Người thêm</th>
-                    <th data-i18n="report.ipwl.col_at">Thời gian</th>
-                    <th class="text-end" data-i18n="report.ipwl.col_action">Thao tác</th>
-                  </tr>
-                </thead>
-                <tbody id="ipwlList"></tbody>
-              </table>
-            </div>
-          </div>
-        </div>
-      </div>
-    </div>
-
-    <!-- IP WHITELIST DELETE CONFIRM MODAL (Stacked above #ipWhitelistModal) -->
+    <!-- IP WHITELIST DELETE CONFIRM MODAL (Contextual) -->
     <div class="modal fade" id="ipWhitelistDeleteModal" tabindex="-1" aria-hidden="true">
       <div class="modal-dialog modal-dialog-centered">
         <div class="modal-content">

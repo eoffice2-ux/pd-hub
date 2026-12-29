@@ -1,6 +1,6 @@
 /**
  * public/js/report/ip-whitelist.js
- * IP Whitelist modal (#ipWhitelistModal) & stacked delete confirm (#ipWhitelistDeleteModal) (R-7/R-8).
+ * IP Whitelist Page-First view (#viewReportWifi) & contextual delete confirm (#ipWhitelistDeleteModal) (R-7/R-8).
  */
 
 import { formatVnDateTime } from "/js/shared/date-format.js";
@@ -98,15 +98,6 @@ export async function loadIpWhitelist({ showFeedback = false, refreshBtn = null 
 export async function refreshCurrentPublicIp(btn) {
   showStaffModalMsg("ipwlMsg", "");
   await loadIpWhitelist({ showFeedback: true, refreshBtn: btn });
-}
-
-export async function openIpWhitelistModal() {
-  showStaffModalMsg("ipwlMsg", "");
-  mountExistingModal(document.getElementById("ipWhitelistModal"), {
-    closeOnBackdrop: true,
-    closeOnEsc: true
-  });
-  await loadIpWhitelist();
 }
 
 async function submitIpWhitelistEntry({ ip, note, btn, clearInputIds = [] }) {

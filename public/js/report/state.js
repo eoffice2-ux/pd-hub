@@ -33,6 +33,8 @@ export const reportState = {
   },
   // Cross-module callback registry populated by main.js (prevents circular imports)
   callbacks: {
+    enterReportShell: async () => {},
+    syncShellNav: () => {},
     loadReportData: async () => {},
     openClassDetail: () => {},
     openRemoveRegModal: () => {},
@@ -119,7 +121,6 @@ export function clearReportSession() {
 
 export function logoutReport() {
   clearReportSession();
-  document.getElementById("profileBtn")?.classList.add("hidden");
   location.reload();
 }
 
@@ -144,7 +145,7 @@ export function notifyToast(msg, type = "info") {
         : type === "ok" || type === "success"
           ? "success"
           : "info";
-  layerToast(String(msg || ""), { type: variant, duration: 3200 });
+  layerToast(String(msg || ""), { type: variant, durationMs: 3200 });
 }
 
 export function showLoader(show, text = "Đang xử lý dữ liệu...") {
@@ -162,15 +163,18 @@ export function showLoginMsg(text, cls = "") {
 }
 
 export function showPane(id) {
-  document.getElementById("loginCard")?.classList.toggle("hidden", id !== "loginCard");
-  document.getElementById("reportApp")?.classList.toggle("hidden", id !== "reportApp");
-  document.getElementById("reportProfile")?.classList.toggle("hidden", id !== "reportProfile");
-  const qrBtn = document.getElementById("btnShowCheckinQr");
-  if (qrBtn) qrBtn.classList.toggle("hidden", id === "loginCard");
-  const ipwlBtn = document.getElementById("btnOpenIpWhitelist");
-  if (ipwlBtn) ipwlBtn.classList.toggle("hidden", id === "loginCard" || !canManageIpWhitelist());
-  const topNav = document.getElementById("reportTopNav");
-  if (topNav) topNav.classList.toggle("hidden", id === "loginCard");
+  const isLogin = id === "loginCard";
+  const isClasses = id === "classes" || id === "reportApp";
+  const isRoles = id === "roles" || id === "viewReportRoles";
+  const isWifi = id === "wifi" || id === "viewReportWifi";
+  const isProfile = id === "profile" || id === "viewReportProfile" || id === "reportProfile";
+
+  document.getElementById("loginCard")?.classList.toggle("hidden", !isLogin);
+  document.getElementById("reportShellNav")?.classList.toggle("hidden", isLogin);
+  document.getElementById("reportApp")?.classList.toggle("hidden", !isClasses);
+  document.getElementById("viewReportRoles")?.classList.toggle("hidden", !isRoles);
+  document.getElementById("viewReportWifi")?.classList.toggle("hidden", !isWifi);
+  document.getElementById("viewReportProfile")?.classList.toggle("hidden", !isProfile);
 }
 
 export function showStaffModalMsg(id, msg, type = "danger") {

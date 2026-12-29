@@ -359,7 +359,7 @@ tr:hover td {
     overflow-x: clip;
     max-width: 100%;
   }
-  #reportTopNav .btn,
+  .pd-main-card-actions .pd-btn,
   .filter-btn,
   #btnClearReportFilters {
     min-height: 44px !important;
@@ -484,6 +484,14 @@ tr:hover td {
   * { -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
   .rpt-no-print { display: none !important; }
   .rpt-avoid-break { break-inside: avoid; page-break-inside: avoid; }
+}
+
+#viewReportRoles .table-responsive,
+#viewReportWifi .table-responsive {
+  max-width: 100%;
+  min-width: 0;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
 }
 
 /* Layer 1 modal-engine host rules for Bootstrap-markup modals */

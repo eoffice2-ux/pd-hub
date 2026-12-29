@@ -12,7 +12,6 @@ import { showTab } from "/js/shared/ui/tabs.js";
 import {
   reportState,
   escapeHTML,
-  canManageIpWhitelist,
   showLoader,
   getTraineeDisplayName,
   getSortIcon,
@@ -29,10 +28,7 @@ export async function loadReportData(retriedCookie = false, loadingText = "Đang
     });
     reportState.allSectionsData = json.data || [];
     if (json.permissions) reportState.livePermissions = json.permissions;
-    const bizBtn = document.getElementById("btnOpenBusinessRoles");
-    if (bizBtn) bizBtn.classList.toggle("hidden", !reportState.livePermissions.assign_business_roles);
-    const ipwlBtn = document.getElementById("btnOpenIpWhitelist");
-    if (ipwlBtn) ipwlBtn.classList.toggle("hidden", !canManageIpWhitelist());
+    reportState.callbacks.syncShellNav?.();
     renderCards();
   } catch (err) {
     const grid = document.getElementById("cardsGrid");

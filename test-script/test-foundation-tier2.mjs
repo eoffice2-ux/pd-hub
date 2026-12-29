@@ -1640,8 +1640,8 @@ async function runReportTier2(browser) {
     });
 
     await page.goto(`${BASE_URL}/report`, { waitUntil: "networkidle" });
-    await page.click("#btnOpenIpWhitelist");
-    await page.waitForSelector("#ipWhitelistModal.show");
+    await page.click("#navReportWifi");
+    await page.waitForSelector("#viewReportWifi:not(.hidden)");
     await page.fill("#ipwlManualIp", "10.0.0.1/24");
     await page.fill("#ipwlManualNote", "QA Subnet");
 
@@ -1662,7 +1662,7 @@ async function runReportTier2(browser) {
     await page.waitForSelector("#ipWhitelistDeleteModal.show");
     await page.keyboard.press("Escape");
     await page.waitForFunction(() => !document.getElementById("ipWhitelistDeleteModal").classList.contains("show"));
-    assert.equal(await page.evaluate(() => document.getElementById("ipWhitelistModal").classList.contains("show")), true);
+    assert.equal(await page.evaluate(() => !document.getElementById("viewReportWifi").classList.contains("hidden")), true);
     await page.click('#ipwlList .js-del-ipwl');
     await page.waitForSelector("#ipWhitelistDeleteModal.show");
     delMode = 409;
@@ -1695,24 +1695,26 @@ async function runReportTier2(browser) {
     });
 
     await page.goto(`${BASE_URL}/report`, { waitUntil: "networkidle" });
-    await page.click("#btnOpenBusinessRoles");
-    await page.waitForSelector("#businessRolesModal.show");
+    await page.click("#navReportRoles");
+    await page.waitForSelector("#viewReportRoles:not(.hidden)");
     await page.fill("#bizRoleEmail", "new.biz@eiu.edu.vn");
     await page.check("#bizChkClient");
     await page.waitForSelector("#bizClientCompanyBox:not(.d-none)");
 
-    // Verify biz combobox inside modal renders above modalZ and < 1090
+    // Verify DOM-anchored biz combobox renders without overlapping input
     await page.fill("#bizRoleCompany", "EIU");
     await page.waitForSelector(".pd-combobox-menu:not([hidden]) .pd-combobox-option");
-    const zInfo = await page.evaluate(() => {
-      const modal = document.getElementById("businessRolesModal");
+    const posInfo = await page.evaluate(() => {
+      const inp = document.getElementById("bizRoleCompany").getBoundingClientRect();
       const menu = Array.from(document.querySelectorAll(".pd-combobox-menu")).find((el) => !el.hidden);
+      const mr = menu.getBoundingClientRect();
       return {
-        modalZ: parseInt(getComputedStyle(modal).zIndex || "0", 10),
-        menuZ: parseInt(getComputedStyle(menu).zIndex || "0", 10)
+        inWrap: Boolean(menu.closest(".pd-combobox-wrap")),
+        noOverlap: mr.bottom <= inp.top + 0.5 || mr.top >= inp.bottom - 0.5
       };
     });
-    assert.ok(zInfo.menuZ > zInfo.modalZ && zInfo.menuZ < 1090, `Biz combobox z-index ${zInfo.menuZ} must be > modal ${zInfo.modalZ} and < 1090`);
+    assert.equal(posInfo.inWrap, true, "Biz combobox menu must be DOM-anchored inside .pd-combobox-wrap");
+    assert.equal(posInfo.noOverlap, true, "Biz combobox menu must not overlap #bizRoleCompany");
     await page.click(".pd-combobox-menu:not([hidden]) .pd-combobox-option");
 
     postMode = 400;
@@ -1766,47 +1768,45 @@ async function runReportTier2(browser) {
     assert.equal(auditCalls, 1, `Expected 1 audit log call, got ${auditCalls}`);
   });
 
-  // R-12: PIN Setup / Change + VI->EN->VI filter preservation
-  await runCase("R-12: POST /api/auth/set-pin (400/409/200) + VI->EN->VI filter preservation", async (page) => {
+  // R-12: Unified Profile PIN Change + VI->EN->VI filter preservation
+  await runCase("R-12: POST /api/profile PIN (400/409/200) + VI->EN->VI filter preservation", async (page) => {
     let mode = 400;
     await routeReportBase(page, {
-      "/api/auth/set-pin": async (route) => {
+      "/api/profile": async (route) => {
+        if (route.request().method() === "GET") {
+          return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ success: true, data: { email: "qa@eiu.edu.vn", fullName: "QA Staff", accountType: "person", isServiceAccount: false, canChangePin: true, roles: ["pdadmin", "report_viewer"] } }) });
+        }
         if (mode === 400) return route.fulfill({ status: 400, contentType: "application/json", body: JSON.stringify({ success: false, error: "MOCK_R12_400" }) });
         if (mode === 409) return route.fulfill({ status: 409, contentType: "application/json", body: JSON.stringify({ success: false, error: "MOCK_R12_409" }) });
-        return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ success: true }) });
+        return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ success: true, message: "PIN updated" }) });
       }
     });
 
     await page.goto(`${BASE_URL}/report`, { waitUntil: "networkidle" });
     await page.waitForSelector("#filterCourseName");
     await page.fill("#filterCourseName", "Governance");
-    await page.click("#pdLangToggle");
+    await page.click('#pdLangToggle [data-lang="en"]');
     await page.waitForTimeout(100);
     assert.equal(await page.inputValue("#filterCourseName"), "Governance");
-    await page.click("#pdLangToggle");
+    await page.click('#pdLangToggle [data-lang="vi"]');
     await page.waitForTimeout(100);
     assert.equal(await page.inputValue("#filterCourseName"), "Governance");
 
-    await page.evaluate(() => {
-      localStorage.setItem("pdhub_report_token", "mock-report-tok");
-      localStorage.setItem("pdhub_report_exp", "2028-01-01T00:00:00Z");
-    });
-    await page.click("#profileBtn");
-    await page.waitForSelector("#changePinInput");
-    await page.fill("#changePinInput", "6543");
-    await page.fill("#confirmChangePinInput", "6543");
+    await page.click("#navReportProfile");
+    await page.waitForSelector("#viewReportProfile:not(.hidden) [data-profile-pin-input]");
+    await page.fill("[data-profile-pin-input]", "6543");
 
     mode = 400;
-    await page.click('[data-action="update-pin"]');
-    await page.waitForFunction(() => document.getElementById("changePinMsg")?.textContent?.includes("MOCK_R12_400"));
+    await page.click("[data-profile-pin-submit]");
+    await page.waitForFunction(() => document.querySelector("[data-profile-pin-alert]")?.textContent?.includes("MOCK_R12_400"));
 
     mode = 409;
-    await page.click('[data-action="update-pin"]');
-    await page.waitForFunction(() => document.getElementById("changePinMsg")?.textContent?.includes("MOCK_R12_409"));
+    await page.click("[data-profile-pin-submit]");
+    await page.waitForFunction(() => document.querySelector("[data-profile-pin-alert]")?.textContent?.includes("MOCK_R12_409"));
 
     mode = 200;
-    await page.click('[data-action="update-pin"]');
-    await page.waitForFunction(() => document.getElementById("changePinMsg")?.className?.includes("text-success"));
+    await page.click("[data-profile-pin-submit]");
+    await page.waitForSelector("#appToastRoot .pd-toast--success");
   });
 
   return passed;
@@ -2356,12 +2356,13 @@ async function runPhase08dTier2(browser) {
     });
 
     await page.goto(`${BASE_URL}/report`, { waitUntil: "networkidle" });
-    await page.waitForSelector(".pd-utility-toolbar");
+    await page.waitForSelector("#reportApp .pd-main-card-header");
     const r = await page.evaluate(() => {
-      const utilBtns = [...document.querySelectorAll(".pd-utility-toolbar button")].filter((b) => !b.classList.contains("hidden"));
+      const actionBtns = [...document.querySelectorAll("#reportApp .pd-main-card-actions button")].filter((b) => !b.classList.contains("hidden"));
       return {
-        btnHeights: utilBtns.map((b) => ({ id: b.id, h: Math.round(b.getBoundingClientRect().height), ws: getComputedStyle(b).whiteSpace })),
-        profileOutside: !document.querySelector(".pd-utility-toolbar")?.contains(document.getElementById("profileBtn")),
+        btnHeights: actionBtns.map((b) => ({ id: b.id, h: Math.round(b.getBoundingClientRect().height), ws: getComputedStyle(b).whiteSpace })),
+        hasProfileBtn: Boolean(document.getElementById("profileBtn")),
+        hasUtilityToolbar: Boolean(document.querySelector(".pd-utility-toolbar")),
         lblFrom: document.querySelector('label[for="filterDateFrom"]')?.textContent?.trim(),
         lblTo: document.querySelector('label[for="filterDateTo"]')?.textContent?.trim(),
         filterAll: document.getElementById("btnFilterAll")?.textContent?.trim(),
@@ -2370,8 +2371,9 @@ async function runPhase08dTier2(browser) {
         clearTxt: document.getElementById("btnClearReportFilters")?.textContent?.trim()
       };
     });
-    assert.ok(r.profileOutside, "#profileBtn must be separated from .pd-utility-toolbar");
-    assert.ok(r.btnHeights.length >= 2, "Expected visible utility toolbar buttons");
+    assert.equal(r.hasProfileBtn, false, "#profileBtn must be removed on /report");
+    assert.equal(r.hasUtilityToolbar, false, ".pd-utility-toolbar must be removed on /report");
+    assert.ok(r.btnHeights.length >= 2, "Expected visible card header action buttons");
     for (const b of r.btnHeights) {
       assert.equal(b.ws, "nowrap", `${b.id} must have white-space: nowrap`);
       assert.ok(b.h >= 44 && b.h <= 50, `${b.id} height=${b.h} should stay single-line 44..50px`);
@@ -2755,36 +2757,31 @@ async function runPhase08eTier2(browser) {
     assert.ok(adm.subtabGap >= 6, `Admin subtab icon gap < 6px: ${adm.subtabGap}`);
     assert.ok(adm.docSW <= 375, `Admin horizontal overflow: ${adm.docSW}`);
 
-    // Report inline #profileBtn & shortened "QR Điểm danh" + "Phân quyền" side-by-side
+    // Report 3-Tier Unified Shell: no orphan #profileBtn, QR in card actions, Permissions in shell nav
     await page.goto(`${BASE_URL}/report`, { waitUntil: "networkidle" });
-    await page.waitForSelector("#reportTopNav:not(.hidden)");
+    await page.waitForSelector("#reportShellNav .pd-shell-nav-wrap");
     const rpt = await page.evaluate(() => {
-      const title = document.querySelector("#reportTopNav .pd-page-title").getBoundingClientRect();
-      const btn = document.getElementById("profileBtn").getBoundingClientRect();
       const qr = document.getElementById("btnShowCheckinQr");
-      const roles = document.getElementById("btnOpenBusinessRoles");
+      const roles = document.getElementById("navReportRoles");
       const qrR = qr.getBoundingClientRect();
       const rolesR = roles.getBoundingClientRect();
       return {
-        topDiff: Math.round(Math.abs(btn.top - title.top)),
-        btnH: Math.round(btn.height),
-        btnW: Math.round(btn.width),
-        btnRight: Math.round(btn.right),
+        hasProfileBtn: Boolean(document.getElementById("profileBtn")),
+        qrInCard: Boolean(qr.closest("#reportApp .pd-main-card-actions")),
+        rolesInShell: Boolean(roles.closest(".pd-shell-nav-list")),
         qrTxt: qr.textContent.trim(),
         rolesTxt: roles.textContent.trim(),
-        qrRight: Math.round(qrR.right),
         qrH: Math.round(qrR.height),
-        rolesRight: Math.round(rolesR.right),
         rolesH: Math.round(rolesR.height),
-        sameRow: Math.abs(qrR.top - rolesR.top) <= 6,
         docSW: document.documentElement.scrollWidth
       };
     });
-    assert.ok(rpt.topDiff <= 16, `Report #profileBtn not inline with title: topDiff=${rpt.topDiff}`);
-    assert.ok(rpt.btnH >= 44 && rpt.btnW >= 44 && rpt.btnRight <= 375, `Report #profileBtn bounds bad: ${JSON.stringify(rpt)}`);
+    assert.equal(rpt.hasProfileBtn, false, "Report must not render orphan #profileBtn");
+    assert.equal(rpt.qrInCard, true, "QR Điểm danh must live inside .pd-main-card-actions");
+    assert.equal(rpt.rolesInShell, true, "Phân quyền must live inside .pd-shell-nav-list");
     assert.equal(rpt.qrTxt, "QR Điểm danh", `Expected 'QR Điểm danh', got '${rpt.qrTxt}'`);
     assert.equal(rpt.rolesTxt, "Phân quyền", `Expected 'Phân quyền', got '${rpt.rolesTxt}'`);
-    assert.ok(rpt.sameRow && rpt.qrRight <= 375 && rpt.rolesRight <= 375 && rpt.qrH <= 50 && rpt.rolesH <= 50, `Report toolbar buttons clipped/wrapped: ${JSON.stringify(rpt)}`);
+    assert.ok(rpt.qrH >= 44 && rpt.qrH <= 50 && rpt.rolesH >= 44 && rpt.rolesH <= 50, `Report button heights bad: ${JSON.stringify(rpt)}`);
     assert.ok(rpt.docSW <= 375, `Report horizontal overflow: ${rpt.docSW}`);
   });
 
@@ -3043,9 +3040,9 @@ async function runPhase09aTier2(browser) {
     await page.click('#pdLangToggle [data-lang="vi"]');
 
     await page.goto(`${BASE_URL}/report`, { waitUntil: "networkidle" });
-    await page.waitForSelector("#reportTopNav:not(.hidden)");
+    await page.waitForSelector("#reportShellNav .pd-shell-nav-wrap");
     const rpt = await page.evaluate(() => {
-      const btn = document.getElementById("btnOpenIpWhitelist");
+      const btn = document.getElementById("navReportWifi");
       const r = btn.getBoundingClientRect();
       return { txt: btn.textContent.trim(), h: Math.round(r.height), docSW: document.documentElement.scrollWidth };
     });
@@ -3201,6 +3198,172 @@ async function runPhase09bTier2(browser) {
   return passed;
 }
 
+async function runPhase09dTier2(browser) {
+  console.log(`\n=== Tier 2 Phase 09d Report 3-Tier Shell & Page-First (${BASE_URL}) ===`);
+  let passed = 0;
+
+  const superMe = {
+    authenticated: true,
+    email: "superadmin.uat@eiu.edu.vn",
+    roles: ["super_user", "admin", "report_viewer"],
+    canAccessAdmin: true,
+    permissions: {
+      classroom_view_export: true,
+      classroom_profile_register: true,
+      classroom_checkin_reminder: true,
+      assign_business_roles: true
+    }
+  };
+
+  async function runCase(name, opts, fn) {
+    const ctx = await browser.newContext(opts);
+    const page = await ctx.newPage();
+    try {
+      await fn(page);
+      passed++;
+      console.log(`✅ ${name}`);
+    } finally {
+      await ctx.close();
+    }
+  }
+
+  // 09d-1: 3-Tier Shell order, Page-First routing (F5/Back), switcher PIN shortcut & RBAC URL guard
+  await runCase("09d-1: Report 3-Tier Shell, Page-First routing (F5/Back) & RBAC guard", { viewport: { width: 375, height: 812 } }, async (page) => {
+    const errors = [];
+    page.on("pageerror", (e) => errors.push(e.message));
+    let activeMe = superMe;
+
+    await page.route("**/api/**", async (route) => {
+      const u = new URL(route.request().url());
+      if (u.pathname === "/api/auth/me") return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(activeMe) });
+      if (u.pathname === "/api/report/report-data") return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ success: true, permissions: activeMe.permissions, data: [] }) });
+      if (u.pathname === "/api/report/business-roles") return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ success: true, data: { users: [] } }) });
+      if (u.pathname === "/api/report/ip-whitelist") return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ success: true, data: { currentIp: "203.113.10.5", entries: [] } }) });
+      if (u.pathname === "/api/profile") return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ success: true, data: { email: activeMe.email, fullName: "QA Super", accountType: "person", isServiceAccount: false, canChangePin: true, roles: activeMe.roles } }) });
+      return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ success: true, data: [] }) });
+    });
+
+    await page.goto(`${BASE_URL}/report`, { waitUntil: "networkidle" });
+    await page.waitForSelector("#reportShellNav .pd-shell-nav-wrap");
+
+    const initCheck = await page.evaluate(() => ({
+      hasProfileBtn: Boolean(document.getElementById("profileBtn")),
+      hasUtilityToolbar: Boolean(document.querySelector(".pd-utility-toolbar")),
+      navOrder: [...document.querySelectorAll("#reportShellNav .pd-shell-nav-item")].map((el) => ({
+        id: el.getAttribute("data-shell-nav-id"),
+        text: el.textContent.trim(),
+        href: el.getAttribute("href") || ""
+      })),
+      docSW: document.documentElement.scrollWidth
+    }));
+    assert.equal(initCheck.hasProfileBtn, false);
+    assert.equal(initCheck.hasUtilityToolbar, false);
+    assert.deepEqual(initCheck.navOrder.map((i) => i.id), ["home", "classes", "roles", "wifi", "profile"]);
+    assert.equal(initCheck.navOrder[0].href, "/");
+    assert.equal(initCheck.navOrder[0].text, "Trang chủ");
+    assert.equal(initCheck.navOrder[4].text, "Hồ sơ");
+    assert.ok(initCheck.docSW <= 375, `Mobile overflow on classes: ${initCheck.docSW}`);
+
+    // Click Roles -> Page-First, no modal, URL ?view=roles
+    await page.click("#navReportRoles");
+    await page.waitForSelector("#viewReportRoles:not(.hidden) .pd-main-card");
+    assert.equal(new URL(page.url()).searchParams.get("view"), "roles");
+    assert.equal(await page.evaluate(() => document.querySelectorAll(".modal.show").length), 0);
+
+    // Click Wi-Fi Whitelist -> Page-First, URL ?view=wifi
+    await page.click("#navReportWifi");
+    await page.waitForSelector("#viewReportWifi:not(.hidden) .pd-main-card");
+    assert.equal(new URL(page.url()).searchParams.get("view"), "wifi");
+    assert.ok((await page.evaluate(() => document.documentElement.scrollWidth)) <= 375);
+
+    // F5 reload preserves ?view=wifi
+    await page.reload({ waitUntil: "networkidle" });
+    await page.waitForSelector("#viewReportWifi:not(.hidden) .pd-main-card");
+
+    // Back button returns to ?view=roles
+    await page.goBack({ waitUntil: "networkidle" });
+    await page.waitForSelector("#viewReportRoles:not(.hidden) .pd-main-card");
+    assert.equal(new URL(page.url()).searchParams.get("view"), "roles");
+
+    // Switcher PIN shortcut navigates to ?view=profile in-place
+    await page.click("#portalSwitcherBtn");
+    await page.click("#psSecurityPinBtn");
+    await page.waitForSelector("#viewReportProfile:not(.hidden) [data-unified-profile-root]");
+    assert.equal(new URL(page.url()).searchParams.get("view"), "profile");
+    assert.ok((await page.evaluate(() => document.documentElement.scrollWidth)) <= 375);
+
+    // RBAC deep-link guard: report_viewer opening ?view=roles & ?view=wifi falls back to classes
+    activeMe = {
+      authenticated: true,
+      email: "viewer@eiu.edu.vn",
+      roles: ["report_viewer"],
+      permissions: { classroom_view_export: true, assign_business_roles: false }
+    };
+    await page.goto(`${BASE_URL}/report?view=roles`, { waitUntil: "networkidle" });
+    await page.waitForSelector("#reportApp:not(.hidden)");
+    assert.equal(new URL(page.url()).searchParams.get("view"), "classes");
+    assert.equal(await page.evaluate(() => document.getElementById("navReportRoles")), null);
+    assert.equal(await page.evaluate(() => document.getElementById("navReportWifi")), null);
+    assert.equal(errors.length, 0, `Unexpected pageerrors: ${errors.join("; ")}`);
+  });
+
+  // 09d-2: Report Page-First service_account PIN hide + pure VI/EN labels
+  await runCase("09d-2: Report UnifiedProfile service_account PIN hide & pure VI/EN", { viewport: { width: 1440, height: 900 } }, async (page) => {
+    const svcMe = {
+      authenticated: true,
+      email: "eoffice2@eiu.edu.vn",
+      roles: ["super_user", "admin", "report_viewer"],
+      permissions: { classroom_view_export: true, assign_business_roles: true }
+    };
+
+    await page.route("**/api/**", async (route) => {
+      const u = new URL(route.request().url());
+      if (u.pathname === "/api/auth/me") return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(svcMe) });
+      if (u.pathname === "/api/report/report-data") return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ success: true, permissions: svcMe.permissions, data: [] }) });
+      if (u.pathname === "/api/profile") {
+        if (route.request().method() === "GET") {
+          return route.fulfill({
+            status: 200,
+            contentType: "application/json",
+            body: JSON.stringify({
+              success: true,
+              data: {
+                email: "eoffice2@eiu.edu.vn",
+                fullName: "EIU Central Hub",
+                accountType: "service_account",
+                isServiceAccount: true,
+                canChangePin: false,
+                roles: ["super_user", "admin"]
+              }
+            })
+          });
+        }
+        return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ success: true, message: "Saved" }) });
+      }
+      return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ success: true, data: [] }) });
+    });
+
+    await page.goto(`${BASE_URL}/report?view=profile`, { waitUntil: "networkidle" });
+    await page.waitForSelector("#viewReportProfile:not(.hidden) [data-profile-pin-disabled]");
+    const profState = await page.evaluate(() => ({
+      hasPinForm: Boolean(document.querySelector("[data-profile-pin-form]")),
+      hasPinInput: Boolean(document.querySelector("[data-profile-pin-input]")),
+      cardText: document.getElementById("viewReportProfile")?.textContent || ""
+    }));
+    assert.equal(profState.hasPinForm, false, "service_account must hide PIN form");
+    assert.equal(profState.hasPinInput, false, "service_account must hide PIN input");
+    assert.ok(!profState.cardText.includes(" / "), `VI profile view must not contain slash-concatenated labels: ${profState.cardText.slice(0, 120)}`);
+
+    // Switch VI -> EN and back to VI
+    await page.click('#pdLangToggle [data-lang="en"]');
+    await page.waitForFunction(() => document.querySelector('#viewReportProfile .pd-main-card-title')?.textContent?.trim() === "Personal Profile");
+    await page.click('#pdLangToggle [data-lang="vi"]');
+    await page.waitForFunction(() => document.querySelector('#viewReportProfile .pd-main-card-title')?.textContent?.trim() === "Hồ sơ cá nhân");
+  });
+
+  return passed;
+}
+
 async function main() {
   const browser = await launchBrowser();
   try {
@@ -3215,7 +3378,8 @@ async function main() {
     const p08ePassed = await runPhase08eTier2(browser);
     const p09aPassed = await runPhase09aTier2(browser);
     const p09bPassed = await runPhase09bTier2(browser);
-    console.log(`\nTier 2 Result: ${homePassed + clientPassed + traineePassed + adminPassed + reportPassed + p08bPassed + p08cPassed + p08dPassed + p08ePassed + p09aPassed + p09bPassed} passed, 0 failed (0 real DB writes).`);
+    const p09dPassed = await runPhase09dTier2(browser);
+    console.log(`\nTier 2 Result: ${homePassed + clientPassed + traineePassed + adminPassed + reportPassed + p08bPassed + p08cPassed + p08dPassed + p08ePassed + p09aPassed + p09bPassed + p09dPassed} passed, 0 failed (0 real DB writes).`);
   } finally {
     await browser.close();
   }

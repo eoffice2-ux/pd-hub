@@ -1,6 +1,7 @@
 /**
  * public/js/report/main.js
- * Thin bootstrap, callback registration, tab wiring, i18n & data-action delegation for /report.
+ * Thin bootstrap, 3-Tier Unified PortalShell routing (?view=), callback registration,
+ * tab wiring, i18n & data-action delegation for /report.
  * ZERO window.* exports, ZERO inline handlers, ZERO bootstrap JS dependency.
  */
 
@@ -9,9 +10,11 @@ import { sendAccessLog } from "/js/shared/access-log.js";
 import { applyI18n, onLangChange } from "/js/shared/i18n.js";
 import { initTabs } from "/js/shared/ui/tabs.js";
 import { bindDataActions, bindDigitsOnly } from "/js/shared/ui/form-utils.js";
+import { renderPortalNav, bindPortalHistory } from "/js/shared/ui/portal-shell.js";
+import { mountUnifiedProfileView } from "/js/shared/ui/unified-profile.js";
 import "/js/shared/i18n-report.js";
 
-import { reportState } from "./state.js";
+import { reportState, reportApi, canManageIpWhitelist, showPane } from "./state.js";
 import {
   checkAutoLogin,
   sendOtp,
@@ -21,8 +24,6 @@ import {
   submitReportPin,
   verifyOtp,
   processReportPinFirst,
-  updateReportPin,
-  toggleReportProfile,
   backToChoice,
   backToEmail,
   loginWithDebugToken
@@ -77,7 +78,8 @@ import {
   confirmSendFeedbackReminder
 } from "./checkin-feedback.js";
 import {
-  openBusinessRolesModal,
+  loadBusinessRoles,
+  closeBizOrgCombobox,
   saveBusinessRoles,
   toggleBizClientCompanyBox,
   filterBizDepartments,
@@ -86,7 +88,7 @@ import {
   filterBusinessRoles
 } from "./business-roles.js";
 import {
-  openIpWhitelistModal,
+  loadIpWhitelist,
   refreshCurrentPublicIp,
   addCurrentIpToWhitelist,
   addManualIpToWhitelist,
@@ -94,8 +96,123 @@ import {
 } from "./ip-whitelist.js";
 import { exportModalCsv, printClassReport } from "./export.js";
 
+let shellNavHandle = null;
+let historyHandle = null;
+let profileViewHandle = null;
+let mountedViewsKey = "";
+let currentReportView = "classes";
+
+function getAuthorizedReportViews() {
+  const views = ["classes"];
+  if (reportState.livePermissions?.assign_business_roles) views.push("roles");
+  if (canManageIpWhitelist()) views.push("wifi");
+  views.push("profile");
+  return views;
+}
+
+function buildReportNavItems() {
+  const items = [
+    { id: "home", href: "/", icon: "fa-home", labelKey: "common.home" },
+    { id: "classes", domId: "navReportClasses", icon: "fa-chalkboard-teacher", labelKey: "report.nav.classes" }
+  ];
+  if (reportState.livePermissions?.assign_business_roles) {
+    items.push({ id: "roles", domId: "navReportRoles", icon: "fa-user-tag", labelKey: "report.nav.roles" });
+  }
+  if (canManageIpWhitelist()) {
+    items.push({ id: "wifi", domId: "navReportWifi", icon: "fa-wifi", labelKey: "report.nav.wifi" });
+  }
+  items.push({ id: "profile", domId: "navReportProfile", icon: "fa-user-circle", labelKey: "report.nav.profile" });
+  return items;
+}
+
+function activateReportView(viewId) {
+  const validViews = getAuthorizedReportViews();
+  const target = validViews.includes(viewId) ? viewId : "classes";
+  currentReportView = target;
+
+  if (target !== "roles") {
+    closeBizOrgCombobox();
+  }
+
+  showPane(target);
+  shellNavHandle?.setActive(target);
+
+  if (target === "roles") {
+    initBizOrgCombobox();
+    loadBusinessRoles({ clearMsg: true });
+  } else if (target === "wifi") {
+    loadIpWhitelist();
+  } else if (target === "profile") {
+    if (!profileViewHandle) {
+      const profileMount = document.getElementById("viewReportProfile");
+      if (profileMount) {
+        profileViewHandle = mountUnifiedProfileView(profileMount, {
+          apiClient: reportApi,
+          enableEiuAcademicFields: false
+        });
+      }
+    }
+  }
+}
+
+function mountReportShell() {
+  const validViews = getAuthorizedReportViews();
+  const nextKey = validViews.join(",");
+  mountedViewsKey = nextKey;
+
+  historyHandle?.destroy();
+  shellNavHandle?.destroy();
+
+  historyHandle = bindPortalHistory({
+    param: "view",
+    defaultView: "classes",
+    validViews,
+    replaceInvalid: true,
+    onViewChange: (view) => activateReportView(view)
+  });
+
+  const initialView = historyHandle.getCurrentView();
+  const navContainer = document.getElementById("reportShellNav");
+  if (navContainer) {
+    shellNavHandle = renderPortalNav(navContainer, {
+      items: buildReportNavItems(),
+      activeId: initialView,
+      onNavigate: (view) => {
+        historyHandle?.navigate(view);
+      }
+    });
+  }
+
+  return initialView;
+}
+
+function syncShellNav() {
+  if (!historyHandle && !shellNavHandle) return;
+  const validViews = getAuthorizedReportViews();
+  const nextKey = validViews.join(",");
+  if (nextKey === mountedViewsKey) return;
+
+  const prevView = currentReportView;
+  const resolved = mountReportShell();
+  const target = validViews.includes(prevView) ? prevView : resolved;
+  if (target !== currentReportView) {
+    historyHandle?.navigate(target, { replace: true, silent: true });
+    activateReportView(target);
+  } else {
+    shellNavHandle?.setActive(target, { scroll: false });
+  }
+}
+
+async function enterReportShell() {
+  const initialView = mountReportShell();
+  activateReportView(initialView);
+  await loadReportData();
+}
+
 // Wire cross-module callbacks cleanly (no circular imports)
 Object.assign(reportState.callbacks, {
+  enterReportShell,
+  syncShellNav,
   loadReportData,
   openClassDetail,
   openRemoveRegModal,
@@ -113,12 +230,10 @@ onLangChange(() => {
 });
 
 const actionHandlers = {
-  // Top nav & profile
+  // Classes header actions
   "open-checkin-qr": () => openCheckinQrModal(),
   "copy-checkin-qr": () => copyCheckinQrLink(),
-  "open-business-roles": () => openBusinessRolesModal(),
-  "open-ip-whitelist": () => openIpWhitelistModal(),
-  "toggle-profile": () => toggleReportProfile(),
+  "refresh-report-list": () => loadReportData(false, "Đang tải lại danh sách lớp học..."),
 
   // Local auth & PIN (bindDataActions calls fn(el, e))
   "send-otp": (el) => sendOtp(el),
@@ -131,7 +246,6 @@ const actionHandlers = {
   "resend-otp": () => resendReportOtp(),
   "debug-login": () => loginWithDebugToken(),
   "process-pin-first": (el) => processReportPinFirst(el),
-  "update-pin": (el) => updateReportPin(el),
 
   // Filters & section cards
   "filter-sections": (el) => filterSections(el.dataset.mode || "all"),
@@ -178,14 +292,14 @@ const actionHandlers = {
   "fb-rem-cancel-confirm": () => cancelFeedbackReminderConfirm(),
   "fb-rem-confirm-send": (el) => confirmSendFeedbackReminder(el),
 
-  // Business roles
+  // Business roles (Page-First view)
   "biz-toggle-client": () => toggleBizClientCompanyBox(),
   "save-biz-roles": (el) => saveBusinessRoles(el),
   "biz-dept-filter": () => filterBizDepartments(),
   "biz-dept-toggle": (el) => onBizDeptToggle(el.value, Boolean(el.checked)),
   "biz-role-search": () => filterBusinessRoles(),
 
-  // IP whitelist
+  // IP whitelist (Page-First view)
   "ipwl-refresh": (el) => refreshCurrentPublicIp(el),
   "ipwl-quick-add": (el) => addCurrentIpToWhitelist(el),
   "ipwl-manual-add": (el) => addManualIpToWhitelist(el),

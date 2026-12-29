@@ -1,11 +1,11 @@
 /**
  * public/js/report/business-roles.js
- * Business role assignment modal (#businessRolesModal, R-9/R-10) + org combobox.
+ * Business role assignment Page-First view (#viewReportRoles, R-9/R-10) + org combobox.
  */
 
 import { escapeHtml } from "/js/shared/dom.js";
+import { t } from "/js/shared/i18n.js";
 import { createCombobox, renderBilingualOrgOption } from "/js/shared/ui/combobox.js";
-import { mountExistingModal } from "/js/shared/ui/modal-engine.js";
 import {
   notifyToast,
   showStaffModalMsg,
@@ -29,15 +29,8 @@ let cachedBizUsers = [];
 let cachedBizDepartments = [...DEFAULT_EIU_DEPARTMENTS];
 let selectedBizDepartments = new Set();
 
-export async function openBusinessRolesModal() {
-  showStaffModalMsg("businessRolesMsg", "");
-  initBizOrgCombobox();
-  mountExistingModal(document.getElementById("businessRolesModal"), {
-    closeOnBackdrop: true,
-    closeOnEsc: true,
-    onClose: () => bizOrgCombo?.close()
-  });
-  await loadBusinessRoles();
+export function closeBizOrgCombobox() {
+  bizOrgCombo?.close();
 }
 
 async function loadBizDepartments() {
@@ -69,7 +62,7 @@ function renderBizDeptCheckboxes(disabled = false) {
       )
     : cachedBizDepartments;
   if (filtered.length === 0) {
-    container.innerHTML = '<span class="small text-muted">Không tìm thấy đơn vị phù hợp.</span>';
+    container.innerHTML = `<span class="small text-muted">${escapeHtml(t("report.roles.empty_dept"))}</span>`;
     return;
   }
   container.innerHTML = filtered
@@ -219,7 +212,6 @@ export function initBizOrgCombobox() {
       input.value = org.label;
       input.dataset.companyId = org.cid;
       input.dataset.companyName = org.label;
-      document.getElementById("bizRoleCompanyResults")?.classList.add("d-none");
       syncBizClientScopeState();
       bizOrgCombo?.close();
     }
@@ -232,8 +224,8 @@ function renderBusinessRolesTable(users) {
   tbody.innerHTML = users
     .map((u) => {
       const actionBtn = u.editable
-        ? `<button type="button" class="btn btn-outline-danger btn-xs py-0 px-2 js-revoke-biz-role" data-email="${escapeHtml(u.email)}">Revoke</button>`
-        : '<span class="text-muted">Protected</span>';
+        ? `<button type="button" class="btn btn-outline-danger btn-xs py-0 px-2 js-revoke-biz-role" data-email="${escapeHtml(u.email)}">${escapeHtml(t("report.roles.revoke_btn"))}</button>`
+        : `<span class="text-muted">${escapeHtml(t("report.roles.protected"))}</span>`;
       const scope = u.clientScope || null;
       const scopeTypes = Array.isArray(scope?.traineeTypes)
         ? scope.traineeTypes
@@ -303,9 +295,11 @@ export function filterBusinessRoles() {
   );
 }
 
-async function loadBusinessRoles() {
+export async function loadBusinessRoles({ clearMsg = false } = {}) {
   const tbody = document.getElementById("businessRolesList");
   if (!tbody) return;
+  if (clearMsg) showStaffModalMsg("businessRolesMsg", "");
+  initBizOrgCombobox();
   try {
     const json = await reportGet("/api/report/business-roles");
     cachedBizUsers = json.data?.users || [];
