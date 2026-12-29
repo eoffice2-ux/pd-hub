@@ -2,7 +2,7 @@ import { assertEmailAllowed, buildSessionCookieHeader, issueSessionToken, jsonRe
 import { checkAuthRateLimit, rateLimitExceededResponse, recordAuthAttempt } from "../../../_lib/rate-limit.js";
 import { findTraineeRow, getPinValue, readTraineeTable } from "../../../_lib/trainee-gsheet.js";
 import { isPsql } from "../../../_lib/repos/repo-utils.js";
-import { verifyTraineePinPsql } from "../../../_lib/repos/trainee-profile-repo.js";
+import { verifyUserPinUnified } from "../../../_lib/auth/pin-service.js";
 import { appendAppLog } from "../../../_lib/app-logs.js";
 import { getUserRoles } from "../../../_lib/user-roles.js";
 
@@ -56,7 +56,7 @@ export async function onRequestPost(context) {
 
   if (isPsql(env, "TRAINEE_PROFILE")) {
     try {
-      const result = await verifyTraineePinPsql(env, email, pin);
+      const result = await verifyUserPinUnified(env, email, pin);
       if (!result.ok) {
         recordAuthAttempt(context.request, { bucket: "trainee_pin", email, windowMinutes: 15 });
         await appendAppLog(env, { event: "trainee_login", scope: "auth", email, success: false, detail: "Invalid PIN (psql)", request: context.request });

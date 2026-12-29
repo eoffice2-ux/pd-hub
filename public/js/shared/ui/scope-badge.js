@@ -42,12 +42,12 @@ export function renderScopeBadge({
   }
 
   const pills = [];
-  if (Array.isArray(clientScope.departments) && clientScope.departments.length > 0) {
+  if (isEiu && Array.isArray(clientScope.departments) && clientScope.departments.length > 0) {
     const names = clientScope.departments
       .map((raw) => resolveDepartmentLabel(raw, lookupMap))
       .filter(Boolean);
     if (names.length > 0) {
-      const unitLabel = isEn ? "Unit" : (isEiu ? "Khoa/Đơn vị" : "Đơn vị");
+      const unitLabel = isEn ? "Unit" : "Khoa/Đơn vị";
       pills.push(
         `<span class="pd-scope-pill"><i class="fas fa-filter"></i><span>${escapeHtml(unitLabel)}:</span> <b>${escapeHtml(names.join(", "))}</b></span>`
       );

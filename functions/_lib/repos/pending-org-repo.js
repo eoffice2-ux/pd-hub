@@ -53,8 +53,9 @@ export async function listPendingOrgs(env, { sort = "created_at", order = "desc"
           ) ORDER BY t."trainee full name" ASC
         ) AS trainees
       FROM public."pdc_trainee general profile" t
-      WHERE (t."trainee organization id" IS NOT NULL AND TRIM(t."trainee organization id") <> '')
-         OR (t."trainee organization new" IS NOT NULL AND TRIM(t."trainee organization new") <> '')
+      WHERE COALESCE(t."account_type", 'person') = 'person'
+        AND ((t."trainee organization id" IS NOT NULL AND TRIM(t."trainee organization id") <> '')
+         OR (t."trainee organization new" IS NOT NULL AND TRIM(t."trainee organization new") <> ''))
       GROUP BY COALESCE(NULLIF(LOWER(TRIM(t."trainee organization id"::text)), ''), LOWER(TRIM(t."trainee organization new"::text)))
     ) t_agg ON t_agg.org_match = LOWER(TRIM(p."pd_id"))
             OR t_agg.org_match = LOWER(TRIM(p."name"))
@@ -81,13 +82,14 @@ export async function listPendingOrgs(env, { sort = "created_at", order = "desc"
  * and batch-reassign them.
  */
 export async function listAllUsedTraineeOrgs(env, { search = "" } = {}) {
-  let searchClause = "";
+  let searchClause = `WHERE COALESCE(t."account_type", 'person') = 'person'`;
   const params = [];
   if (search && search.trim()) {
     params.push(`%${search.trim().toLowerCase()}%`);
     searchClause = `
-      WHERE LOWER(TRIM(t."trainee organization id")) LIKE $1
-         OR LOWER(TRIM(t."trainee organization new")) LIKE $1
+      WHERE COALESCE(t."account_type", 'person') = 'person'
+        AND (LOWER(TRIM(t."trainee organization id")) LIKE $1
+         OR LOWER(TRIM(t."trainee organization new")) LIKE $1)
     `;
   }
 

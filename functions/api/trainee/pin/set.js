@@ -1,7 +1,7 @@
 import { assertEmailAllowed, isPdadminPreviewOnly, jsonResponse, pdadminPreviewReadonlyResponse, readJson, requireTraineeSession } from "../../../_lib/security.js";
 import { setTraineePinInSheet } from "../../../_lib/trainee-gsheet.js";
 import { isPsql } from "../../../_lib/repos/repo-utils.js";
-import { setTraineePinPsql } from "../../../_lib/repos/trainee-profile-repo.js";
+import { setUserPinUnified } from "../../../_lib/auth/pin-service.js";
 import { appendAppLog } from "../../../_lib/app-logs.js";
 
 export async function onRequestPost(context) {
@@ -21,31 +21,30 @@ export async function onRequestPost(context) {
   }
 
   const dbMode = String(env.DB_MODE || "gsheet").toLowerCase();
-  if (dbMode === "mock") {
-    await appendAppLog(env, { event: "pin_changed", scope: "auth", email: emailCheck.email, success: true, detail: "Mock trainee PIN update", request: context.request });
-    return jsonResponse({ success: true, source: "mock", dryRun: body.__dryRun !== false, authenticatedEmail: auth.session.email, message: "Mock PIN update OK. No Google Sheet data was written." });
-  }
-
-  if (isPsql(env, "TRAINEE_PROFILE")) {
+  if (dbMode === "mock" || isPsql(env, "TRAINEE_PROFILE")) {
     try {
       const dryRun = isTruthy(body.__dryRun || new URL(context.request.url).searchParams.get("dryRun"));
-      let result = {};
-      if (!dryRun) {
-        result = await setTraineePinPsql(env, emailCheck.email, body.pin);
+      let result = { ok: true, source: dbMode };
+      if (!dryRun || dbMode === "mock") {
+        result = await setUserPinUnified(env, emailCheck.email, body.pin);
+        if (!result.ok) {
+          await appendAppLog(env, { event: "pin_changed", scope: "auth", email: emailCheck.email, success: false, detail: result.code || result.error, request: context.request });
+          return jsonResponse({ success: false, code: result.code, error: result.error }, result.status || 400);
+        }
       }
-      await appendAppLog(env, { event: "pin_changed", scope: "auth", email: emailCheck.email, success: true, detail: dryRun ? "Dry run PIN update (psql)" : "Trainee PIN successfully updated (psql)", request: context.request });
+      await appendAppLog(env, { event: "pin_changed", scope: "auth", email: emailCheck.email, success: true, detail: dryRun ? `Dry run PIN update (${dbMode})` : `Trainee PIN updated (${dbMode})`, request: context.request });
       return jsonResponse({
         success: true,
-        source: "psql",
+        source: result.source || dbMode,
         dbMode,
-        dryRun,
+        dryRun: dbMode === "mock" ? body.__dryRun !== false : dryRun,
         authenticatedEmail: auth.session.email,
-        message: dryRun ? "Dry run OK. No data was written." : "PIN successfully updated.",
+        message: dbMode === "mock" ? "Mock PIN update OK. No Google Sheet data was written." : (dryRun ? "Dry run OK. No data was written." : "PIN successfully updated."),
         ...result
       });
     } catch (err) {
       await appendAppLog(env, { event: "pin_changed", scope: "auth", email: emailCheck.email, success: false, detail: err?.message || String(err), request: context.request });
-      return jsonResponse({ success: false, source: "psql", error: err?.message || String(err) }, 500);
+      return jsonResponse({ success: false, source: dbMode, error: err?.message || String(err) }, 500);
     }
   }
 

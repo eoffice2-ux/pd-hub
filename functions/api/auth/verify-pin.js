@@ -1,11 +1,9 @@
 import { buildSessionCookieHeader, jsonResponse, normalizeEmail, isAdminEmail, issueSessionToken, timingSafeEqual } from "../../_lib/security.js";
 import { isValidPortalId, resolvePortalId, canRoleAccessPortal } from "../../_lib/auth/portal-registry.js";
 import { checkAuthRateLimit, rateLimitExceededResponse, recordAuthAttempt } from "../../_lib/rate-limit.js";
-import { getUserInfo, getUserRoles } from "../../_lib/user-roles.js";
+import { getUserRoles } from "../../_lib/user-roles.js";
+import { verifyUserPinUnified } from "../../_lib/auth/pin-service.js";
 import { appendAppLog } from "../../_lib/app-logs.js";
-import { isPsql } from "../../_lib/repos/repo-utils.js";
-import { getTraineeProfilePsql } from "../../_lib/repos/trainee-profile-repo.js";
-import { findTraineeRow, getPinValue, readTraineeTable } from "../../_lib/trainee-gsheet.js";
 
 export async function onRequestPost(context) {
   const env = context.env || {};
@@ -72,22 +70,8 @@ export async function onRequestPost(context) {
   }
 
   try {
-    const userInfo = await getUserInfo(env, email);
     const isEnvAdmin = isAdminEmail(email, env);
     const roles = await getUserRoles(env, email);
-    let realPin = userInfo ? userInfo.pin : "";
-    if (portal === "hub" && !realPin) {
-      try {
-        if (isPsql(env, "TRAINEE_PROFILE")) {
-          const trainee = await getTraineeProfilePsql(env, email);
-          realPin = trainee ? String(trainee["trainee pin"] || "").trim() : "";
-        } else {
-          const { values, headers } = await readTraineeTable(env);
-          const found = findTraineeRow(values, headers, email);
-          realPin = found ? String(getPinValue(found.row, headers) || "").trim() : "";
-        }
-      } catch (_) {}
-    }
 
     if (!isValidPortalId(portal)) {
       return jsonResponse({ success: false, error: "Invalid portal parameter." }, 400);
@@ -122,9 +106,8 @@ export async function onRequestPost(context) {
       return jsonResponse({ success: false, error: `This email is not authorized for ${portal} access.` }, 403);
     }
 
-    const paddedRealPin = realPin ? String(realPin).trim().padStart(4, "0") : "";
-    const ok = paddedRealPin !== "" && timingSafeEqual(paddedRealPin, pin);
-    if (!ok) {
+    const verifyRes = await verifyUserPinUnified(env, email, pin);
+    if (!verifyRes.ok) {
       recordAuthAttempt(context.request, { bucket: "portal_pin", email, windowMinutes: 15 });
       await appendAppLog(env, { event: eventType, scope: "auth", email, success: false, detail: "Invalid PIN", request: context.request });
       return jsonResponse({ success: true, source: "gsheet", dbMode, data: { ok: false } });

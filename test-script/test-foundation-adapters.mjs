@@ -25,6 +25,9 @@ import { onRequestPost as traineePinSetPost } from "../functions/api/trainee/pin
 import { onRequestPost as adminRbacPost } from "../functions/api/admin/rbac.js";
 import { VN_ACCENTED_FROM, VN_ACCENTED_TO, normalizeVnText as beNormalizeVnText, tokenizeSearchQuery, sqlNormalizeVn } from "../functions/_lib/text-normalize.js";
 import { normalizeVnText as feNormalizeVnText, stripOrgNoiseWordsNormalized } from "../public/js/shared/text-normalize.js";
+import { isServiceAccount, normalizePin4, setUserPinUnified, verifyUserPinUnified } from "../functions/_lib/auth/pin-service.js";
+import { getUserType } from "../functions/_lib/domain/trainee-classification.js";
+import { onRequestGet as profileGet, onRequestPost as profilePost } from "../functions/api/profile.js";
 
 let passed = 0;
 async function test(name, fn) {
@@ -503,22 +506,21 @@ await test("Phase 09a: computeMenuPosition no-overlap, ScopeBadge resolution & f
   const corpHtml = renderScopeBadge({
     isEiu: false,
     clientScope: { departments: ["T0001"], traineeTypes: ["Industry"] },
-    resolvedDepartments: [{ id: "T0001", name: "Phòng Đào tạo Doanh nghiệp" }],
+    resolvedDepartments: [{ id: "T0001", name: "Office of Community Engagement" }],
     lang: "vi"
   });
-  assert.ok(corpHtml.includes("Đơn vị:") && !corpHtml.includes("Khoa/Đơn vị"), "Non-EIU must not show Khoa/Đơn vị");
+  assert.ok(!corpHtml.includes("Office of Community Engagement") && !corpHtml.includes("T0001"), "Non-EIU must suppress EIU departments pill completely");
+  assert.ok(!corpHtml.includes("Khoa/Đơn vị"), "Non-EIU must not show Khoa/Đơn vị");
   const pills = corpHtml.match(/<span class="pd-scope-pill">[\s\S]*?<\/span>/g) || [];
-  assert.equal(pills.length, 2);
-  for (const p of pills) {
-    assert.equal((p.match(/:/g) || []).length, 1, `Pill must have exactly 1 colon: ${p}`);
-  }
+  assert.equal(pills.length, 1);
+  assert.equal((pills[0].match(/:/g) || []).length, 1, `Pill must have exactly 1 colon: ${pills[0]}`);
   const enHtml = renderScopeBadge({
-    isEiu: false,
+    isEiu: true,
     clientScope: { departments: ["T0001"] },
-    resolvedDepartments: [{ id: "T0001", name: "Corporate Training" }],
+    resolvedDepartments: [{ id: "T0001", name: "Office of Community Engagement" }],
     lang: "en"
   });
-  assert.ok(enHtml.includes("Unit:") && enHtml.includes("Corporate Training"));
+  assert.ok(enHtml.includes("Unit:") && enHtml.includes("Office of Community Engagement"));
   assert.equal(renderScopeBadge({ isEiu: false, clientScope: null }), "");
 
   // 3. VI/EN key parity across all 6 i18n dictionaries + title/spelling rules
@@ -537,6 +539,83 @@ await test("Phase 09a: computeMenuPosition no-overlap, ScopeBadge resolution & f
   assert.ok(i18nAdm.includes('"admin.title": "Quản Trị PD Hub"'), "VI admin.title must be Quản Trị PD Hub");
   assert.ok(i18nAdm.includes('"admin.title": "PD Hub Admin"'), "EN admin.title must stay PD Hub Admin");
   assert.ok(i18nRpt.includes('"report.btn.ip_whitelist": "Wi-Fi Whitelist"'), "report Wi-Fi Whitelist spelling required");
+});
+
+await test("Phase 09b: service_account PIN lockout, dual-write/dual-read PIN, /api/profile, v_active_trainees & !isEiu guards", async () => {
+  const mockEnv = { API_SESSION_SECRET: "test-secret-09b", DB_MODE: "mock", MOCK_PIN: "2468" };
+
+  // 1. normalizePin4 handles integer / leading zeros cleanly
+  assert.equal(normalizePin4(123), "0123");
+  assert.equal(normalizePin4("0042"), "0042");
+  assert.equal(normalizePin4(""), "");
+  assert.equal(normalizePin4("abcd"), "");
+
+  // 2. isServiceAccount detects eoffice2, account_type='service_account', and SERVICE_ACCOUNT_EMAILS
+  assert.equal(isServiceAccount("eoffice2@eiu.edu.vn"), true);
+  assert.equal(isServiceAccount("ops@eiu.edu.vn", { account_type: "service_account" }), true);
+  assert.equal(isServiceAccount("bot@eiu.edu.vn", null, { SERVICE_ACCOUNT_EMAILS: "bot@eiu.edu.vn" }), true);
+  assert.equal(isServiceAccount("hung.le@eiu.edu.vn", { account_type: "person" }), false);
+
+  // 3. setUserPinUnified blocks service_account with 403 SERVICE_ACCOUNT_PIN_DISABLED
+  const blocked = await setUserPinUnified(mockEnv, "eoffice2@eiu.edu.vn", "1234");
+  assert.equal(blocked.ok, false);
+  assert.equal(blocked.status, 403);
+  assert.equal(blocked.code, "SERVICE_ACCOUNT_PIN_DISABLED");
+  const okPin = await setUserPinUnified(mockEnv, "haw.chiang@eiu.edu.vn", "1234");
+  assert.equal(okPin.ok, true);
+
+  // 4. All 3 PIN write endpoints reject eoffice2 with 403 SERVICE_ACCOUNT_PIN_DISABLED
+  const svcTok = await issueSessionToken("eoffice2@eiu.edu.vn", mockEnv, "admin", ["super_user", "admin"]);
+  const svcHdr = { authorization: `Bearer ${svcTok.token}`, "content-type": "application/json" };
+  const rAuthPin = await setPinPost({ request: new Request("https://test/api/auth/set-pin", { method: "POST", headers: svcHdr, body: JSON.stringify({ pin: "1234" }) }), env: mockEnv });
+  assert.equal(rAuthPin.status, 403);
+  assert.equal((await rAuthPin.json()).code, "SERVICE_ACCOUNT_PIN_DISABLED");
+  const svcTrTok = await issueSessionToken("eoffice2@eiu.edu.vn", mockEnv, "trainee", ["trainee"]);
+  const rTrPin = await traineePinSetPost({ request: new Request("https://test/api/trainee/pin/set", { method: "POST", headers: { authorization: `Bearer ${svcTrTok.token}`, "content-type": "application/json" }, body: JSON.stringify({ pin: "1234" }) }), env: mockEnv });
+  assert.equal(rTrPin.status, 403);
+  assert.equal((await rTrPin.json()).code, "SERVICE_ACCOUNT_PIN_DISABLED");
+  const rProfPin = await profilePost({ request: new Request("https://test/api/profile", { method: "POST", headers: svcHdr, body: JSON.stringify({ pin: "1234" }) }), env: mockEnv });
+  assert.equal(rProfPin.status, 403);
+  assert.equal((await rProfPin.json()).code, "SERVICE_ACCOUNT_PIN_DISABLED");
+
+  // 5. /api/profile GET flags service_account & pdadmin can edit own profile
+  const rSvcGet = await profileGet({ request: new Request("https://test/api/profile", { headers: svcHdr }), env: mockEnv });
+  const svcBody = await rSvcGet.json();
+  assert.equal(svcBody.data.isServiceAccount, true);
+  assert.equal(svcBody.data.canChangePin, false);
+
+  const pdTok = await issueSessionToken("thao.luu@eiu.edu.vn", mockEnv, "pdadmin", ["pdadmin", "report_viewer"]);
+  const rPdPost = await profilePost({
+    request: new Request("https://test/api/profile", {
+      method: "POST",
+      headers: { authorization: `Bearer ${pdTok.token}`, "content-type": "application/json" },
+      body: JSON.stringify({ fullName: "Thao Luu", organizationId: "FAKE_ORG" })
+    }),
+    env: mockEnv
+  });
+  assert.equal(rPdPost.status, 200);
+
+  // 6. verifyUserPinUnified mock & dual-read code contract
+  const vOk = await verifyUserPinUnified(mockEnv, "user@eiu.edu.vn", "2468");
+  assert.equal(vOk.ok, true);
+  const vBad = await verifyUserPinUnified(mockEnv, "user@eiu.edu.vn", "9999");
+  assert.equal(vBad.ok, false);
+  const pinSvcSrc = fs.readFileSync("functions/_lib/auth/pin-service.js", "utf8");
+  assert.ok(pinSvcSrc.includes('matchedSource: "profile"') && pinSvcSrc.includes('matchedSource: "roles"'), "verifyUserPinUnified must allow either source during mismatch");
+  assert.ok(pinSvcSrc.includes("setTraineePinPsql"), "setUserPinUnified must upsert canonical trainee pin safely");
+
+  // 7. Hardcoded eoffice2 -> Student removed, v_active_trainees & account_type filtering in place
+  assert.equal(getUserType("eoffice2@eiu.edu.vn"), "Staff", "eoffice2 must no longer be hardcoded as Student");
+  const clientRepoSrc = fs.readFileSync("functions/_lib/repos/client-repo.js", "utf8");
+  assert.ok(clientRepoSrc.includes("FROM public.v_active_trainees t"), "client-repo.js must query v_active_trainees");
+  assert.ok(!clientRepoSrc.includes('cleanE === "eoffice2@eiu.edu.vn"'), "client-repo.js must not hardcode eoffice2 as Student");
+  assert.ok(clientRepoSrc.includes("if (isEiu && Array.isArray(clientScope?.departments)"), "client-repo.js must gate dept lookup on isEiu");
+  const pendingRepoSrc = fs.readFileSync("functions/_lib/repos/pending-org-repo.js", "utf8");
+  assert.ok(pendingRepoSrc.includes("COALESCE(t.\"account_type\", 'person') = 'person'"), "pending-org-repo.js must exclude service_account");
+  const profRepoSrc = fs.readFileSync("functions/_lib/repos/trainee-profile-repo.js", "utf8");
+  assert.ok(profRepoSrc.includes("Number.parseInt"), "setTraineePinPsql must cast integer trainee pin");
+  assert.ok(fs.readFileSync("sql_migrations/02_unified_profile_kpi_isolation.sql", "utf8").includes("OWNER TO appsheet"), "migration must grant ownership to appsheet");
+  assert.ok(fs.readFileSync("public/js/admin/roles-rbac.js", "utf8").includes("MIỀN ĐÔNG"), "admin/roles-rbac.js must match MIỀN ĐÔNG");
 });
 
 console.log(`\nResult: ${passed} passed, 0 failed.`);

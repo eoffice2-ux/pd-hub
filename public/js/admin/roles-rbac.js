@@ -393,7 +393,7 @@ function collectRolePayload(prefix, email) {
     }
     const selectedTypes = getSelectedTypes(prefix ? "modalRoleType" : "roleType");
     const depts = getSelectedDepts(prefix ? "modalRoleClientDeptsContainer" : "roleClientDeptsContainer");
-    if (companyId.toUpperCase() === "EIU" || companyName.includes("Eastern International")) {
+    if (companyId.toUpperCase() === "EIU" || companyName.toUpperCase().includes("EASTERN INTERNATIONAL") || companyName.toUpperCase().includes("MIỀN ĐÔNG")) {
       companyId = "EIU";
       companyName = "Eastern International University";
       clientScope = { traineeTypes: selectedTypes, traineeType: selectedTypes.length === 1 ? selectedTypes[0] : "all", departments: depts };

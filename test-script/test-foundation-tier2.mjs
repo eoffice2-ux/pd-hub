@@ -2971,7 +2971,7 @@ async function runPhase09aTier2(browser) {
     assert.ok(added >= 2 && removed >= added, `visualViewport leak: added=${added} removed=${removed}`);
   });
 
-  // 09a-2: Client ScopeBadge resolves T0001, removes double colon / bullet & re-renders on VI<->EN
+  // 09a-2: EIU Client ScopeBadge resolves T0001, removes double colon / bullet & re-renders on VI<->EN
   await runCase("09a-2: Client ScopeBadge resolves T0001 & VI/EN toggle (375x812)", { viewport: { width: 375, height: 812 } }, async (page) => {
     await page.route("**/api/**", async (route) => {
       const u = new URL(route.request().url());
@@ -2984,14 +2984,14 @@ async function runPhase09aTier2(browser) {
             success: true,
             data: {
               clientInfo: {
-                clientId: "ACME",
-                clientNameVn: "Công ty ACME",
-                isEiu: false,
-                clientScope: { departments: ["T0001"], traineeTypes: ["Industry"] },
-                resolvedDepartments: [{ id: "T0001", name: "Phòng Đào tạo Doanh nghiệp", type: "Office" }]
+                clientId: "EIU",
+                clientNameVn: "Trường Đại học Quốc tế Miền Đông",
+                isEiu: true,
+                clientScope: { departments: ["T0001"], traineeTypes: ["Staff"] },
+                resolvedDepartments: [{ id: "T0001", name: "Office of Community Engagement", type: "Office" }]
               },
               summary: { totalTrainees: 1, totalEnrollments: 1, overallAttendancePct: 100, overallSurveyPct: 100 },
-              trainees: [{ fullName: "Nguyen Van A", email: "nva@acme.vn", phone: "0901234567", position: "Manager", type: "Industry", totalCourses: 1, attendance: { checkedSlots: 1, totalSlots: 1, pct: 100 }, surveys: { submitted: 1, required: 1 }, courses: [] }]
+              trainees: [{ fullName: "Nguyen Van A", email: "nva@eiu.edu.vn", phone: "0901234567", position: "Staff", type: "Staff", schoolName: "Office of Community Engagement", totalCourses: 1, attendance: { checkedSlots: 1, totalSlots: 1, pct: 100 }, surveys: { submitted: 1, required: 1 }, courses: [] }]
             }
           })
         });
@@ -3007,9 +3007,9 @@ async function runPhase09aTier2(browser) {
       subtitle: document.getElementById("traineesSubtitle")?.textContent || "",
       docSW: document.documentElement.scrollWidth
     }));
-    assert.ok(vi.badgeRow.includes("Phòng Đào tạo Doanh nghiệp"), `Missing resolved name: ${vi.badgeRow}`);
+    assert.ok(vi.badgeRow.includes("Office of Community Engagement"), `Missing resolved name: ${vi.badgeRow}`);
     assert.ok(!vi.badgeRow.includes("T0001"), `Raw code T0001 leaked: ${vi.badgeRow}`);
-    assert.ok(!vi.badgeRow.includes("Khoa/Đơn vị"), `Academic label leaked for non-EIU: ${vi.badgeRow}`);
+    assert.ok(vi.badgeRow.includes("Khoa/Đơn vị:"), `EIU should show Khoa/Đơn vị: ${vi.badgeRow}`);
     assert.ok(!vi.subtitle.includes("•"), `Orphan bullet leaked in subtitle: ${vi.subtitle}`);
     assert.equal(vi.pills.length, 2);
     for (const p of vi.pills) {
@@ -3057,6 +3057,150 @@ async function runPhase09aTier2(browser) {
   return passed;
 }
 
+async function runPhase09bTier2(browser) {
+  console.log(`\n=== Tier 2 Phase 09b Unified Profile, KPI Isolation & !isEiu Guard (${BASE_URL}) ===`);
+  let passed = 0;
+
+  const clientMe = {
+    authenticated: true,
+    email: "hung.leminh89@gmail.com",
+    roles: ["client", "trainee"],
+    canAccessClient: true,
+    permissions: {}
+  };
+
+  async function runCase(name, opts, fn) {
+    const ctx = await browser.newContext(opts);
+    const page = await ctx.newPage();
+    try {
+      await fn(page);
+      passed++;
+      console.log(`✅ ${name}`);
+    } finally {
+      await ctx.close();
+    }
+  }
+
+  // 09b-1: Non-EIU Client Portal suppresses EIU departments badge even with stale T0001 payload
+  await runCase("09b-1: Non-EIU Client suppresses stale EIU departments badge (375x812)", { viewport: { width: 375, height: 812 } }, async (page) => {
+    await page.route("**/api/**", async (route) => {
+      const u = new URL(route.request().url());
+      if (u.pathname === "/api/auth/me") return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(clientMe) });
+      if (u.pathname === "/api/client/trainees") {
+        return route.fulfill({
+          status: 200,
+          contentType: "application/json",
+          body: JSON.stringify({
+            success: true,
+            data: {
+              clientInfo: {
+                clientId: "b6bcd918",
+                clientNameVn: "CÔNG TY TNHH JAKOB SÀI GÒN",
+                isEiu: false,
+                clientScope: { departments: ["T0001"], traineeType: "all" },
+                resolvedDepartments: [{ id: "T0001", name: "Office of Community Engagement" }]
+              },
+              summary: { totalTrainees: 9, totalEnrollments: 9, overallAttendancePct: 100, overallSurveyPct: 100 },
+              trainees: Array.from({ length: 9 }, (_, i) => ({
+                fullName: `Jakob Trainee ${i + 1}`,
+                email: `jt${i + 1}@jakob.vn`,
+                phone: "090100000" + i,
+                position: "Staff",
+                type: "Industry",
+                totalCourses: 1,
+                attendance: { checkedSlots: 1, totalSlots: 1, pct: 100 },
+                surveys: { submitted: 1, required: 1 },
+                courses: []
+              }))
+            }
+          })
+        });
+      }
+      return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ success: true, data: [] }) });
+    });
+
+    await page.goto(`${BASE_URL}/client/`, { waitUntil: "networkidle" });
+    await page.waitForSelector("#kpiTotalTrainees");
+    const check = await page.evaluate(() => ({
+      kpi: document.getElementById("kpiTotalTrainees")?.textContent?.trim(),
+      subtitle: document.getElementById("traineesSubtitle")?.textContent || "",
+      badgeCount: document.querySelectorAll(".pd-scope-badge-row").length,
+      docSW: document.documentElement.scrollWidth
+    }));
+    assert.equal(check.kpi, "9", `Expected Jakob totalTrainees=9, got ${check.kpi}`);
+    assert.equal(check.badgeCount, 0, "Non-EIU client with traineeType=all and stale T0001 must render 0 scope badge rows");
+    assert.ok(!check.subtitle.includes("Office of Community Engagement") && !check.subtitle.includes("T0001"), `EIU dept leaked: ${check.subtitle}`);
+    assert.ok(!check.subtitle.includes("Khoa/Đơn vị"), `Khoa/Đơn vị leaked on non-EIU: ${check.subtitle}`);
+    assert.ok(check.docSW <= 375, `Client overflow: ${check.docSW}`);
+  });
+
+  // 09b-2: Client KPI & CSV export exclude non-enrolled / service_account rows (v_active_trainees payload)
+  await runCase("09b-2: Client KPI & CSV export reflect v_active_trainees count", { viewport: { width: 1440, height: 900 } }, async (page) => {
+    await page.route("**/api/**", async (route) => {
+      const u = new URL(route.request().url());
+      if (u.pathname === "/api/auth/me") return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ authenticated: true, email: "eoffice2@eiu.edu.vn", roles: ["super_user", "client"], canAccessClient: true, permissions: {} }) });
+      if (u.pathname === "/api/client/trainees") {
+        return route.fulfill({
+          status: 200,
+          contentType: "application/json",
+          body: JSON.stringify({
+            success: true,
+            data: {
+              clientInfo: { clientId: "EIU", clientNameVn: "Trường Đại học Quốc tế Miền Đông", isEiu: true, clientScope: null, resolvedDepartments: [] },
+              summary: { totalTrainees: 2, totalEnrollments: 2, overallAttendancePct: 100, overallSurveyPct: 100 },
+              groups: { byType: { Staff: { count: 2 }, Student: { count: 0 } }, bySchool: {} },
+              trainees: [
+                { fullName: "Active Staff 1", email: "s1@eiu.edu.vn", type: "Staff", totalCourses: 1, attendance: { checkedSlots: 1, totalSlots: 1, pct: 100 }, surveys: { submitted: 1, required: 1 }, courses: [] },
+                { fullName: "Active Staff 2", email: "s2@eiu.edu.vn", type: "Staff", totalCourses: 1, attendance: { checkedSlots: 1, totalSlots: 1, pct: 100 }, surveys: { submitted: 1, required: 1 }, courses: [] }
+              ]
+            }
+          })
+        });
+      }
+      return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ success: true, data: [] }) });
+    });
+
+    await page.goto(`${BASE_URL}/client/`, { waitUntil: "networkidle" });
+    await page.waitForSelector("#kpiTotalTrainees");
+    assert.equal((await page.textContent("#kpiTotalTrainees"))?.trim(), "2");
+    assert.equal((await page.textContent("#countTypeAll"))?.trim(), "2");
+    const bodyText = await page.textContent("#traineesTableContainer");
+    assert.ok(!bodyText.includes("eoffice2@eiu.edu.vn"), "service_account must not appear in trainees table");
+  });
+
+  // 09b-3: Live /api/profile unauthenticated guard & mocked service_account contract
+  await runCase("09b-3: /api/profile rejects unauth (401) & exposes service_account contract", { viewport: { width: 1440, height: 900 } }, async (page) => {
+    const unauthRes = await page.request.get(`${BASE_URL}/api/profile`);
+    assert.equal(unauthRes.status(), 401, `Expected 401 on unauth GET /api/profile, got ${unauthRes.status()}`);
+    const unauthPost = await page.request.post(`${BASE_URL}/api/profile`, { data: { fullName: "Hack" } });
+    assert.equal(unauthPost.status(), 401, `Expected 401 on unauth POST /api/profile, got ${unauthPost.status()}`);
+
+    await page.route("**/api/profile", async (route) => {
+      if (route.request().method() === "GET") {
+        return route.fulfill({
+          status: 200,
+          contentType: "application/json",
+          body: JSON.stringify({ success: true, data: { email: "eoffice2@eiu.edu.vn", accountType: "service_account", isServiceAccount: true, canChangePin: false, roles: ["admin"] } })
+        });
+      }
+      return route.fulfill({
+        status: 403,
+        contentType: "application/json",
+        body: JSON.stringify({ success: false, code: "SERVICE_ACCOUNT_PIN_DISABLED", error: "Disabled" })
+      });
+    });
+    await page.goto(`${BASE_URL}/`, { waitUntil: "networkidle" });
+    const res = await page.evaluate(async () => {
+      const g = await (await fetch("/api/profile")).json();
+      const p = await fetch("/api/profile", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ pin: "1234" }) });
+      return { isSvc: g.data.isServiceAccount, canPin: g.data.canChangePin, postStatus: p.status, postCode: (await p.json()).code };
+    });
+    assert.deepEqual(res, { isSvc: true, canPin: false, postStatus: 403, postCode: "SERVICE_ACCOUNT_PIN_DISABLED" });
+  });
+
+  return passed;
+}
+
 async function main() {
   const browser = await launchBrowser();
   try {
@@ -3070,7 +3214,8 @@ async function main() {
     const p08dPassed = await runPhase08dTier2(browser);
     const p08ePassed = await runPhase08eTier2(browser);
     const p09aPassed = await runPhase09aTier2(browser);
-    console.log(`\nTier 2 Result: ${homePassed + clientPassed + traineePassed + adminPassed + reportPassed + p08bPassed + p08cPassed + p08dPassed + p08ePassed + p09aPassed} passed, 0 failed (0 real DB writes).`);
+    const p09bPassed = await runPhase09bTier2(browser);
+    console.log(`\nTier 2 Result: ${homePassed + clientPassed + traineePassed + adminPassed + reportPassed + p08bPassed + p08cPassed + p08dPassed + p08ePassed + p09aPassed + p09bPassed} passed, 0 failed (0 real DB writes).`);
   } finally {
     await browser.close();
   }

@@ -2,6 +2,7 @@ import { psqlFindOne, psqlInsertRow, psqlSelectRows, psqlUpdateRows, quoteTableF
 import { cleanEmail, objectPick } from "./repo-utils.js";
 import { queryPostgres } from "../postgres.js";
 import { getUserInfo } from "../user-roles.js";
+import { isEiuOrganization } from "../auth/role-assignment-service.js";
 
 /**
  * Resolve client access context:
@@ -25,12 +26,16 @@ export async function resolveClientAccessContextPsql(env, email) {
       try { parsedScope = JSON.parse(parsedScope); } catch (_) {}
     }
     if (companyId) {
+      const resolvedIsEiu = isEiuOrganization(companyId, companyName);
+      const sanitizedScope = (parsedScope && typeof parsedScope === "object")
+        ? (resolvedIsEiu ? parsedScope : { ...parsedScope, departments: [] })
+        : null;
       return {
         clientId: companyId,
         clientNameVn: companyName || companyId,
         clientNameEn: companyName || companyId,
-        isEiu: companyId.toUpperCase() === "EIU" || clean.endsWith("@eiu.edu.vn"),
-        clientScope: parsedScope || null,
+        isEiu: resolvedIsEiu,
+        clientScope: sanitizedScope,
         source: "roles",
         profile: {
           "client id": companyId,
@@ -201,11 +206,15 @@ export async function getClientTraineesPsql(env, email, options = {}) {
     };
   }
 
-  const { clientId, clientNameVn, clientNameEn, isEiu, clientScope } = context;
+  const { clientId, clientNameVn, clientNameEn, isEiu } = context;
+  const rawScope = context.clientScope;
+  const clientScope = (rawScope && typeof rawScope === "object")
+    ? (isEiu ? rawScope : { ...rawScope, departments: [] })
+    : null;
 
-  // 0. Resolve department IDs (e.g. T0001) to human-readable names (sequential on shared pg.Client)
+  // 0. Resolve department IDs (e.g. T0001) to human-readable names ONLY for EIU clients
   let resolvedDepartments = [];
-  if (Array.isArray(clientScope?.departments) && clientScope.departments.length > 0) {
+  if (isEiu && Array.isArray(clientScope?.departments) && clientScope.departments.length > 0) {
     const rawDepts = clientScope.departments.map((d) => String(d || "").trim()).filter(Boolean);
     const lowDepts = rawDepts.map((d) => d.toLowerCase());
     const lookup = new Map();
@@ -257,7 +266,7 @@ export async function getClientTraineesPsql(env, email, options = {}) {
         sp.program_function AS department_name,
         ti.school AS team_school,
         ti.position AS team_position
-      FROM public."pdc_trainee general profile" t
+      FROM public.v_active_trainees t
       LEFT JOIN public.setting_school_office so 
         ON LOWER(TRIM(t."school"::text)) = LOWER(TRIM(so.id::text))
         OR LOWER(TRIM(t."school"::text)) = LOWER(TRIM(so.name::text))
@@ -291,7 +300,7 @@ export async function getClientTraineesPsql(env, email, options = {}) {
         sp.program_function AS department_name,
         NULL AS team_school,
         NULL AS team_position
-      FROM public."pdc_trainee general profile" t
+      FROM public.v_active_trainees t
       LEFT JOIN public.setting_school_office so 
         ON LOWER(TRIM(t."school"::text)) = LOWER(TRIM(so.id::text))
       LEFT JOIN public.setting_school_program sp 
@@ -312,7 +321,7 @@ export async function getClientTraineesPsql(env, email, options = {}) {
     const cleanE = String(emailStr || "").toLowerCase().trim();
     if (cleanE.endsWith("@eiu.edu.vn")) {
       const studentRegex = /\.(bbs|sns|cit|set|mba)\d+@eiu\.edu\.vn$/;
-      if (studentRegex.test(cleanE) || cleanE === "eoffice2@eiu.edu.vn" || String(rawTypeVal).toLowerCase() === "student" || String(posVal).toLowerCase() === "student") {
+      if (studentRegex.test(cleanE) || String(rawTypeVal).toLowerCase() === "student" || String(posVal).toLowerCase() === "student") {
         return "Student";
       }
       return "Staff";

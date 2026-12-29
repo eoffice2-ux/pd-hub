@@ -33,9 +33,11 @@ export async function setTraineePinPsql(env, email, pin, options = {}) {
   const clean = cleanEmail(email);
   const existing = await getTraineeProfilePsql(env, clean, { bypassCache: true });
   const keyVal = existing ? (existing["trainee id"] || clean) : clean;
+  const numericPin = Number.parseInt(String(pin || "").trim(), 10);
+  if (!Number.isFinite(numericPin)) throw new Error("PIN must be numeric.");
   
   const updateFields = {
-    "trainee pin": String(pin || "").trim(),
+    "trainee pin": numericPin,
     "trainee email": clean, // Ensure email is correctly kept
     "user updated datetime": options.updatedAt || nowVietnamLocal()
   };

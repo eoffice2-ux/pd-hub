@@ -1,5 +1,5 @@
 import { jsonResponse, requireSessionScope } from "../../_lib/security.js";
-import { getUserRoles, setUserPin } from "../../_lib/user-roles.js";
+import { setUserPinUnified } from "../../_lib/auth/pin-service.js";
 import { appendAppLog } from "../../_lib/app-logs.js";
 
 export async function onRequestPost(context) {
@@ -22,38 +22,24 @@ export async function onRequestPost(context) {
   const dbMode = String(env.DB_MODE || "gsheet").toLowerCase();
   const email = auth.session.email;
 
-  // In mock mode, we just return success
-  if (dbMode === "mock") {
-    await appendAppLog(env, { event: "pin_changed", scope: "auth", email, success: true, detail: `Mock PIN update (${auth.session.scope})`, request: context.request });
-    return jsonResponse({
-      success: true,
-      source: "mock",
-      message: "PIN updated successfully (mock)."
-    });
-  }
-
   try {
-    const existingRoles = await getUserRoles(env, email).catch(() => []);
-    const sessionRoles = Array.isArray(auth.session.roles) ? auth.session.roles : [];
-    const knownRoles = existingRoles.length > 0 ? existingRoles : sessionRoles;
-    const defaultRole =
-      knownRoles.includes("super_user") ? "super_user"
-      : knownRoles.includes("admin") ? "admin"
-      : knownRoles.includes("pdadmin") ? "pdadmin"
-      : knownRoles.includes("report_viewer") ? "report_viewer"
-      : (auth.session.scope === "admin" ? "admin" : "client");
-    const result = await setUserPin(env, email, pin, defaultRole);
-    await appendAppLog(env, { event: "pin_changed", scope: "auth", email, success: true, detail: `PIN updated (${auth.session.scope})`, request: context.request });
+    const result = await setUserPinUnified(env, email, pin);
+    if (!result.ok) {
+      await appendAppLog(env, { event: "pin_changed", scope: "auth", email, success: false, detail: result.code || result.error, request: context.request });
+      return jsonResponse({ success: false, code: result.code, error: result.error }, result.status || 400);
+    }
+
+    await appendAppLog(env, { event: "pin_changed", scope: "auth", email, success: true, detail: `PIN updated (${auth.session.scope}, syncedRoles=${Boolean(result.syncedRoles)})`, request: context.request });
 
     return jsonResponse({
       success: true,
-      source: "gsheet",
+      source: result.source || dbMode,
       dbMode,
-      message: "PIN updated successfully.",
+      message: dbMode === "mock" ? "PIN updated successfully (mock)." : "PIN updated successfully.",
       data: result
     });
   } catch (err) {
     await appendAppLog(env, { event: "pin_changed", scope: "auth", email, success: false, detail: err?.message || String(err), request: context.request });
-    return jsonResponse({ success: false, source: "gsheet", error: err?.message || String(err) }, 500);
+    return jsonResponse({ success: false, source: dbMode, error: err?.message || String(err) }, 500);
   }
 }
