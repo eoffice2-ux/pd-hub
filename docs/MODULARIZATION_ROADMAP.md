@@ -1,8 +1,8 @@
 # PD One-Stop Hub — Phased Zero-Regression Adoption Roadmap
 
-> **Status:** Proposal — **STOP FOR APPROVAL** before any code edits begin  
+> **Status:** **Waves 0–7 Complete (`dev-pt-07-pre-pd-release-gate`)** — Foundation All-Zeros Gate PASSED on `dev/foundation` (`https://dev.pd-onestop.pages.dev`, Immutable Preview `https://d9859238.pd-onestop.pages.dev`). Ready for Manual UAT & Phase F3 (`/pd/`).  
 > **Codebase:** `3. Cloudflare PDHub/step 44 - Production Stable`  
-> **Companions:** [`docs/ARCHITECTURE_BOUNDARIES.md`](./ARCHITECTURE_BOUNDARIES.md) | [`docs/UI_DESIGN_SYSTEM.md`](./UI_DESIGN_SYSTEM.md)
+> **Companions:** [`docs/ARCHITECTURE_BOUNDARIES.md`](./ARCHITECTURE_BOUNDARIES.md) | [`docs/UI_DESIGN_SYSTEM.md`](./UI_DESIGN_SYSTEM.md) | [`docs/DEV_CHECKPOINTS.md`](./DEV_CHECKPOINTS.md) | [`docs/PROJECT_STANDARDS.md`](./PROJECT_STANDARDS.md)
 
 ---
 

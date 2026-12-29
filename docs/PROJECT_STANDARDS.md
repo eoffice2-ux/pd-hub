@@ -32,7 +32,8 @@ main.js  (thin bootstrap, tab wiring, onLangChange, data-action router)
 
 ## 3. Unified Theme, Layout & UX Standards
 
-### 3.1 OCE Brand Palette & Tokens (`public/css/shared/tokens.css`)
+### 3.1 OCE Brand Palette, Tokens & CSS Load Order (`public/css/shared/tokens.css`)
+- **Mandatory CSS Load Order:** `/css/shared/tokens.css` → `/oce-theme.css` → `/css/shared/components.css` → portal CSS (`portal-<portal>.css`). Loading `components.css` after `oce-theme.css` ensures Layer 1 modal/toast rules win.
 - **Primary Colors:** Deep Navy `#001A4E` (`--color-deep-navy`), Navy `#003087` (`--color-navy`), Gold `#C9A84C` (`--color-gold`), Canvas `#f6f7f9` (`--surface-canvas`), Card `#ffffff` (`--surface-card`).
 - **Typography:** `Be Vietnam Pro` exclusively (Vietnamese diacritic fidelity).
 - **Banned Legacy Values:** **Zero** Indigo hex (`#4f46e5`, `#3730a3`), **zero** off-brand gold (`#c59b27`), and **zero `!important`** on `:root` custom properties.
@@ -68,3 +69,24 @@ main.js  (thin bootstrap, tab wiring, onLangChange, data-action router)
 - **Timezone Safety:** Pin all backend date/time formatting to `Asia/Ho_Chi_Minh` (e.g., `formatVNDateTime` in `user-roles.js` / `repos/repo-utils.js`) — never rely on runtime `Date#getHours()`.
 - **Zero Real DB Writes in QA:** Tier 2 automated tests (`test-script/test-foundation-tier2.mjs` via `playwright-core`) intercept **both** reads (`GET /api/auth/me` + data APIs) and writes (`POST`/`PATCH`/`PUT`/`DELETE`). Tier 3 live Preview checks are read-only.
 - **Release & Rollback Safety:** Execute foundation work on `dev/foundation` (`--branch=dev` Preview only). Never touch `main` / `--branch=production` or Postgres without explicit approval.
+
+---
+
+## 5. Layer 1 Shared API Inventory (Locked Baseline — Waves 1–6b)
+
+| Module | Key Exports & Verified Signatures | Notes |
+| :--- | :--- | :--- |
+| `public/js/shared/api-client.js` | `createApiClient({ getToken, clearToken, onUnauthorized, onConflict, mapError, checkSuccess })`, `apiRequest`, `apiGet`, `apiPost`, `apiPut`, `apiPatch`, `apiDelete` | Preserves HTTP `200 { success: true, data: { ok: false } }` for PIN verify; skips stale Bearer on 401 cookie retry |
+| `public/js/shared/auth-session.js` | `getSessionMe({ forceRefresh })`, `clearSessionCache`, `sanitizeNextPath`, `redirectToLogin`, `hasRole`, `hasAnyRole`, `hasPermission`, `isAdminUser` | Single cached `/api/auth/me` per page load |
+| `public/js/shared/date-format.js` | `VN_TIMEZONE`, `parseSafeDate`, `formatVnDate`, `formatVnDateTime`, `usToIsoDate`, `isoToUsDate`, `formatVnd` | GMT+7 (`Asia/Ho_Chi_Minh`) pinned; pure JS (Node-testable) |
+| `public/js/shared/portal-registry.js` + `functions/_lib/auth/portal-registry.js` | `PORTAL_REGISTRY`, `getPortalById`, `getPortalByPath`, `canAccessPortal`, `getAuthorizedNavPortals`, `getAuthorizedHomeCards` | Enforced 1:1 `id`/`path` parity across frontend & backend |
+| `public/js/shared/ui/modal-engine.js` | `openModal`, `openDrawer`, `mountExistingModal(el, opts)`, `closeModalByElement(el)`, `closeTopModal`, `closeAllModals`, `confirmDialog`, `getTopModalZIndex`, `getOpenModalCount` | Mounts into `#appModalRoot`; depth-based `z-index` `< 1090`; hides static modals instead of `.remove()` |
+| `public/js/shared/ui/combobox.js` | `createCombobox(inputEl, { ..., minQueryLength, loadingText, renderOption, footerAction, onNoExactMatch, onSelect(value, item) })` → `{ getValue, getLabel, getLastResults, getLastWarning, close, setValue, destroy }` | Viewport-anchored portal on `<body>`; stacked modal `z-index = activeDialogZ + 2` (`< 1090`); handles Bootstrap `.modal.show` & `.pd-modal--open` |
+| `public/js/shared/ui/tabs.js` | `initTabs(root, { onShow })`, `showTab(btnOrSelector, { onShow })` | Lightweight `bootstrap.Tab` replacement; dispatches `pd:tab:shown` |
+| `public/js/shared/ui/data-table.js` | `renderDataTable(container, options)` | Compact scannable table with metadata badges/expandable details |
+| `public/js/shared/ui/toast.js` | `showToast(message, { type, durationMs })`, `showInlineAlert(container, message, type)`, `clearInlineAlert(container)` | Renders into `#appToastRoot` (`z-index: 1100`) above stacked modals |
+| `public/js/shared/ui/form-utils.js` | `bindDataActions(root, handlers)` *(calls `fn(el, e)` for `data-action`, `data-action-change`, `data-action-input`, `data-action-keydown`)*, `bindDigitsOnly(root)`, `markRequiredFields`, `setFieldError`, `clearFormErrors`, `applyReadonlyState`, `serializeForm` | Replaces all inline `on*=` attributes & `window.*` globals |
+| `functions/_lib/http/{response,pagination,validation}.js` | Canonical JSON responses (`NO_STORE_HEADERS`, `nosniff`, `409` conflict), `COUNT(*) OVER()` pagination, input/date/enum/optimistic-lock validators | Zero inline `new Response(JSON.stringify(...))` in `functions/api/` |
+| `functions/_lib/html-escape.js` | `escapeHtml` | Single shared backend HTML escaper |
+
+**Locked All-Zeros Gate (`npm run verify:foundation` & `.githooks/pre-commit`):** `allowlist=0`, `indigo=0/0`, `bs.js=0/0`, `window.*=0/0`, `on*==0/0`, `<= 600` raw lines/file, `0` cross-portal imports, `0` circular imports.

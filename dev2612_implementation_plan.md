@@ -1,9 +1,9 @@
 # PD One-Stop Hub — Full Foundation Harmonization Master Plan (`dev2612`)
 
 > **Codebase:** `3. Cloudflare PDHub/step 44 - Production Stable`  
-> **Base Commit:** `main` @ `9013f37` (`origin/main`) — **unmodified**; current F1 + F2.1 + F2.2 work sits uncommitted in the working tree awaiting `dev/foundation` branch capture (`dev-pt-00-f2.2-baseline`).  
+> **Base Commit:** `main` @ `9013f37` (`origin/main`) — **unmodified / isolated Production baseline**.  
 > **Scope:** Harmonize all 5 existing portals (`/`, `/trainee/`, `/client/`, `/report/`, `/admin/`) onto Layer 1 Shared Core **with vertical internal modularization** **BEFORE** building `/pd/`.  
-> **Status:** Final Draft for Sign-Off — **No branches, tags, code edits, DB writes, or deployments until approved.**  
+> **Status:** **COMPLETE (Waves 0–7 Verified — `dev-pt-07-pre-pd-release-gate`)** — Ready for Manual UAT on `https://dev.pd-onestop.pages.dev` before Production promotion & Phase F3 (`/pd/`).  
 > **Companions:** [`docs/PORTAL_FEATURE_TEST_SPEC.md`](./docs/PORTAL_FEATURE_TEST_SPEC.md) | [`docs/DEV_CHECKPOINTS.md`](./docs/DEV_CHECKPOINTS.md) | [`docs/ARCHITECTURE_BOUNDARIES.md`](./docs/ARCHITECTURE_BOUNDARIES.md) | [`docs/UI_DESIGN_SYSTEM.md`](./docs/UI_DESIGN_SYSTEM.md)
 
 ---
