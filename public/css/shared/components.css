@@ -782,3 +782,340 @@ body.pd-scroll-locked {
     flex: 0 0 auto;
   }
 }
+
+/* === Canonical 3-Tier Unified Portal Shell (Tier 2 Nav + Tier 3 Main Card) === */
+.pd-shell-nav-wrap {
+  position: relative;
+  background: var(--surface-card);
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-xl);
+  box-shadow: var(--shadow-sm);
+  overflow: hidden;
+  margin-bottom: var(--space-4);
+}
+
+.pd-shell-nav-wrap::before,
+.pd-shell-nav-wrap::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 34px;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity var(--duration-fast) var(--ease-out);
+  z-index: 2;
+}
+
+.pd-shell-nav-wrap::before {
+  left: 0;
+  background: linear-gradient(to right, var(--surface-card) 15%, rgba(255, 255, 255, 0));
+}
+
+.pd-shell-nav-wrap::after {
+  right: 0;
+  background: linear-gradient(to left, var(--surface-card) 15%, rgba(255, 255, 255, 0));
+}
+
+.pd-shell-nav-wrap.has-overflow-left::before,
+.pd-shell-nav-wrap.has-overflow-right::after {
+  opacity: 1;
+}
+
+.pd-shell-nav {
+  width: 100%;
+}
+
+.pd-shell-nav-list {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 14px 6px 6px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  white-space: nowrap;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: none;
+}
+
+.pd-shell-nav-list::-webkit-scrollbar {
+  display: none;
+}
+
+.pd-shell-nav-item {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  flex: 0 0 auto;
+  min-height: var(--touch-target-min);
+  padding: 8px 14px;
+  border-radius: var(--radius-pill);
+  border: 0;
+  background: transparent;
+  color: var(--text-secondary);
+  font-family: var(--font-sans);
+  font-size: var(--text-sm);
+  font-weight: 600;
+  line-height: 1.2;
+  text-decoration: none;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color var(--duration-fast) var(--ease-out),
+    color var(--duration-fast) var(--ease-out),
+    box-shadow var(--duration-fast) var(--ease-out);
+}
+
+.pd-shell-nav-item:hover:not(.active) {
+  background: var(--surface-muted);
+  color: var(--color-navy);
+}
+
+.pd-shell-nav-item:focus-visible {
+  outline: 2px solid var(--color-gold);
+  outline-offset: 1px;
+}
+
+.pd-shell-nav-item.active {
+  background: var(--color-navy);
+  color: var(--text-inverse);
+  box-shadow: var(--shadow-xs);
+}
+
+.pd-shell-nav-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 6px;
+  border-radius: var(--radius-pill);
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1;
+  background: var(--status-warning-bg);
+  color: var(--status-warning-fg);
+  border: 1px solid var(--status-warning-bd);
+}
+
+.pd-shell-nav-item.active .pd-shell-nav-badge {
+  background: var(--color-gold);
+  color: var(--color-deep-navy);
+  border-color: transparent;
+}
+
+.pd-main-card {
+  background: var(--surface-card);
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-xl);
+  box-shadow: var(--shadow-sm);
+  padding: var(--space-5);
+}
+
+.pd-main-card-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding-bottom: var(--space-4);
+  margin-bottom: var(--space-4);
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.pd-main-card-heading {
+  min-width: 0;
+  flex: 1 1 240px;
+}
+
+.pd-main-card-title {
+  margin: 0;
+  font-size: var(--text-2xl);
+  font-weight: 700;
+  line-height: var(--leading-tight);
+  letter-spacing: var(--tracking-tight);
+  color: var(--color-deep-navy);
+}
+
+.pd-main-card-subtitle {
+  margin: var(--space-1) 0 0;
+  font-size: var(--text-sm);
+  color: var(--text-muted);
+  line-height: var(--leading-base);
+}
+
+.pd-main-card-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+/* === Unified Personal Profile View (.pd-profile-*) === */
+.pd-profile-sections {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+}
+
+.pd-profile-section {
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-lg);
+  padding: var(--space-4);
+  background: var(--surface-subtle);
+}
+
+.pd-profile-section-title {
+  margin: 0 0 var(--space-3);
+  font-size: var(--text-base);
+  font-weight: 700;
+  color: var(--color-deep-navy);
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.pd-profile-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-3) var(--space-4);
+}
+
+.pd-profile-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.pd-profile-field--full {
+  grid-column: 1 / -1;
+}
+
+.pd-profile-label {
+  font-size: var(--text-xs);
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+.pd-profile-input {
+  width: 100%;
+  min-height: var(--touch-target-min);
+  padding: 0.5rem 0.75rem;
+  font-family: var(--font-sans);
+  font-size: var(--text-sm);
+  color: var(--text-primary);
+  background: var(--surface-card);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-md);
+  box-sizing: border-box;
+  transition: border-color var(--duration-fast) var(--ease-out),
+    box-shadow var(--duration-fast) var(--ease-out);
+}
+
+.pd-profile-input:focus-visible {
+  outline: none;
+  border-color: var(--color-navy);
+  box-shadow: 0 0 0 3px rgba(0, 48, 135, 0.14);
+}
+
+.pd-profile-input:disabled,
+.pd-profile-input[readonly] {
+  background: var(--surface-muted);
+  color: var(--text-muted);
+  border-color: var(--border-default);
+  cursor: not-allowed;
+}
+
+.pd-profile-roles {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
+
+.pd-profile-note {
+  margin: var(--space-2) 0 0;
+  font-size: var(--text-xs);
+  color: var(--text-muted);
+  line-height: var(--leading-base);
+}
+
+.pd-profile-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+  margin-top: var(--space-4);
+}
+
+.pd-profile-actions .pd-btn {
+  min-height: var(--touch-target-min);
+}
+
+.pd-profile-pin-row {
+  display: flex;
+  align-items: flex-end;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.pd-profile-pin-row .pd-profile-field {
+  flex: 1 1 180px;
+  max-width: 240px;
+}
+
+.pd-profile-pin-row .pd-btn {
+  min-height: var(--touch-target-min);
+}
+
+.pd-profile-skeleton {
+  height: 160px;
+  border-radius: var(--radius-lg);
+  background: linear-gradient(90deg, var(--surface-muted) 25%, var(--border-subtle) 50%, var(--surface-muted) 75%);
+  background-size: 200% 100%;
+  animation: pdShimmer 1.4s ease infinite;
+}
+
+@keyframes pdShimmer {
+  from { background-position: 200% 0; }
+  to { background-position: -200% 0; }
+}
+
+@media (max-width: 576px) {
+  .pd-main-card {
+    padding: var(--space-4);
+    border-radius: var(--radius-lg);
+  }
+
+  .pd-main-card-title {
+    font-size: var(--text-xl);
+  }
+
+  .pd-shell-nav-list {
+    padding-right: 28px;
+  }
+
+  .pd-profile-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .pd-profile-actions {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+  }
+
+  .pd-profile-actions .pd-btn {
+    width: 100%;
+  }
+
+  .pd-profile-pin-row {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .pd-profile-pin-row .pd-profile-field {
+    max-width: none;
+  }
+}

@@ -408,6 +408,21 @@ function renderUserMenu(authData) {
     securityPinBtn?.addEventListener("click", function () {
       menu.classList.remove("show");
       btn.setAttribute("aria-expanded", "false");
+      const navEvent = new CustomEvent("pd:shell:navigate", {
+        detail: { view: "profile", focusPin: true },
+        cancelable: true
+      });
+      if (!window.dispatchEvent(navEvent)) return;
+      const shellProfileBtn = document.querySelector('[data-shell-nav-id="profile"]');
+      if (shellProfileBtn) {
+        shellProfileBtn.click();
+        setTimeout(() => {
+          const pinInput = document.querySelector("[data-profile-pin-input], #changePinInput");
+          pinInput?.scrollIntoView?.({ behavior: "smooth", block: "center" });
+          pinInput?.focus();
+        }, 100);
+        return;
+      }
       const p = window.location.pathname || "/";
       if (p.startsWith("/admin")) {
         const panel = document.getElementById("panelProfile");

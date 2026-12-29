@@ -618,4 +618,113 @@ await test("Phase 09b: service_account PIN lockout, dual-write/dual-read PIN, /a
   assert.ok(fs.readFileSync("public/js/admin/roles-rbac.js", "utf8").includes("MIỀN ĐÔNG"), "admin/roles-rbac.js must match MIỀN ĐÔNG");
 });
 
+await test("Phase 09c: PortalShell ordering/history, UnifiedProfileView service_account/EIU slot & pure VI/EN i18n", async () => {
+  const { normalizePortalNavItems, resolvePortalView } = await import("../public/js/shared/ui/portal-shell.js");
+  const { buildUnifiedProfileModel, renderUnifiedProfileMarkup } = await import("../public/js/shared/ui/unified-profile.js");
+
+  // 1. normalizePortalNavItems always locks Home first and Profile last
+  const outOfOrder = normalizePortalNavItems([
+    { id: "profile", label: "Profile" },
+    { id: "sections", label: "Classes" },
+    { id: "roles", label: "Roles" },
+    { id: "home", label: "Home" }
+  ]);
+  assert.equal(outOfOrder[0].id, "home");
+  assert.equal(outOfOrder[0].href, "/");
+  assert.equal(outOfOrder[1].id, "sections");
+  assert.equal(outOfOrder[2].id, "roles");
+  assert.equal(outOfOrder[outOfOrder.length - 1].id, "profile");
+
+  const missingAnchors = normalizePortalNavItems([{ id: "trainees", label: "Trainees" }]);
+  assert.deepEqual(missingAnchors.map((i) => i.id), ["home", "trainees", "profile"]);
+
+  // 2. resolvePortalView validates against validViews and falls back cleanly
+  assert.equal(
+    resolvePortalView("?view=profile&foo=1", { defaultView: "classes", validViews: ["classes", "roles", "profile"] }),
+    "profile"
+  );
+  assert.equal(
+    resolvePortalView("?view=invalid", { defaultView: "classes", validViews: ["classes", "roles", "profile"] }),
+    "classes"
+  );
+  assert.equal(
+    resolvePortalView("", { defaultView: "classes", validViews: ["classes", "roles", "profile"] }),
+    "classes"
+  );
+
+  // 3. UnifiedProfileView hides PIN form for service_account and shows it for person
+  const svcData = {
+    email: "eoffice2@eiu.edu.vn",
+    fullName: "EIU Central Hub",
+    accountType: "service_account",
+    isServiceAccount: true,
+    canChangePin: false,
+    roles: ["super_user"],
+    rbacScope: {
+      companyId: "EIU",
+      companyName: "Eastern International University",
+      clientScope: { departments: ["T0001"] },
+      resolvedDepartments: [{ id: "T0001", name: "Office of Community Engagement" }]
+    }
+  };
+  const svcModel = buildUnifiedProfileModel(svcData, { enableEiuAcademicFields: false, lang: "vi" });
+  assert.equal(svcModel.showPinSection, false);
+  const svcHtml = renderUnifiedProfileMarkup(svcData, { enableEiuAcademicFields: false, lang: "vi" });
+  assert.ok(!svcHtml.includes("data-profile-pin-form"), "service_account must NOT render PIN form");
+  assert.ok(!svcHtml.includes("data-profile-pin-input"), "service_account must NOT render PIN input");
+  assert.ok(svcHtml.includes("data-profile-pin-disabled"), "service_account must show disabled notice");
+  assert.ok(svcHtml.includes("Office of Community Engagement") && !svcHtml.includes("T0001"), "RBAC ScopeBadge must resolve T0001");
+
+  const personData = {
+    email: "student@eiu.edu.vn",
+    fullName: "Nguyen Van A",
+    accountType: "person",
+    isServiceAccount: false,
+    canChangePin: true,
+    roles: ["trainee"]
+  };
+  const personHtmlNoSlot = renderUnifiedProfileMarkup(personData, { enableEiuAcademicFields: false, lang: "vi" });
+  assert.ok(personHtmlNoSlot.includes("data-profile-pin-form"), "person must render PIN form");
+  assert.ok(!personHtmlNoSlot.includes('data-slot="eiu-academic"'), "slot must be hidden when disabled");
+
+  const personHtmlWithSlot = renderUnifiedProfileMarkup(personData, { enableEiuAcademicFields: true, lang: "vi" });
+  assert.ok(personHtmlWithSlot.includes('data-slot="eiu-academic"'), "EIU academic slot must render when enabled for @eiu.edu.vn");
+
+  const extHtmlWithSlot = renderUnifiedProfileMarkup({ ...personData, email: "rep@jakob.vn" }, { enableEiuAcademicFields: true, lang: "vi" });
+  assert.ok(!extHtmlWithSlot.includes('data-slot="eiu-academic"'), "EIU academic slot must NOT render for non-EIU emails");
+
+  // 4. Pure VI/EN contract on all new shell.* and profile.* keys (no " / ", no leaked EN labels in VI)
+  const i18nSrc = fs.readFileSync("public/js/shared/i18n.js", "utf8");
+  const viBlock = i18nSrc.match(/\bvi:\s*\{([\s\S]*?)\n\s*\},\s*\n\s*en:/)?.[1] || "";
+  const enBlock = i18nSrc.match(/\ben:\s*\{([\s\S]*?)\n\s*\}\s*\n\s*\}/)?.[1] || "";
+  const parseNewKeys = (block) =>
+    [...block.matchAll(/"((?:shell|profile)\.[^"]+)":\s*"([^"]*)"/g)].map((m) => [m[1], m[2]]);
+  const viNew = new Map(parseNewKeys(viBlock));
+  const enNew = new Map(parseNewKeys(enBlock));
+  assert.ok(viNew.size >= 40, `Expected >= 40 new shell/profile VI keys, got ${viNew.size}`);
+  assert.deepEqual([...viNew.keys()].filter((k) => !enNew.has(k)), [], "Missing EN keys for shell/profile");
+  assert.deepEqual([...enNew.keys()].filter((k) => !viNew.has(k)), [], "Missing VI keys for shell/profile");
+  const bannedEnInVi = ["Gender", "Phone", "Organization", "Save Changes", "Cancel", "Change PIN", "Logged in as:"];
+  for (const [k, v] of viNew.entries()) {
+    assert.ok(!v.includes(" / "), `VI key ${k} contains slash-concatenated bilingual text: ${v}`);
+    for (const word of bannedEnInVi) {
+      assert.ok(!v.includes(word), `VI key ${k} leaked English label "${word}": ${v}`);
+    }
+  }
+  for (const [k, v] of enNew.entries()) {
+    assert.ok(!v.includes(" / "), `EN key ${k} contains slash-concatenated bilingual text: ${v}`);
+  }
+
+  // 5. Switcher & CSS primitive invariants
+  const switcherSrc = fs.readFileSync("public/portal-switcher.js", "utf8");
+  assert.ok(switcherSrc.includes('new CustomEvent("pd:shell:navigate"'), "portal-switcher must dispatch pd:shell:navigate");
+  assert.ok(switcherSrc.includes('[data-shell-nav-id="profile"]'), "portal-switcher must support shell profile button");
+  assert.ok(switcherSrc.includes('document.getElementById("profileBtn")?.click()'), "portal-switcher must preserve legacy #profileBtn fallback");
+
+  const cssSrc = fs.readFileSync("public/css/shared/components.css", "utf8");
+  for (const cls of [".pd-shell-nav-wrap", ".has-overflow-right::after", ".pd-main-card", ".pd-profile-actions"]) {
+    assert.ok(cssSrc.includes(cls), `components.css missing ${cls}`);
+  }
+});
+
 console.log(`\nResult: ${passed} passed, 0 failed.`);

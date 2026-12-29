@@ -46,3 +46,4 @@ HYBRID_*.md
 DEPLOY_NOTES*.txt
 *.cjs
 *.sql
+!sql_migrations/*.sql
