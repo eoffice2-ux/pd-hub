@@ -43,6 +43,7 @@ import {
 } from "./inquiry.js";
 import {
   loadTraineesData,
+  renderTraineesView,
   setEiuTypeFilter,
   selectSchoolCard,
   filterTraineesTable,
@@ -55,6 +56,9 @@ applyI18n();
 onLangChange(() => {
   if (typeof state.clientIsEiu === "boolean") {
     updateClientPortalTitle(state.clientIsEiu);
+  }
+  if (state.cachedTraineesPayload) {
+    renderTraineesView();
   }
 });
 

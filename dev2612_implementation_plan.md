@@ -3,7 +3,7 @@
 > **Codebase:** `3. Cloudflare PDHub/step 44 - Production Stable`  
 > **Base Commit:** `main` @ `9013f37` (`origin/main`) — **unmodified / isolated Production baseline**.  
 > **Scope:** Harmonize all 5 existing portals (`/`, `/trainee/`, `/client/`, `/report/`, `/admin/`) onto Layer 1 Shared Core **with vertical internal modularization** **BEFORE** building `/pd/`.  
-> **Status:** **Waves 0–7 & Phase 8 (`dev-pt-08a` → `08e`) ALL VERIFIED** — Ready for final 1-minute iPhone spot-check on `https://dev.pd-onestop.pages.dev` (`08e9159c`) before Production promotion & Phase F3 (`/pd/`).  
+> **Status:** **Waves 0–7, Phase 8 (`08a`–`08e`) & `09a` VERIFIED** — Running sequential Phase 9 (`dev-pt-09a` → `09f`) on `dev/foundation` before Production promotion (`main == 9013f37` untouched).  
 > **Companions:** [`docs/PORTAL_FEATURE_TEST_SPEC.md`](./docs/PORTAL_FEATURE_TEST_SPEC.md) | [`docs/DEV_CHECKPOINTS.md`](./docs/DEV_CHECKPOINTS.md) | [`docs/ARCHITECTURE_BOUNDARIES.md`](./docs/ARCHITECTURE_BOUNDARIES.md) | [`docs/UI_DESIGN_SYSTEM.md`](./docs/UI_DESIGN_SYSTEM.md)
 
 ---
@@ -142,3 +142,32 @@ Follows the 5-Agent Parallel Pre-Human-UAT Audit on `dev/foundation` @ `da8e627`
 2. **Client Update Column Allowlist Rewrite:** Replace column denylist with explicit editable-column allowlist in `functions/api/client/profile/update.js` and `functions/api/client/inquiry/update.js` (pending live Postgres schema verification).
 3. **Secondary Mobile Touch-Target Polish:** Minor `34–42px` secondary body/modal buttons and inputs on `375×812` across `/admin/`, `/report`, and `/trainee/`.
 4. **Google Fonts Weight Trimming:** Trim unused `Be Vietnam Pro` italic/extra weights (~180 KB across ~11 `.woff2` files).
+
+---
+
+## 7. Phase 9 — Unified Portal Shell, Unified Profile & UI/UX Hardening (`dev-pt-09a` → `09f`)
+
+### 7.1 Locked Decisions & Architectural Refinements
+1. **Live Schema Check (`DIRECT_DB_URL`):** Read-only `\d+` + `v_active_trainees` delta counts run at Pre-Flight Step 0 of `dev-pt-09b`.
+2. **Client Portal Nav (5 items):** `Trang chủ` → `Học viên` → `Yêu cầu` → `Doanh nghiệp` → `Hồ sơ` (rename `Cá nhân` → `Hồ sơ`).
+3. **KPI Isolation (`v_active_trainees`):** **Option A** — `account_type = 'person'` AND `>= 1` row in `pdc_section attendee`.
+4. **Canonical PIN Storage:** Dual-write helper targeting `public."pdc_trainee general profile"."trainee pin"` + syncing `pdc_user_roles."pin number"` (if present), dual-read fallback on verify, block PIN change for `service_account` (`eoffice2@eiu.edu.vn`). Reuse helper in `/api/profile`, `/api/auth/set-pin.js`, and `/api/trainee/pin/set.js` in `09b`.
+5. **Release Isolation:** Keep `main` (`9013f37`) untouched until `dev-pt-09f` passes full QA/UAT.
+6. **Refinements:** `UnifiedProfileView` provides EIU dept/disambiguation slot reused directly by `/trainee/` in `09e`; `.pd-shell-nav-wrap` adds right-edge scroll fade on `375px` mobile.
+
+| Milestone Tag | Scope | Status |
+| :--- | :--- | :--- |
+| **`dev-pt-09a-combobox-badge-i18n-fixes`** | Combobox strict No-Overlap (`computeMenuPosition`) + mobile focus scroll, Layer 1 `scope-badge.js` + `setting_school_office` lookup (`T0001`, 1 colon, no `•`), `vi["admin.title"]` `"Quản Trị PD Hub"`, `"Wi-Fi Whitelist"`, `client/trainees.js` `t()` wiring | `[x]` Verified (`52/52` Tier 2, Auditor PASS) |
+| **`dev-pt-09b-db-unified-profile-kpi`** | Pre-flight `\d+` + delta count, `account_type` + `v_active_trainees`, remove hardcoded `eoffice2` Student, KPI isolation (`client-repo`/`pending-org-repo`), `/api/profile`, shared dual-write PIN helper (`auth/set-pin.js`, `trainee/pin/set.js`) | `[ ]` Pending `proceed` + `DIRECT_DB_URL` |
+| **`dev-pt-09c-shared-shell-primitives`** | Layer 1 `ui/portal-shell.js` (`Home`-first, `Profile`-last, `?view=`/`popstate`), `ui/unified-profile.js` (with EIU slot), `.pd-shell-nav-wrap` mobile scroll fade, `portal-switcher.js` alignment | `[ ]` Pending |
+| **`dev-pt-09d-report-shell-page-first`** | `/report` → 3-Tier Unified Shell + Page-First (`Phân quyền`, `Wi-Fi Whitelist`, `Hồ sơ`) + remove `#profileBtn` | `[ ]` Pending |
+| **`dev-pt-09e-admin-client-trainee-shell`** | `/admin/`, `/client/`, `/trainee/` → 3-Tier Unified Shell + `UnifiedProfileView` (incl. `/trainee/` EIU slot) + remove Admin `#profileBtn` | `[ ]` Pending |
+| **`dev-pt-09f-contract-tests-governance`** | 5 Tier 2 UI/UX & Data Contracts + `GEMINI.md` / `PROJECT_STANDARDS.md` `UI/UX Invariants` governance update | `[ ]` Pending |
+
+### 7.2 Milestone `dev-pt-09a-combobox-badge-i18n-fixes` Checklist
+- [x] `public/js/shared/ui/combobox.js`: `computeMenuPosition()` strict No-Overlap math + mobile focus scroll + `repositionTimer` cleanup.
+- [x] `functions/_lib/repos/client-repo.js`: Parameterized `setting_school_office` lookup returning `clientInfo.resolvedDepartments`.
+- [x] `public/js/shared/ui/scope-badge.js` + `public/css/shared/components.css`: Dedicated `.pd-scope-badge-row`/`.pd-scope-pill` (no `•`, 1 colon, contextual EIU vs non-EIU label).
+- [x] `public/js/client/trainees.js` + `public/js/client/main.js` + `public/js/shared/i18n-client.js`: Replace inline scope badge, wire 29 VI/EN keys, re-render on `onLangChange`.
+- [x] `public/js/shared/i18n-admin.js` + `public/admin/index.html` (`"Quản Trị PD Hub"`), `public/js/shared/i18n-report.js` + `public/report.html` (`"Wi-Fi Whitelist"`), plus short-nav keys.
+- [x] `test-script/test-foundation-adapters.mjs` (`10/10`) & `test-script/test-foundation-tier2.mjs` (`09a-1..3`, `52/52`).

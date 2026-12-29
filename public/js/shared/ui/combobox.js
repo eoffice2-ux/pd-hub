@@ -30,6 +30,57 @@ export function renderBilingualOrgOption(item, idx, { lang = "vi", showId = fals
   </li>`;
 }
 
+/**
+ * Pure geometry helper enforcing strict No-Overlap with inputRect under visualViewport.
+ * Never clamps top downward across [inputRect.top, inputRect.bottom]; caps maxHeight strictly to avail.
+ */
+export function computeMenuPosition(inputRect, viewport = {}, menuContentHeight = 0, opts = {}) {
+  const vvTop = Number.isFinite(viewport?.vvTop) ? viewport.vvTop : 0;
+  const vvLeft = Number.isFinite(viewport?.vvLeft) ? viewport.vvLeft : 0;
+  const vvHeight = Number.isFinite(viewport?.vvHeight) ? viewport.vvHeight : 800;
+  const vvWidth = Number.isFinite(viewport?.vvWidth) ? viewport.vvWidth : 375;
+  const vvBottom = vvTop + vvHeight;
+
+  const margin = opts.margin ?? 8;
+  const gap = opts.gap ?? 4;
+  const maxCap = opts.maxCap ?? 260;
+  const preferBelowThreshold = opts.preferBelowThreshold ?? 140;
+
+  const rectTop = Number(inputRect?.top ?? 0);
+  const rectBottom = Number(inputRect?.bottom ?? rectTop);
+  const rectLeft = Number(inputRect?.left ?? margin);
+  const rectWidth = Number(inputRect?.width ?? 180);
+
+  const spaceBelow = Math.max(0, Math.floor(vvBottom - margin - (rectBottom + gap)));
+  const spaceAbove = Math.max(0, Math.floor((rectTop - gap) - (vvTop + margin)));
+  const openUp = spaceBelow < preferBelowThreshold && spaceAbove > spaceBelow;
+
+  const avail = openUp ? spaceAbove : spaceBelow;
+  const maxHeight = Math.min(maxCap, avail);
+  const rawContent = Math.max(0, Math.ceil(Number(menuContentHeight) || 0));
+  const renderedH = Math.min(maxHeight, rawContent > 0 ? rawContent : maxHeight);
+
+  const maxMenuWidth = Math.max(120, vvWidth - margin * 2);
+  const width = Math.round(Math.min(maxMenuWidth, Math.max(180, rectWidth)));
+  const left = Math.round(
+    Math.max(vvLeft + margin, Math.min(rectLeft, vvLeft + vvWidth - margin - width))
+  );
+
+  // Strict No-Overlap: never force top downward across inputRect when space above is tight
+  const top = openUp
+    ? Math.round(rectTop - gap - renderedH)
+    : Math.round(rectBottom + gap);
+
+  return {
+    top,
+    left,
+    width,
+    maxHeight,
+    openUp,
+    hidden: maxHeight < 24
+  };
+}
+
 let comboSeq = 0;
 
 export function createCombobox(inputEl, options = {}) {
@@ -64,6 +115,7 @@ export function createCombobox(inputEl, options = {}) {
   let isOpen = false;
   let vvAttached = false;
   let debounceTimer = null;
+  let repositionTimer = null;
   let querySeq = 0;
 
   if (placeholder) inputEl.setAttribute("placeholder", placeholder);
@@ -88,17 +140,12 @@ export function createCombobox(inputEl, options = {}) {
     if (!isOpen) return;
     const rect = inputEl.getBoundingClientRect();
     const vv = window.visualViewport;
-    const vvTop = vv ? vv.offsetTop : 0;
-    const vvLeft = vv ? vv.offsetLeft : 0;
-    const vvHeight = vv ? vv.height : window.innerHeight;
-    const vvWidth = vv ? vv.width : window.innerWidth;
-    const vvBottom = vvTop + vvHeight;
-    const margin = 8;
-    const gap = 4;
-
-    const spaceBelow = Math.max(0, vvBottom - rect.bottom - gap - margin);
-    const spaceAbove = Math.max(0, rect.top - vvTop - gap - margin);
-    const openUp = spaceBelow < 160 && spaceAbove > spaceBelow;
+    const viewport = {
+      vvTop: vv ? vv.offsetTop : 0,
+      vvLeft: vv ? vv.offsetLeft : 0,
+      vvHeight: vv ? vv.height : window.innerHeight,
+      vvWidth: vv ? vv.width : window.innerWidth
+    };
 
     const inModal = isInsideModal();
     menuEl.classList.toggle("pd-combobox-menu--modal", inModal);
@@ -113,26 +160,14 @@ export function createCombobox(inputEl, options = {}) {
       menuEl.style.zIndex = "";
     }
 
-    const maxMenuWidth = Math.max(120, vvWidth - margin * 2);
-    const width = Math.min(maxMenuWidth, Math.max(180, rect.width));
-    const clampedLeft = Math.max(
-      vvLeft + margin,
-      Math.min(rect.left, vvLeft + vvWidth - margin - width)
-    );
-    menuEl.style.left = `${Math.round(clampedLeft)}px`;
-    menuEl.style.width = `${Math.round(width)}px`;
-
-    const avail = openUp ? spaceAbove : spaceBelow;
-    const maxH = Math.min(260, Math.max(48, Math.floor(avail)));
-    menuEl.style.maxHeight = `${maxH}px`;
+    const contentH = menuEl.scrollHeight ? menuEl.scrollHeight + 2 : 0;
+    const pos = computeMenuPosition(rect, viewport, contentH);
     menuEl.style.bottom = "auto";
-
-    if (openUp) {
-      const menuH = Math.min(maxH, menuEl.scrollHeight || maxH);
-      menuEl.style.top = `${Math.round(Math.max(vvTop + margin, rect.top - gap - menuH))}px`;
-    } else {
-      menuEl.style.top = `${Math.round(Math.max(vvTop + margin, rect.bottom + gap))}px`;
-    }
+    menuEl.style.top = `${pos.top}px`;
+    menuEl.style.left = `${pos.left}px`;
+    menuEl.style.width = `${pos.width}px`;
+    menuEl.style.maxHeight = `${pos.maxHeight}px`;
+    menuEl.style.visibility = pos.hidden ? "hidden" : "";
   }
 
   function renderMenu(list, query = "", warning = "") {
@@ -215,10 +250,15 @@ export function createCombobox(inputEl, options = {}) {
       clearTimeout(debounceTimer);
       debounceTimer = null;
     }
+    if (repositionTimer) {
+      clearTimeout(repositionTimer);
+      repositionTimer = null;
+    }
     detachViewportListeners();
     if (!isOpen) return;
     isOpen = false;
     menuEl.hidden = true;
+    menuEl.style.visibility = "";
     activeIndex = -1;
     inputEl.setAttribute("aria-expanded", "false");
   }
@@ -306,6 +346,20 @@ export function createCombobox(inputEl, options = {}) {
   };
 
   const onFocus = () => {
+    const vv = window.visualViewport;
+    const vvBottom = (vv ? vv.offsetTop : 0) + (vv ? vv.height : window.innerHeight);
+    const isMobile = window.innerWidth <= 768 || (vv && vv.height < 650);
+    if (isMobile) {
+      const rect = inputEl.getBoundingClientRect();
+      if (vvBottom - rect.bottom < 180) {
+        try { inputEl.scrollIntoView({ block: "nearest", inline: "nearest" }); } catch (_) {}
+      }
+      if (repositionTimer) clearTimeout(repositionTimer);
+      repositionTimer = setTimeout(() => {
+        repositionTimer = null;
+        if (isOpen) positionMenu();
+      }, 150);
+    }
     if (String(inputEl.value || "").trim().length < minQueryLength) return;
     openMenu();
     runQuery(inputEl.value).catch(() => {
@@ -406,6 +460,7 @@ export function createCombobox(inputEl, options = {}) {
     },
     destroy: () => {
       if (debounceTimer) clearTimeout(debounceTimer);
+      if (repositionTimer) clearTimeout(repositionTimer);
       detachViewportListeners();
       inputEl.removeEventListener("input", onInput);
       inputEl.removeEventListener("focus", onFocus);

@@ -7,7 +7,8 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import { createApiClient, ApiError } from "../public/js/shared/api-client.js";
 import { mountExistingModal, closeModalByElement, getTopModalZIndex } from "../public/js/shared/ui/modal-engine.js";
-import { createCombobox, renderBilingualOrgOption } from "../public/js/shared/ui/combobox.js";
+import { createCombobox, renderBilingualOrgOption, computeMenuPosition } from "../public/js/shared/ui/combobox.js";
+import { renderScopeBadge } from "../public/js/shared/ui/scope-badge.js";
 import { initTabs, showTab } from "../public/js/shared/ui/tabs.js";
 import { bindDataActions, bindDigitsOnly } from "../public/js/shared/ui/form-utils.js";
 import { escapeHtml } from "../functions/_lib/html-escape.js";
@@ -458,6 +459,78 @@ await test("Phase 08e: hide hex IDs, visualViewport combobox clamp, :focus-visib
   const i18nRpt = fs.readFileSync("public/js/shared/i18n-report.js", "utf8");
   assert.ok(i18nRpt.includes('"report.btn.checkin_link": "QR Điểm danh"'), "VI report button must be QR Điểm danh");
   assert.ok(i18nRpt.includes('"report.btn.checkin_link": "Check-in QR"'), "EN report button must be Check-in QR");
+});
+
+await test("Phase 09a: computeMenuPosition no-overlap, ScopeBadge resolution & full VI/EN i18n parity", () => {
+  // 1. No-Overlap combobox math across 5 extreme iOS visualViewport cases
+  const vp = { vvTop: 0, vvLeft: 0, vvHeight: 360, vvWidth: 375 };
+  // Normal below
+  const c1 = computeMenuPosition({ top: 60, bottom: 100, left: 16, width: 343 }, vp, 180);
+  assert.equal(c1.openUp, false);
+  assert.ok(c1.top >= 100 && c1.top + Math.min(c1.maxHeight, 180) <= 352);
+  // Tight below -> flips above
+  const c2 = computeMenuPosition({ top: 280, bottom: 320, left: 16, width: 343 }, vp, 180);
+  assert.equal(c2.openUp, true);
+  assert.ok(c2.top + Math.min(c2.maxHeight, 180) <= 280, `Flip-up overlapped input: top=${c2.top} h=${c2.maxHeight}`);
+  // Very tight above (avail = 30px) -> must cap strictly to 30px, NEVER force 48px over input
+  const c3 = computeMenuPosition({ top: 42, bottom: 340, left: 16, width: 343 }, vp, 180);
+  assert.equal(c3.openUp, true);
+  assert.equal(c3.maxHeight, 30, `Must cap strictly to avail=30, got ${c3.maxHeight}`);
+  assert.ok(c3.top + c3.maxHeight <= 42, `Tight above overlapped input: top=${c3.top} h=${c3.maxHeight}`);
+  // Extremely cramped (avail = 10px) -> hidden: true, zero overlap
+  const c4 = computeMenuPosition({ top: 22, bottom: 350, left: 16, width: 343 }, vp, 180);
+  assert.equal(c4.hidden, true, "Must hide menu when avail < 24px instead of overlapping input");
+  // Input scrolled slightly above vvTop -> spaceBelow still clean, never overlaps input
+  const c5 = computeMenuPosition({ top: -10, bottom: 30, left: 16, width: 343 }, vp, 180);
+  assert.equal(c5.openUp, false);
+  assert.ok(c5.top >= 30, `Scrolled-above input overlapped: top=${c5.top}`);
+
+  // 2. ScopeBadge resolution (EIU, non-EIU, EN, empty)
+  const eiuHtml = renderScopeBadge({
+    isEiu: true,
+    clientScope: { departments: ["T0001"], traineeTypes: ["Staff"] },
+    resolvedDepartments: [{ id: "T0001", name: "Becamex Business School" }],
+    lang: "vi"
+  });
+  assert.ok(eiuHtml.includes("Becamex Business School") && !eiuHtml.includes("T0001"), "Must resolve T0001");
+  assert.ok(eiuHtml.includes("Khoa/Đơn vị:") && !eiuHtml.includes("•"), "EIU uses Khoa/Đơn vị with no bullet");
+  const corpHtml = renderScopeBadge({
+    isEiu: false,
+    clientScope: { departments: ["T0001"], traineeTypes: ["Industry"] },
+    resolvedDepartments: [{ id: "T0001", name: "Phòng Đào tạo Doanh nghiệp" }],
+    lang: "vi"
+  });
+  assert.ok(corpHtml.includes("Đơn vị:") && !corpHtml.includes("Khoa/Đơn vị"), "Non-EIU must not show Khoa/Đơn vị");
+  const pills = corpHtml.match(/<span class="pd-scope-pill">[\s\S]*?<\/span>/g) || [];
+  assert.equal(pills.length, 2);
+  for (const p of pills) {
+    assert.equal((p.match(/:/g) || []).length, 1, `Pill must have exactly 1 colon: ${p}`);
+  }
+  const enHtml = renderScopeBadge({
+    isEiu: false,
+    clientScope: { departments: ["T0001"] },
+    resolvedDepartments: [{ id: "T0001", name: "Corporate Training" }],
+    lang: "en"
+  });
+  assert.ok(enHtml.includes("Unit:") && enHtml.includes("Corporate Training"));
+  assert.equal(renderScopeBadge({ isEiu: false, clientScope: null }), "");
+
+  // 3. VI/EN key parity across all 6 i18n dictionaries + title/spelling rules
+  const dictFiles = ["i18n.js", "i18n-home.js", "i18n-client.js", "i18n-trainee.js", "i18n-admin.js", "i18n-report.js"];
+  for (const f of dictFiles) {
+    const src = fs.readFileSync(`public/js/shared/${f}`, "utf8");
+    const viBlock = src.match(/\bvi:\s*\{([\s\S]*?)\n\s*\},\s*\n\s*en:/)?.[1] || "";
+    const enBlock = src.match(/\ben:\s*\{([\s\S]*?)\n\s*\}\s*\n\s*\}/)?.[1] || "";
+    const viKeys = new Set([...viBlock.matchAll(/"([^"]+)":/g)].map((m) => m[1]));
+    const enKeys = new Set([...enBlock.matchAll(/"([^"]+)":/g)].map((m) => m[1]));
+    assert.deepEqual([...viKeys].filter((k) => !enKeys.has(k)), [], `${f} missing EN keys`);
+    assert.deepEqual([...enKeys].filter((k) => !viKeys.has(k)), [], `${f} missing VI keys`);
+  }
+  const i18nAdm = fs.readFileSync("public/js/shared/i18n-admin.js", "utf8");
+  const i18nRpt = fs.readFileSync("public/js/shared/i18n-report.js", "utf8");
+  assert.ok(i18nAdm.includes('"admin.title": "Quản Trị PD Hub"'), "VI admin.title must be Quản Trị PD Hub");
+  assert.ok(i18nAdm.includes('"admin.title": "PD Hub Admin"'), "EN admin.title must stay PD Hub Admin");
+  assert.ok(i18nRpt.includes('"report.btn.ip_whitelist": "Wi-Fi Whitelist"'), "report Wi-Fi Whitelist spelling required");
 });
 
 console.log(`\nResult: ${passed} passed, 0 failed.`);

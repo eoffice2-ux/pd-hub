@@ -203,6 +203,36 @@ export async function getClientTraineesPsql(env, email, options = {}) {
 
   const { clientId, clientNameVn, clientNameEn, isEiu, clientScope } = context;
 
+  // 0. Resolve department IDs (e.g. T0001) to human-readable names (sequential on shared pg.Client)
+  let resolvedDepartments = [];
+  if (Array.isArray(clientScope?.departments) && clientScope.departments.length > 0) {
+    const rawDepts = clientScope.departments.map((d) => String(d || "").trim()).filter(Boolean);
+    const lowDepts = rawDepts.map((d) => d.toLowerCase());
+    const lookup = new Map();
+    try {
+      const deptRes = await queryPostgres(
+        env,
+        `SELECT id::text AS id, name::text AS name, school_office_type::text AS school_office_type
+         FROM public.setting_school_office
+         WHERE LOWER(TRIM(id::text)) = ANY($1::text[])
+            OR LOWER(TRIM(name::text)) = ANY($1::text[])`,
+        [lowDepts]
+      );
+      (deptRes.rows || []).forEach((row) => {
+        const entry = {
+          id: String(row.id || "").trim(),
+          name: String(row.name || row.id || "").trim(),
+          type: String(row.school_office_type || "").trim()
+        };
+        if (entry.id) lookup.set(entry.id.toLowerCase(), entry);
+        if (entry.name) lookup.set(entry.name.toLowerCase(), entry);
+      });
+    } catch (err) {
+      console.warn("client-repo resolvedDepartments lookup note:", err?.message || err);
+    }
+    resolvedDepartments = rawDepts.map((raw) => lookup.get(raw.toLowerCase()) || { id: raw, name: raw, type: "" });
+  }
+
   // 1. Fetch Trainees
   let traineesSql = "";
   let traineesParams = [];
@@ -665,7 +695,8 @@ export async function getClientTraineesPsql(env, email, options = {}) {
       clientNameVn,
       clientNameEn,
       isEiu,
-      clientScope
+      clientScope,
+      resolvedDepartments
     },
     summary: {
       totalTrainees: trainees.length,

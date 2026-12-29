@@ -7,7 +7,8 @@
 import { escapeHtml, safeHttpUrl } from "/js/shared/dom.js";
 import { formatVnDate } from "/js/shared/date-format.js";
 import { mountExistingModal } from "/js/shared/ui/modal-engine.js";
-import { t } from "/js/shared/i18n.js";
+import { renderScopeBadge } from "/js/shared/ui/scope-badge.js";
+import { t, getLang } from "/js/shared/i18n.js";
 import {
   state,
   clientApi,
@@ -23,7 +24,7 @@ export async function loadTraineesData() {
     container.innerHTML = `
       <div class="text-center p-4">
         <div class="spinner-border text-primary" role="status"></div>
-        <p class="mt-2 text-muted">Đang tải danh sách học viên & lịch sử đào tạo...</p>
+        <p class="mt-2 text-muted">${escapeHtml(t("client.trainees.loading"))}</p>
       </div>
     `;
   }
@@ -34,7 +35,7 @@ export async function loadTraineesData() {
     renderTraineesView();
   } catch (err) {
     if (container && !state.cachedTraineesPayload) {
-      container.innerHTML = `<div class="alert alert-danger">Không thể tải danh sách học viên: ${escapeHtml(err.message)}</div>`;
+      container.innerHTML = `<div class="alert alert-danger">${escapeHtml(t("client.trainees.load_error"))}${escapeHtml(err.message)}</div>`;
     }
     if (!state.cachedTraineesPayload) showAlert(err.message, t("common.load_error"));
   }
@@ -62,30 +63,14 @@ export function renderTraineesView() {
 
   const subtitle = document.getElementById("traineesSubtitle");
   if (subtitle) {
-    const orgLabel = clientInfo.clientNameVn || clientInfo.clientId || "Doanh nghiệp";
-    const scopeParts = [];
-    if (clientInfo.clientScope) {
-      const sc = clientInfo.clientScope;
-      if (Array.isArray(sc.departments) && sc.departments.length > 0) {
-        scopeParts.push(`Khoa/Đơn vị: <b>${escapeHtml(sc.departments.join(", "))}</b>`);
-      }
-      const types = Array.isArray(sc.traineeTypes)
-        ? sc.traineeTypes
-        : (sc.traineeType && sc.traineeType.toLowerCase() !== "all" ? [sc.traineeType] : []);
-      if (types.length > 0 && types.length < 3) {
-        const typeLabels = types.map((tp) => {
-          const low = String(tp).toLowerCase();
-          if (low === "staff") return "Cán bộ / Giảng viên";
-          if (low === "student") return "Sinh viên";
-          return "Doanh nghiệp (Industry)";
-        });
-        scopeParts.push(`Đối tượng: <b>${escapeHtml(typeLabels.join(", "))}</b>`);
-      }
-    }
-    const scopeStr = scopeParts.length > 0
-      ? ` &nbsp;•&nbsp; <span class="badge bg-primary-subtle text-primary border border-primary-subtle"><i class="fas fa-filter me-1"></i>Phạm vi báo cáo: ${scopeParts.join(" | ")}</span>`
-      : "";
-    subtitle.innerHTML = `${escapeHtml(orgLabel)} | Quản lý học viên, tỷ lệ điểm danh & khảo sát${scopeStr}`;
+    const orgLabel = clientInfo.clientNameVn || clientInfo.clientId || t("client.trainees.default_org");
+    const scopeHtml = renderScopeBadge({
+      isEiu,
+      clientScope: clientInfo.clientScope,
+      resolvedDepartments: clientInfo.resolvedDepartments || [],
+      lang: getLang()
+    });
+    subtitle.innerHTML = `<span>${escapeHtml(orgLabel)} | ${escapeHtml(t("client.trainees.subtitle_desc"))}</span>${scopeHtml}`;
   }
 
   state.clientIsEiu = isEiu;
@@ -210,7 +195,7 @@ export function filterTraineesTable() {
   document.getElementById("kpiTotalEnrollments").innerText = filtEnrollments;
   document.getElementById("kpiAvgAttendance").innerText = filtTotalSlots > 0 ? `${Math.round((filtCheckedSlots / filtTotalSlots) * 100)}%` : "—";
   document.getElementById("kpiAvgSurvey").innerText = filtSurveysReq > 0 ? `${Math.round((filtSurveysSub / filtSurveysReq) * 100)}%` : "—";
-  document.getElementById("traineeCountLabel").innerText = `Đang hiển thị: ${filtered.length} / ${trainees.length} học viên`;
+  document.getElementById("traineeCountLabel").innerText = t("client.trainees.showing_count", { shown: filtered.length, total: trainees.length });
 
   renderTraineesTable(filtered);
 }
@@ -219,7 +204,7 @@ export function renderTraineesTable(list) {
   const container = document.getElementById("traineesTableContainer");
   if (!container) return;
   if (!list || list.length === 0) {
-    container.innerHTML = `<div class="alert alert-warning text-center py-4">Không tìm thấy học viên nào phù hợp với bộ lọc hiện tại.</div>`;
+    container.innerHTML = `<div class="alert alert-warning text-center py-4">${escapeHtml(t("client.trainees.empty_filtered"))}</div>`;
     return;
   }
 
@@ -273,7 +258,7 @@ export function renderTraineesTable(list) {
         <td>${survBadge}</td>
         <td class="text-end">
           <button type="button" class="btn btn-sm btn-outline-primary fw-bold" data-action="view-trainee" data-email="${escapeHtml(tr.email)}">
-            <i class="fas fa-eye me-1"></i> Chi tiết
+            <i class="fas fa-eye me-1"></i> ${escapeHtml(t("client.trainees.btn_detail"))}
           </button>
         </td>
       </tr>
@@ -286,11 +271,11 @@ export function renderTraineesTable(list) {
       <thead class="table-light">
         <tr>
           <th>${t("client.lbl.trainee_email")}</th>
-          ${isEiu ? "<th>Loại (Type)</th><th>Khoa / Phòng ban</th>" : "<th>Chức vụ / Vị trí</th>"}
-          <th class="text-center">Số Lớp</th>
-          <th>Điểm Danh (Check-in)</th>
-          <th>Khảo Sát</th>
-          <th class="text-end">Thao tác</th>
+          ${isEiu ? `<th>${escapeHtml(t("client.trainees.col_type"))}</th><th>${escapeHtml(t("client.trainees.col_dept"))}</th>` : `<th>${escapeHtml(t("client.trainees.col_position"))}</th>`}
+          <th class="text-center">${escapeHtml(t("client.trainees.col_classes"))}</th>
+          <th>${escapeHtml(t("client.trainees.col_attendance"))}</th>
+          <th>${escapeHtml(t("client.trainees.col_survey"))}</th>
+          <th class="text-end">${escapeHtml(t("client.trainees.col_action"))}</th>
         </tr>
       </thead>
       <tbody>${rowsHtml}</tbody>
@@ -308,22 +293,22 @@ export function viewTraineeProfileDetails(email) {
     return;
   }
 
-  document.getElementById("traineeModalTitle").innerHTML = `<i class="fas fa-id-card me-2"></i> Hồ Sơ Đào Tạo: ${escapeHtml(trainee.fullName)}`;
+  document.getElementById("traineeModalTitle").innerHTML = `<i class="fas fa-id-card me-2"></i> ${escapeHtml(t("client.trainees.modal_title"))}${escapeHtml(trainee.fullName)}`;
   const body = document.getElementById("traineeModalBody");
   const courses = trainee.courses || [];
 
   const coursesHtml = courses.length === 0
-    ? `<div class="alert alert-secondary text-center small my-3">Học viên chưa đăng ký hoặc chưa được xếp lớp khóa đào tạo nào.</div>`
+    ? `<div class="alert alert-secondary text-center small my-3">${escapeHtml(t("client.trainees.modal_no_courses"))}</div>`
     : `
       <div class="table-responsive mt-3">
         <table class="table table-bordered table-sm bg-white" style="font-size:12px;">
           <thead class="table-light">
             <tr>
               <th>${t("client.lbl.course_class")}</th>
-              <th>Thời Gian</th>
-              <th class="text-center">Điểm Danh</th>
-              <th class="text-center">Khảo Sát</th>
-              <th class="text-center">Chứng Chỉ</th>
+              <th>${escapeHtml(t("client.trainees.modal_time"))}</th>
+              <th class="text-center">${escapeHtml(t("client.trainees.modal_attendance"))}</th>
+              <th class="text-center">${escapeHtml(t("client.trainees.modal_survey"))}</th>
+              <th class="text-center">${escapeHtml(t("client.trainees.modal_cert"))}</th>
             </tr>
           </thead>
           <tbody>
@@ -337,7 +322,7 @@ export function viewTraineeProfileDetails(email) {
                 </td>
                 <td class="text-muted" style="white-space:nowrap;">
                   ${c.learningStart ? escapeHtml(formatVnDate(c.learningStart, c.learningStart)) : "TBD"}
-                  ${c.learningEnd ? `<br>đến ${escapeHtml(formatVnDate(c.learningEnd, c.learningEnd))}` : ""}
+                  ${c.learningEnd ? `<br>${escapeHtml(t("client.trainees.modal_to"))} ${escapeHtml(formatVnDate(c.learningEnd, c.learningEnd))}` : ""}
                 </td>
                 <td class="text-center align-middle">
                   <span class="badge ${c.attendancePct >= 80 ? "bg-success" : "bg-warning text-dark"}">
@@ -346,13 +331,13 @@ export function viewTraineeProfileDetails(email) {
                 </td>
                 <td class="text-center align-middle">
                   ${c.totalSurveys > 0
-                    ? (c.submittedSurveys >= c.totalSurveys ? '<span class="text-success"><i class="fas fa-check-circle"></i> Đã làm</span>' : '<span class="text-warning"><i class="fas fa-clock"></i> Chưa làm</span>')
+                    ? (c.submittedSurveys >= c.totalSurveys ? `<span class="text-success"><i class="fas fa-check-circle"></i> ${escapeHtml(t("client.trainees.survey_done"))}</span>` : `<span class="text-warning"><i class="fas fa-clock"></i> ${escapeHtml(t("client.trainees.survey_pending"))}</span>`)
                     : '<span class="text-muted">-</span>'}
                 </td>
                 <td class="text-center align-middle">
                   ${safeHttpUrl(c.certificateLink)
-                    ? `<a href="${escapeHtml(safeHttpUrl(c.certificateLink))}" target="_blank" rel="noopener noreferrer" class="btn btn-sm py-0 px-2 btn-outline-success"><i class="fas fa-award me-1"></i>Xem</a>`
-                    : '<span class="text-muted">Chưa cấp</span>'}
+                    ? `<a href="${escapeHtml(safeHttpUrl(c.certificateLink))}" target="_blank" rel="noopener noreferrer" class="btn btn-sm py-0 px-2 btn-outline-success"><i class="fas fa-award me-1"></i>${escapeHtml(t("client.trainees.cert_view"))}</a>`
+                    : `<span class="text-muted">${escapeHtml(t("client.trainees.cert_none"))}</span>`}
                 </td>
               </tr>
             `
@@ -366,15 +351,15 @@ export function viewTraineeProfileDetails(email) {
   body.innerHTML = `
     <div class="card p-3 mb-3 border-0 shadow-sm bg-white rounded-3">
       <div class="row g-2">
-        <div class="col-sm-6"><div class="text-muted small">Họ và Tên:</div><div class="fw-bold text-dark fs-6">${escapeHtml(trainee.fullName)}</div></div>
+        <div class="col-sm-6"><div class="text-muted small">${escapeHtml(t("client.trainees.lbl_name"))}</div><div class="fw-bold text-dark fs-6">${escapeHtml(trainee.fullName)}</div></div>
         <div class="col-sm-6"><div class="text-muted small">Email:</div><div class="fw-semibold text-dark">${escapeHtml(trainee.email)}</div></div>
-        <div class="col-sm-6"><div class="text-muted small">Số Điện Thoại:</div><div class="text-dark">${escapeHtml(trainee.phone || "---")}</div></div>
+        <div class="col-sm-6"><div class="text-muted small">${escapeHtml(t("client.trainees.lbl_phone"))}</div><div class="text-dark">${escapeHtml(trainee.phone || "---")}</div></div>
         <div class="col-sm-6"><div class="text-muted small">${t("client.lbl.dept_school")}</div><div class="text-dark fw-semibold">${escapeHtml(trainee.schoolName || trainee.organizationName || "---")}</div></div>
         <div class="col-sm-6"><div class="text-muted small">${t("client.lbl.pos_major")}</div><div class="text-dark">${escapeHtml(trainee.departmentName || trainee.position || "---")}</div></div>
-        <div class="col-sm-6"><div class="text-muted small">Phân Loại (Type):</div><div class="text-dark">${escapeHtml(trainee.type)}</div></div>
+        <div class="col-sm-6"><div class="text-muted small">${escapeHtml(t("client.trainees.lbl_type"))}</div><div class="text-dark">${escapeHtml(trainee.type)}</div></div>
       </div>
     </div>
-    <h6 class="fw-bold text-primary mb-2"><i class="fas fa-graduation-cap me-1"></i> Các Khóa Đào Tạo Đã Tham Gia (${courses.length})</h6>
+    <h6 class="fw-bold text-primary mb-2"><i class="fas fa-graduation-cap me-1"></i> ${escapeHtml(t("client.trainees.modal_courses_title", { count: courses.length }))}</h6>
     ${coursesHtml}
   `;
 

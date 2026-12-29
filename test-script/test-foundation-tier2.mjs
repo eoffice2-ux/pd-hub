@@ -2788,6 +2788,229 @@ async function runPhase08eTier2(browser) {
   return passed;
 }
 
+async function runPhase09aTier2(browser) {
+  console.log(`\n=== Tier 2 Phase 09a Combobox No-Overlap, ScopeBadge & i18n (${BASE_URL}) ===`);
+  let passed = 0;
+
+  const superMe = {
+    authenticated: true,
+    email: "superadmin.uat@eiu.edu.vn",
+    roles: ["super_user", "admin", "report_viewer", "client", "trainee"],
+    canAccessAdmin: true,
+    canAccessReport: true,
+    canAccessClient: true,
+    permissions: {
+      classroom_view_export: true,
+      classroom_profile_register: true,
+      classroom_checkin_reminder: true,
+      assign_business_roles: true,
+      manage_ip_whitelist: true,
+      view_pii_email: true
+    }
+  };
+
+  async function runCase(name, opts, fn) {
+    const ctx = await browser.newContext(opts);
+    const page = await ctx.newPage();
+    try {
+      await fn(page);
+      passed++;
+      console.log(`✅ ${name}`);
+    } finally {
+      await ctx.close();
+    }
+  }
+
+  // 09a-1: Strict No-Overlap iOS visualViewport combobox geometry & listener cleanup
+  await runCase("09a-1: Combobox strict No-Overlap under iOS visualViewport (375x812)", { viewport: { width: 375, height: 812 } }, async (page) => {
+    const sixOrgs = Array.from({ length: 6 }, (_, i) => ({
+      id: `ORG${i + 1}`,
+      name: `Enterprise Organization ${i + 1}`,
+      name_vn: `Doanh nghiệp Đối tác số ${i + 1}`,
+      name_gb: `Enterprise Organization ${i + 1}`,
+      source: "official"
+    }));
+    await page.addInitScript(() => {
+      window.__vvStats = { added: 0, removed: 0, vv: { height: 360, width: 375, offsetTop: 0, offsetLeft: 0, scale: 1 } };
+      const listeners = new Map();
+      const mockVv = {
+        get height() { return window.__vvStats.vv.height; },
+        get width() { return window.__vvStats.vv.width; },
+        get offsetTop() { return window.__vvStats.vv.offsetTop; },
+        get offsetLeft() { return window.__vvStats.vv.offsetLeft; },
+        scale: 1,
+        addEventListener(type, fn) {
+          window.__vvStats.added++;
+          if (!listeners.has(type)) listeners.set(type, new Set());
+          listeners.get(type).add(fn);
+        },
+        removeEventListener(type, fn) {
+          if (listeners.get(type)?.delete(fn)) window.__vvStats.removed++;
+        },
+        __fire(type) {
+          listeners.get(type)?.forEach((fn) => fn());
+        }
+      };
+      window.__mockVv = mockVv;
+      Object.defineProperty(window, "visualViewport", { configurable: true, get: () => mockVv });
+    });
+    await page.route("**/api/**", async (route) => {
+      const u = new URL(route.request().url());
+      if (u.pathname === "/api/auth/me") return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(superMe) });
+      if (u.pathname === "/api/trainee/organizations/search") return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ success: true, data: sixOrgs }) });
+      if (u.pathname === "/api/report/report-data") {
+        return route.fulfill({
+          status: 200,
+          contentType: "application/json",
+          body: JSON.stringify({
+            success: true,
+            permissions: superMe.permissions,
+            data: [{ sectionId: "SEC-09A", courseName: "Leadership", sectionName: "Batch 1", status: "Open", learningStart: "2026-12-28T01:00:00Z", totalRegistrations: 0, registrations: [], checkins: [], forms: [] }]
+          })
+        });
+      }
+      if (u.pathname === "/api/report/trainee-profile") {
+        return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ success: true, exists: false, data: { exists: false, email: "new@acme.vn" } }) });
+      }
+      return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ success: true, data: [] }) });
+    });
+
+    await page.goto(`${BASE_URL}/report`, { waitUntil: "networkidle" });
+    await page.waitForSelector("#cardsGrid .class-card");
+    await page.click('#cardsGrid .class-card[data-section-id="SEC-09A"]');
+    await page.waitForSelector("#classDetailModal.show");
+    await page.click("#btnStaffProfileReg");
+    await page.waitForSelector("#staffRegisterModal.show");
+    await page.fill("#staffRegEmail", "new@acme.vn");
+    await page.click("#btnStaffLookup");
+    await page.waitForSelector("#staffRegOrg:enabled");
+    await page.locator("#staffRegOrg").scrollIntoViewIfNeeded();
+    await page.fill("#staffRegOrg", "doanh nghiep");
+    await page.waitForSelector(".pd-combobox-menu:not([hidden]) .pd-combobox-option--bilingual");
+
+    const checkNoOverlap = async (label) => {
+      const g = await page.evaluate(() => {
+        const menu = document.querySelector(".pd-combobox-menu:not([hidden])");
+        const mr = menu.getBoundingClientRect();
+        const ir = document.getElementById("staffRegOrg").getBoundingClientRect();
+        return {
+          menuTop: mr.top,
+          menuBottom: mr.bottom,
+          inputTop: ir.top,
+          inputBottom: ir.bottom,
+          hiddenVis: menu.style.visibility === "hidden",
+          vvTop: window.__vvStats.vv.offsetTop,
+          vvBottom: window.__vvStats.vv.offsetTop + window.__vvStats.vv.height
+        };
+      });
+      if (!g.hiddenVis) {
+        const noOverlap = g.menuBottom <= g.inputTop + 0.5 || g.menuTop >= g.inputBottom - 0.5;
+        assert.ok(noOverlap, `${label}: menu [${g.menuTop},${g.menuBottom}] overlaps input [${g.inputTop},${g.inputBottom}]`);
+        assert.ok(g.menuTop >= g.vvTop + 7.5, `${label}: menuTop ${g.menuTop} < vvTop+8 (${g.vvTop + 8})`);
+      }
+    };
+
+    await checkNoOverlap("vv offsetTop=0");
+
+    // Simulate iOS keyboard scroll offsetTop=120
+    await page.evaluate(() => {
+      window.__vvStats.vv.offsetTop = 120;
+      window.__mockVv.__fire("scroll");
+    });
+    await checkNoOverlap("vv offsetTop=120");
+
+    const added = await page.evaluate(() => window.__vvStats.added);
+    await page.press("#staffRegOrg", "Escape");
+    const removed = await page.evaluate(() => window.__vvStats.removed);
+    assert.ok(added >= 2 && removed >= added, `visualViewport leak: added=${added} removed=${removed}`);
+  });
+
+  // 09a-2: Client ScopeBadge resolves T0001, removes double colon / bullet & re-renders on VI<->EN
+  await runCase("09a-2: Client ScopeBadge resolves T0001 & VI/EN toggle (375x812)", { viewport: { width: 375, height: 812 } }, async (page) => {
+    await page.route("**/api/**", async (route) => {
+      const u = new URL(route.request().url());
+      if (u.pathname === "/api/auth/me") return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(superMe) });
+      if (u.pathname === "/api/client/trainees") {
+        return route.fulfill({
+          status: 200,
+          contentType: "application/json",
+          body: JSON.stringify({
+            success: true,
+            data: {
+              clientInfo: {
+                clientId: "ACME",
+                clientNameVn: "Công ty ACME",
+                isEiu: false,
+                clientScope: { departments: ["T0001"], traineeTypes: ["Industry"] },
+                resolvedDepartments: [{ id: "T0001", name: "Phòng Đào tạo Doanh nghiệp", type: "Office" }]
+              },
+              summary: { totalTrainees: 1, totalEnrollments: 1, overallAttendancePct: 100, overallSurveyPct: 100 },
+              trainees: [{ fullName: "Nguyen Van A", email: "nva@acme.vn", phone: "0901234567", position: "Manager", type: "Industry", totalCourses: 1, attendance: { checkedSlots: 1, totalSlots: 1, pct: 100 }, surveys: { submitted: 1, required: 1 }, courses: [] }]
+            }
+          })
+        });
+      }
+      return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ success: true, data: [] }) });
+    });
+
+    await page.goto(`${BASE_URL}/client/`, { waitUntil: "networkidle" });
+    await page.waitForSelector(".pd-scope-badge-row");
+    const vi = await page.evaluate(() => ({
+      badgeRow: document.querySelector(".pd-scope-badge-row")?.textContent || "",
+      pills: [...document.querySelectorAll(".pd-scope-pill")].map((p) => p.textContent.trim()),
+      subtitle: document.getElementById("traineesSubtitle")?.textContent || "",
+      docSW: document.documentElement.scrollWidth
+    }));
+    assert.ok(vi.badgeRow.includes("Phòng Đào tạo Doanh nghiệp"), `Missing resolved name: ${vi.badgeRow}`);
+    assert.ok(!vi.badgeRow.includes("T0001"), `Raw code T0001 leaked: ${vi.badgeRow}`);
+    assert.ok(!vi.badgeRow.includes("Khoa/Đơn vị"), `Academic label leaked for non-EIU: ${vi.badgeRow}`);
+    assert.ok(!vi.subtitle.includes("•"), `Orphan bullet leaked in subtitle: ${vi.subtitle}`);
+    assert.equal(vi.pills.length, 2);
+    for (const p of vi.pills) {
+      assert.equal((p.match(/:/g) || []).length, 1, `Pill must contain strictly 1 colon: ${p}`);
+    }
+    assert.ok(vi.docSW <= 375, `Client horizontal overflow: ${vi.docSW}`);
+
+    // Switch VI -> EN and verify badge & table headers re-render in English
+    await page.click('#pdLangToggle [data-lang="en"]');
+    await page.waitForFunction(() => document.querySelector(".pd-scope-badge-row")?.textContent?.includes("Unit:"));
+    const enBadge = await page.textContent(".pd-scope-badge-row");
+    assert.ok(enBadge.includes("Unit:") && enBadge.includes("Audience:"), `EN ScopeBadge failed: ${enBadge}`);
+  });
+
+  // 09a-3: Admin VI title & Report Wi-Fi Whitelist standardized label
+  await runCase("09a-3: Admin VI title 'Quản Trị PD Hub' & Report 'Wi-Fi Whitelist' (375x812)", { viewport: { width: 375, height: 812 } }, async (page) => {
+    await page.route("**/api/**", async (route) => {
+      const u = new URL(route.request().url());
+      if (u.pathname === "/api/auth/me") return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(superMe) });
+      if (u.pathname === "/api/admin/status") return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ success: true, data: { mode: "quick", timestamp: "2026-12-29T05:00:00Z", summary: {} } }) });
+      if (u.pathname === "/api/report/report-data") return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ success: true, permissions: superMe.permissions, data: [] }) });
+      return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ success: true, data: [] }) });
+    });
+
+    await page.goto(`${BASE_URL}/admin/`, { waitUntil: "networkidle" });
+    await page.waitForSelector("#adminApp:not(.hidden)");
+    const admVi = (await page.textContent('#adminTopNav [data-i18n="admin.title"]'))?.trim();
+    assert.equal(admVi, "Quản Trị PD Hub", `Expected VI admin.title, got '${admVi}'`);
+    await page.click('#pdLangToggle [data-lang="en"]');
+    await page.waitForFunction(() => document.querySelector('#adminTopNav [data-i18n="admin.title"]')?.textContent?.trim() === "PD Hub Admin");
+    await page.click('#pdLangToggle [data-lang="vi"]');
+
+    await page.goto(`${BASE_URL}/report`, { waitUntil: "networkidle" });
+    await page.waitForSelector("#reportTopNav:not(.hidden)");
+    const rpt = await page.evaluate(() => {
+      const btn = document.getElementById("btnOpenIpWhitelist");
+      const r = btn.getBoundingClientRect();
+      return { txt: btn.textContent.trim(), h: Math.round(r.height), docSW: document.documentElement.scrollWidth };
+    });
+    assert.equal(rpt.txt, "Wi-Fi Whitelist", `Expected 'Wi-Fi Whitelist', got '${rpt.txt}'`);
+    assert.ok(rpt.h <= 50, `Wi-Fi Whitelist wrapped: height=${rpt.h}`);
+    assert.ok(rpt.docSW <= 375, `Report overflow: ${rpt.docSW}`);
+  });
+
+  return passed;
+}
+
 async function main() {
   const browser = await launchBrowser();
   try {
@@ -2800,7 +3023,8 @@ async function main() {
     const p08cPassed = await runPhase08cTier2(browser);
     const p08dPassed = await runPhase08dTier2(browser);
     const p08ePassed = await runPhase08eTier2(browser);
-    console.log(`\nTier 2 Result: ${homePassed + clientPassed + traineePassed + adminPassed + reportPassed + p08bPassed + p08cPassed + p08dPassed + p08ePassed} passed, 0 failed (0 real DB writes).`);
+    const p09aPassed = await runPhase09aTier2(browser);
+    console.log(`\nTier 2 Result: ${homePassed + clientPassed + traineePassed + adminPassed + reportPassed + p08bPassed + p08cPassed + p08dPassed + p08ePassed + p09aPassed} passed, 0 failed (0 real DB writes).`);
   } finally {
     await browser.close();
   }
