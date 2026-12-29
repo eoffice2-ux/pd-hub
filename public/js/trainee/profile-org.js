@@ -277,8 +277,8 @@ export function initOrgSearch(inputID = "profOrg") {
         return vals.some((v) => normalizeVnText(v) === qNorm || (qCore.length >= 2 && stripOrgNoiseWordsNormalized(v) === qCore));
       });
       if (hasExact || q.length < 2) return "";
-      return `<li class="pd-combobox-option text-primary fw-semibold" role="option" id="useThisNameBtn" data-action="register-custom-org" data-org-name="${escapeHtml(q)}" style="border-top:1px solid #eee; margin-top:4px; padding-top:8px;">
-        <i class="fas fa-plus-circle me-1"></i> ${escapeHtml(t("trainee.disambig.use_name"))} "<b>${escapeHtml(q)}</b>"
+      return `<li class="pd-combobox-option pd-combobox-option--action text-primary fw-semibold" role="option" id="useThisNameBtn" data-action="register-custom-org" data-org-name="${escapeHtml(q)}">
+        <i class="fas fa-plus-circle"></i><span>${escapeHtml(t("trainee.disambig.use_name"))} "<b>${escapeHtml(q)}</b>"</span>
       </li>`;
     },
     onSelect: (_val, item) => {

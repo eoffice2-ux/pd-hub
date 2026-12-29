@@ -1,6 +1,6 @@
 # Project Progress
 - **Goal:** Phase 9 sequential UI/UX Hardening & Unified Profile (`dev-pt-09a` → `09f`) on `dev/foundation` (`main == 9013f37` untouched).
-- **Last Updated:** 2026-12-29 20:13
+- **Last Updated:** 2026-12-29 20:32
 
 ## Completed
 - [x] M0–M11.4.3 (`main` == `origin/main` == `9013f37`, isolated Production baseline)
@@ -10,12 +10,13 @@
 - [x] Phase 8c (`dev-pt-08c` @ `00ac99e`, Preview `c4506b67`): Client cookie PIN/`?inquiry=`/double-submit, Trainee optimistic/readonly, Admin RBAC/CTAs, Report `#profileBtn`
 - [x] Phase 8d (`dev-pt-08d` @ `60d7907`, Preview `9f3d4189`): Admin 5-group IA/badge/sub-tabs, Report toolbar/iOS dates, modal `flex-start`/navy, bilingual org search
 - [x] Phase 8e (`dev-pt-08e` @ `1ced5e7`, Preview `08e9159c`): Hide hex `company_id`, `visualViewport` clamp, inline `#profileBtn`, subtab `gap: 6px`, `QR Điểm danh`, `:focus-visible`
-- [x] Phase 9a (`dev-pt-09a-combobox-badge-i18n-fixes`, Preview `05f059eb`): Combobox No-Overlap (`computeMenuPosition`), `ScopeBadge` + `setting_school_office` lookup, `Quản Trị PD Hub`, `Wi-Fi Whitelist`, `client/trainees.js` `t()`, Tier 2 `52/52` + Auditor PASS
+- [x] Phase 9a (`dev-pt-09a-combobox-badge-i18n-fixes` @ `f7a5bec`, Preview `05f059eb`): `computeMenuPosition`, `ScopeBadge` + `setting_school_office` lookup, `Quản Trị PD Hub`, `Wi-Fi Whitelist`, `client/trainees.js` `t()`, Tier 2 `52/52`
+- [x] Phase 9a Hotfix (`dev-pt-09a-hotfix-ios-combobox`, Preview `f40ebaac`): DOM-anchored `position: absolute` combobox (`.pd-combobox-wrap`), horizontal `#useThisNameBtn` 1-row, `offsetTop: 180` test, `09b`/`09c-f` roadmap notes, Tier 2 `52/52` + Auditor PASS
 
 ## In Progress / Stopped At
-- [ ] iPhone 375px VI/EN UAT on `https://dev.pd-onestop.pages.dev` (Immutable Preview: `https://05f059eb.pd-onestop.pages.dev`, ID `05f059eb`).
-- **Context/Blockers:** Awaiting `proceed` + `DIRECT_DB_URL` for Pre-Flight Step 0 (`\d+` + `v_active_trainees` delta count) of `dev-pt-09b`. `main == 9013f37` untouched.
+- [ ] Re-test iPhone 375px UAT on `https://dev.pd-onestop.pages.dev` (Immutable Preview: `https://f40ebaac.pd-onestop.pages.dev`, ID `f40ebaac`).
+- **Context/Blockers:** Awaiting iPhone combobox re-UAT + `proceed` + `DIRECT_DB_URL` for Pre-Flight Step 0 (`\d+` + delta count + Jakob/`T0001` non-EIU scan) of `dev-pt-09b`. `main == 9013f37` untouched.
 
 ## Next Steps
-1. Spot-check `09a` on iPhone (`375px`, `VI`/`EN`): combobox under iOS keyboard, Client `ScopeBadge`, Admin VI title, Report `Wi-Fi Whitelist`.
-2. Run `dev-pt-09b` Pre-Flight (`\d+` + delta count) once `DIRECT_DB_URL` and `proceed` are provided; continue `09b` → `09f` sequentially before promoting `main`.
+1. Re-test `/trainee/` Profile typing `"Jak"` with iOS keyboard open (`#useThisNameBtn` 1-row, dropdown locked below/above input with zero overlap).
+2. Run `dev-pt-09b` Pre-Flight once `DIRECT_DB_URL` and `proceed` are provided; continue `09b` → `09f` sequentially before promoting `main`.

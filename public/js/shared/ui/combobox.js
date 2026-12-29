@@ -115,7 +115,7 @@ export function createCombobox(inputEl, options = {}) {
   let isOpen = false;
   let vvAttached = false;
   let debounceTimer = null;
-  let repositionTimer = null;
+  let repositionTimers = [];
   let querySeq = 0;
 
   if (placeholder) inputEl.setAttribute("placeholder", placeholder);
@@ -125,29 +125,87 @@ export function createCombobox(inputEl, options = {}) {
   inputEl.setAttribute("aria-controls", listId);
   if (currentLabel) inputEl.value = currentLabel;
 
+  // DOM-anchor menu inside a position:relative wrapper around inputEl
+  // so iOS WebKit visualViewport shifts can never detach or overlap the menu.
+  const existingWrap = inputEl.parentElement?.classList?.contains("pd-combobox-wrap")
+    ? inputEl.parentElement
+    : null;
+  let createdWrap = false;
+  let wrapEl = existingWrap;
+  if (!wrapEl && inputEl.parentNode) {
+    wrapEl = document.createElement("div");
+    wrapEl.className = "pd-combobox-wrap";
+    inputEl.parentNode.insertBefore(wrapEl, inputEl);
+    wrapEl.appendChild(inputEl);
+    createdWrap = true;
+  }
+
   const menuEl = document.createElement("ul");
   menuEl.id = listId;
   menuEl.className = "pd-combobox-menu";
   menuEl.setAttribute("role", "listbox");
   menuEl.hidden = true;
-  document.body.appendChild(menuEl);
+  if (wrapEl) {
+    wrapEl.appendChild(menuEl);
+  } else {
+    document.body.appendChild(menuEl);
+  }
 
   function isInsideModal() {
     return Boolean(inputEl.closest("#appModalRoot, .modal, .pd-modal, .pd-drawer"));
+  }
+
+  function findClippingAncestor(el) {
+    let node = el.parentElement;
+    while (node && node !== document.body && node !== document.documentElement) {
+      if (node.classList?.contains("pd-combobox-wrap")) {
+        node = node.parentElement;
+        continue;
+      }
+      const oy = getComputedStyle(node).overflowY;
+      if ((oy === "auto" || oy === "scroll" || oy === "hidden" || oy === "clip") && node.clientHeight > 0) {
+        return node;
+      }
+      node = node.parentElement;
+    }
+    return null;
+  }
+
+  function clearRepositionTimers() {
+    while (repositionTimers.length > 0) {
+      clearTimeout(repositionTimers.pop());
+    }
   }
 
   function positionMenu() {
     if (!isOpen) return;
     const rect = inputEl.getBoundingClientRect();
     const vv = window.visualViewport;
+    const vvTop = vv ? vv.offsetTop : 0;
+    const vvLeft = vv ? vv.offsetLeft : 0;
+    const vvHeight = vv ? vv.height : window.innerHeight;
+    const vvWidth = vv ? vv.width : window.innerWidth;
+    const vvBottom = vvTop + vvHeight;
+
+    let effectiveTop = vvTop;
+    let effectiveBottom = vvBottom;
+    const inModal = isInsideModal();
+    if (inModal) {
+      const clipEl = findClippingAncestor(inputEl);
+      if (clipEl) {
+        const cr = clipEl.getBoundingClientRect();
+        effectiveTop = Math.max(vvTop, cr.top);
+        effectiveBottom = Math.min(vvBottom, cr.bottom);
+      }
+    }
+
     const viewport = {
-      vvTop: vv ? vv.offsetTop : 0,
-      vvLeft: vv ? vv.offsetLeft : 0,
-      vvHeight: vv ? vv.height : window.innerHeight,
-      vvWidth: vv ? vv.width : window.innerWidth
+      vvTop: effectiveTop,
+      vvLeft,
+      vvHeight: Math.max(0, effectiveBottom - effectiveTop),
+      vvWidth
     };
 
-    const inModal = isInsideModal();
     menuEl.classList.toggle("pd-combobox-menu--modal", inModal);
     if (inModal) {
       const ancestorModal = inputEl.closest(".modal.show, .pd-modal--open");
@@ -162,12 +220,19 @@ export function createCombobox(inputEl, options = {}) {
 
     const contentH = menuEl.scrollHeight ? menuEl.scrollHeight + 2 : 0;
     const pos = computeMenuPosition(rect, viewport, contentH);
-    menuEl.style.bottom = "auto";
-    menuEl.style.top = `${pos.top}px`;
-    menuEl.style.left = `${pos.left}px`;
-    menuEl.style.width = `${pos.width}px`;
-    menuEl.style.maxHeight = `${pos.maxHeight}px`;
-    menuEl.style.visibility = pos.hidden ? "hidden" : "";
+    menuEl.classList.toggle("pd-combobox-menu--up", pos.openUp);
+    menuEl.style.left = "0";
+    menuEl.style.right = "0";
+    menuEl.style.width = "100%";
+    menuEl.style.top = pos.openUp ? "auto" : "calc(100% + 4px)";
+    menuEl.style.bottom = pos.openUp ? "calc(100% + 4px)" : "auto";
+    if (pos.hidden) {
+      menuEl.style.maxHeight = "0px";
+      menuEl.style.visibility = "hidden";
+    } else {
+      menuEl.style.maxHeight = `${Math.max(40, pos.maxHeight)}px`;
+      menuEl.style.visibility = "";
+    }
   }
 
   function renderMenu(list, query = "", warning = "") {
@@ -250,10 +315,7 @@ export function createCombobox(inputEl, options = {}) {
       clearTimeout(debounceTimer);
       debounceTimer = null;
     }
-    if (repositionTimer) {
-      clearTimeout(repositionTimer);
-      repositionTimer = null;
-    }
+    clearRepositionTimers();
     detachViewportListeners();
     if (!isOpen) return;
     isOpen = false;
@@ -347,18 +409,21 @@ export function createCombobox(inputEl, options = {}) {
 
   const onFocus = () => {
     const vv = window.visualViewport;
-    const vvBottom = (vv ? vv.offsetTop : 0) + (vv ? vv.height : window.innerHeight);
+    const vvTop = vv ? vv.offsetTop : 0;
+    const vvHeight = vv ? vv.height : window.innerHeight;
+    const vvBottom = vvTop + vvHeight;
     const isMobile = window.innerWidth <= 768 || (vv && vv.height < 650);
     if (isMobile) {
       const rect = inputEl.getBoundingClientRect();
-      if (vvBottom - rect.bottom < 180) {
-        try { inputEl.scrollIntoView({ block: "nearest", inline: "nearest" }); } catch (_) {}
+      if (rect.top > vvTop + vvHeight * 0.45 || vvBottom - rect.bottom < 200) {
+        try { inputEl.scrollIntoView({ behavior: "smooth", block: "center", inline: "nearest" }); } catch (_) {}
       }
-      if (repositionTimer) clearTimeout(repositionTimer);
-      repositionTimer = setTimeout(() => {
-        repositionTimer = null;
-        if (isOpen) positionMenu();
-      }, 150);
+      clearRepositionTimers();
+      [150, 350].forEach((ms) => {
+        repositionTimers.push(setTimeout(() => {
+          if (isOpen) positionMenu();
+        }, ms));
+      });
     }
     if (String(inputEl.value || "").trim().length < minQueryLength) return;
     openMenu();
@@ -460,7 +525,7 @@ export function createCombobox(inputEl, options = {}) {
     },
     destroy: () => {
       if (debounceTimer) clearTimeout(debounceTimer);
-      if (repositionTimer) clearTimeout(repositionTimer);
+      clearRepositionTimers();
       detachViewportListeners();
       inputEl.removeEventListener("input", onInput);
       inputEl.removeEventListener("focus", onFocus);
@@ -470,6 +535,10 @@ export function createCombobox(inputEl, options = {}) {
       window.removeEventListener("scroll", onScrollOrResize, true);
       window.removeEventListener("resize", onScrollOrResize);
       menuEl.remove();
+      if (createdWrap && wrapEl && wrapEl.parentNode) {
+        wrapEl.parentNode.insertBefore(inputEl, wrapEl);
+        wrapEl.remove();
+      }
     }
   };
 }

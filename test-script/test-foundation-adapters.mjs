@@ -441,15 +441,21 @@ await test("Phase 08e: hide hex IDs, visualViewport combobox clamp, :focus-visib
     assert.ok(!src.includes("showId: true"), `${rel} must not pass showId: true`);
   }
 
-  // 2. combobox.js uses window.visualViewport, clamps vvTop + margin, cleans up listeners, and uses top positioning
+  // 2. combobox.js is DOM-anchored (.pd-combobox-wrap + position:absolute), uses window.visualViewport, and cleans up listeners
   const comboSrc = fs.readFileSync("public/js/shared/ui/combobox.js", "utf8");
+  assert.ok(comboSrc.includes("pd-combobox-wrap"), "combobox.js must wrap input inside .pd-combobox-wrap");
   assert.ok(comboSrc.includes("window.visualViewport"), "combobox.js must read window.visualViewport");
-  assert.ok(comboSrc.includes("vvTop + margin"), "combobox.js must clamp top >= vvTop + margin");
   assert.ok(comboSrc.includes("attachViewportListeners") && comboSrc.includes("detachViewportListeners"), "combobox.js must attach/detach visualViewport listeners");
-  assert.ok(comboSrc.includes('menuEl.style.bottom = "auto";'), "combobox.js must always position via top (bottom=auto)");
+  assert.ok(comboSrc.includes("calc(100% + 4px)"), "combobox.js must anchor relative to wrapper using calc(100% + 4px)");
 
-  // 3. components.css close button :focus-visible & subtab gap + i18n-report short QR label
+  // 3. components.css DOM-anchored menu, horizontal custom action row, close button :focus-visible & subtab gap + i18n-report short QR label
   const compCss = fs.readFileSync("public/css/shared/components.css", "utf8");
+  const menuBlock = compCss.match(/\.pd-combobox-menu\s*\{[^}]*\}/)?.[0] || "";
+  assert.ok(menuBlock.includes("position: absolute;"), ".pd-combobox-menu must use position: absolute (not fixed)");
+  const actionBlock = compCss.match(/\.pd-combobox-option--action\s*\{[^}]*\}/)?.[0] || "";
+  assert.ok(actionBlock.includes("flex-direction: row;"), ".pd-combobox-option--action must use flex-direction: row");
+  const profileOrgSrc = fs.readFileSync("public/js/trainee/profile-org.js", "utf8");
+  assert.ok(profileOrgSrc.includes("pd-combobox-option--action") && profileOrgSrc.includes("</i><span>"), "#useThisNameBtn must use horizontal action class and wrap text in <span>");
   assert.ok(compCss.includes(".modal-header .btn-close:focus:not(:focus-visible)"), "components.css must suppress touch focus ring");
   assert.ok(compCss.includes(".modal-header .btn-close:focus-visible"), "components.css must keep keyboard :focus-visible ring");
   const subtabBlock = compCss.match(/\.pd-subtab\s*\{[^}]*\}/)?.[0] || "";

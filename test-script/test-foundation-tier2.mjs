@@ -2695,15 +2695,18 @@ async function runPhase08eTier2(browser) {
         menuBottom: Math.round(mr.bottom),
         inputTop: Math.round(ir.top),
         inputBottom: Math.round(ir.bottom),
-        styleBottom: menu.style.bottom,
+        position: getComputedStyle(menu).position,
+        inWrap: Boolean(menu.closest(".pd-combobox-wrap")),
         added: window.__vvStats.added
       };
     });
-    assert.ok(geom.menuTop >= 28, `Menu clipped above visualViewport: top=${geom.menuTop} < 28`);
-    assert.equal(geom.styleBottom, "auto", `Menu must anchor via top (bottom='auto'), got ${geom.styleBottom}`);
+    assert.equal(geom.position, "absolute", `Menu must be DOM-anchored position:absolute, got ${geom.position}`);
+    assert.equal(geom.inWrap, true, "Menu must mount inside .pd-combobox-wrap");
+    const noOverlap = geom.menuBottom <= geom.inputTop + 0.5 || geom.menuTop >= geom.inputBottom - 0.5;
+    assert.ok(noOverlap, `Menu [${geom.menuTop},${geom.menuBottom}] overlaps input [${geom.inputTop},${geom.inputBottom}]`);
     const gapAbove = Math.abs(geom.inputTop - geom.menuBottom);
     const gapBelow = Math.abs(geom.menuTop - geom.inputBottom);
-    assert.ok(Math.min(gapAbove, gapBelow) <= 12, `Menu detached from input: gapAbove=${gapAbove} gapBelow=${gapBelow}`);
+    assert.ok(Math.min(gapAbove, gapBelow) <= 8, `Menu detached from input: gapAbove=${gapAbove} gapBelow=${gapBelow}`);
     assert.ok(geom.added >= 2, `Expected visualViewport resize+scroll listeners attached, got ${geom.added}`);
 
     await page.press("#staffRegOrg", "Escape");
@@ -2856,7 +2859,18 @@ async function runPhase09aTier2(browser) {
     });
     await page.route("**/api/**", async (route) => {
       const u = new URL(route.request().url());
-      if (u.pathname === "/api/auth/me") return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(superMe) });
+      if (u.pathname === "/api/auth/me") {
+        const ref = route.request().headers()["referer"] || "";
+        const isTrainee = ref.includes("/trainee");
+        return route.fulfill({
+          status: 200,
+          contentType: "application/json",
+          body: JSON.stringify(isTrainee ? { authenticated: true, email: "tr09a@gmail.com", roles: ["trainee"], permissions: {} } : superMe)
+        });
+      }
+      if (u.pathname === "/api/trainee/profile") {
+        return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ success: true, data: { fullName: "QA", organization: "", organizationId: "", traineeType: "Industry", isNew: false } }) });
+      }
       if (u.pathname === "/api/trainee/organizations/search") return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ success: true, data: sixOrgs }) });
       if (u.pathname === "/api/report/report-data") {
         return route.fulfill({
@@ -2875,6 +2889,60 @@ async function runPhase09aTier2(browser) {
       return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ success: true, data: [] }) });
     });
 
+    const checkNoOverlap = async (label, inputId) => {
+      const g = await page.evaluate((id) => {
+        const menu = document.querySelector(".pd-combobox-menu:not([hidden])");
+        const mr = menu.getBoundingClientRect();
+        const ir = document.getElementById(id).getBoundingClientRect();
+        return {
+          menuTop: mr.top,
+          menuBottom: mr.bottom,
+          inputTop: ir.top,
+          inputBottom: ir.bottom,
+          position: getComputedStyle(menu).position,
+          inWrap: Boolean(menu.closest(".pd-combobox-wrap")),
+          hiddenVis: menu.style.visibility === "hidden"
+        };
+      }, inputId);
+      assert.equal(g.position, "absolute", `${label}: menu must use position:absolute, got ${g.position}`);
+      assert.equal(g.inWrap, true, `${label}: menu must live inside .pd-combobox-wrap`);
+      if (!g.hiddenVis) {
+        const noOverlap = g.menuBottom <= g.inputTop + 0.5 || g.menuTop >= g.inputBottom - 0.5;
+        assert.ok(noOverlap, `${label}: menu [${g.menuTop},${g.menuBottom}] overlaps input [${g.inputTop},${g.inputBottom}]`);
+      }
+    };
+
+    // Part A: /trainee/ Profile — typing "Jak" with iOS visualViewport offsetTop=180 + custom action row check
+    await page.goto(`${BASE_URL}/trainee/?view=profile`, { waitUntil: "networkidle" });
+    await page.click("#editBtn");
+    await page.fill("#profOrg", "Jak");
+    await page.waitForSelector("#useThisNameBtn");
+    await checkNoOverlap("trainee vv offsetTop=0", "profOrg");
+    await page.evaluate(() => {
+      window.__vvStats.vv.offsetTop = 180;
+      window.__mockVv.__fire("scroll");
+    });
+    await checkNoOverlap("trainee vv offsetTop=180", "profOrg");
+
+    const customBtnGeom = await page.evaluate(() => {
+      const btn = document.getElementById("useThisNameBtn");
+      const icon = btn.querySelector("i").getBoundingClientRect();
+      const span = btn.querySelector("span").getBoundingClientRect();
+      const br = btn.getBoundingClientRect();
+      return {
+        height: Math.round(br.height),
+        topDiff: Math.round(Math.abs(icon.top - span.top)),
+        flexDir: getComputedStyle(btn).flexDirection
+      };
+    });
+    assert.equal(customBtnGeom.flexDir, "row", `#useThisNameBtn must be flex-direction:row, got ${customBtnGeom.flexDir}`);
+    assert.ok(customBtnGeom.height <= 56, `#useThisNameBtn wrapped too tall: height=${customBtnGeom.height}`);
+    assert.ok(customBtnGeom.topDiff <= 10, `#useThisNameBtn icon & text misaligned vertically: topDiff=${customBtnGeom.topDiff}`);
+
+    // Reset offsetTop for Report modal check
+    await page.evaluate(() => { window.__vvStats.vv.offsetTop = 0; });
+
+    // Part B: /report #staffRegisterModal with offsetTop=0 and offsetTop=180
     await page.goto(`${BASE_URL}/report`, { waitUntil: "networkidle" });
     await page.waitForSelector("#cardsGrid .class-card");
     await page.click('#cardsGrid .class-card[data-section-id="SEC-09A"]');
@@ -2888,36 +2956,14 @@ async function runPhase09aTier2(browser) {
     await page.fill("#staffRegOrg", "doanh nghiep");
     await page.waitForSelector(".pd-combobox-menu:not([hidden]) .pd-combobox-option--bilingual");
 
-    const checkNoOverlap = async (label) => {
-      const g = await page.evaluate(() => {
-        const menu = document.querySelector(".pd-combobox-menu:not([hidden])");
-        const mr = menu.getBoundingClientRect();
-        const ir = document.getElementById("staffRegOrg").getBoundingClientRect();
-        return {
-          menuTop: mr.top,
-          menuBottom: mr.bottom,
-          inputTop: ir.top,
-          inputBottom: ir.bottom,
-          hiddenVis: menu.style.visibility === "hidden",
-          vvTop: window.__vvStats.vv.offsetTop,
-          vvBottom: window.__vvStats.vv.offsetTop + window.__vvStats.vv.height
-        };
-      });
-      if (!g.hiddenVis) {
-        const noOverlap = g.menuBottom <= g.inputTop + 0.5 || g.menuTop >= g.inputBottom - 0.5;
-        assert.ok(noOverlap, `${label}: menu [${g.menuTop},${g.menuBottom}] overlaps input [${g.inputTop},${g.inputBottom}]`);
-        assert.ok(g.menuTop >= g.vvTop + 7.5, `${label}: menuTop ${g.menuTop} < vvTop+8 (${g.vvTop + 8})`);
-      }
-    };
+    await checkNoOverlap("report vv offsetTop=0", "staffRegOrg");
 
-    await checkNoOverlap("vv offsetTop=0");
-
-    // Simulate iOS keyboard scroll offsetTop=120
+    // Simulate iOS keyboard scroll offsetTop=180
     await page.evaluate(() => {
-      window.__vvStats.vv.offsetTop = 120;
+      window.__vvStats.vv.offsetTop = 180;
       window.__mockVv.__fire("scroll");
     });
-    await checkNoOverlap("vv offsetTop=120");
+    await checkNoOverlap("report vv offsetTop=180", "staffRegOrg");
 
     const added = await page.evaluate(() => window.__vvStats.added);
     await page.press("#staffRegOrg", "Escape");

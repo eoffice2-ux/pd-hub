@@ -391,9 +391,20 @@ body.pd-scroll-locked {
   gap: var(--space-2);
 }
 
-/* === Viewport-Anchored ARIA Combobox Menu === */
+/* === DOM-Anchored ARIA Combobox Menu (iOS WebKit visualViewport-safe) === */
+.pd-combobox-wrap {
+  position: relative;
+  width: 100%;
+}
+
 .pd-combobox-menu {
-  position: fixed;
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: calc(100% + 4px);
+  bottom: auto;
+  width: 100%;
+  box-sizing: border-box;
   z-index: var(--z-dropdown);
   margin: 0;
   padding: var(--space-1);
@@ -404,6 +415,12 @@ body.pd-scroll-locked {
   box-shadow: var(--shadow-md);
   max-height: 260px;
   overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
+.pd-combobox-menu.pd-combobox-menu--up {
+  top: auto;
+  bottom: calc(100% + 4px);
 }
 
 .pd-combobox-menu--modal {
@@ -419,6 +436,27 @@ body.pd-scroll-locked {
   cursor: pointer;
   font-size: var(--text-sm);
   color: var(--text-primary);
+}
+
+.pd-combobox-option--action {
+  flex-direction: row;
+  align-items: center;
+  gap: 6px;
+  border-top: 1px solid var(--border-subtle);
+  margin-top: 4px;
+  padding-top: 8px;
+}
+
+.pd-combobox-option--action > i,
+.pd-combobox-option--action > svg {
+  flex: 0 0 auto;
+  margin: 0 !important;
+}
+
+.pd-combobox-option--action > span {
+  flex: 1 1 auto;
+  min-width: 0;
+  line-height: 1.35;
 }
 
 .pd-combobox-option[aria-selected="true"],
