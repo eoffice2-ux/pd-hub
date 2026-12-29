@@ -494,6 +494,30 @@ body.pd-scroll-locked {
   color: var(--color-navy);
 }
 
+.pd-page-header-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+}
+
+.pd-page-header-row .pd-page-title {
+  flex: 1 1 auto;
+  min-width: 0;
+  width: auto !important;
+  margin-bottom: 0 !important;
+}
+
+.pd-profile-btn-inline {
+  flex: 0 0 auto;
+  min-height: 44px;
+  min-width: 44px;
+  width: auto !important;
+  padding: 6px 10px;
+  align-self: flex-start;
+}
+
 /* === Subordinate Underline Sub-Tabs (Inside Panel Domain) === */
 .pd-subtabs {
   display: inline-flex;
@@ -509,6 +533,9 @@ body.pd-scroll-locked {
 }
 
 .pd-subtab {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
   background: transparent;
   border: 0;
   border-bottom: 2px solid transparent;
@@ -520,6 +547,11 @@ body.pd-scroll-locked {
   white-space: nowrap;
   border-radius: 0;
   transition: color var(--duration-fast) var(--ease-out), border-color var(--duration-fast) var(--ease-out);
+}
+
+.pd-subtab i,
+.pd-subtab svg {
+  margin: 0 !important;
 }
 
 .pd-subtab:hover {
@@ -577,6 +609,19 @@ body.pd-scroll-locked {
   max-width: 100%;
   overflow-x: auto;
   -webkit-overflow-scrolling: touch;
+}
+
+.modal-header .btn-close:focus:not(:focus-visible),
+.pd-modal-close:focus:not(:focus-visible) {
+  box-shadow: none;
+  outline: none;
+}
+
+.modal-header .btn-close:focus-visible,
+.pd-modal-close:focus-visible {
+  outline: 2px solid var(--color-gold, #c9a84c);
+  outline-offset: 2px;
+  box-shadow: 0 0 0 3px rgba(0, 48, 135, 0.28);
 }
 
 .pd-combobox-empty {

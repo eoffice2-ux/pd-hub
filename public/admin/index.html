@@ -40,22 +40,24 @@
 
     <nav id="adminTopNav" class="pd-local-tabs">
       <div class="container pd-app-nav-inner">
-        <div class="pd-page-title me-auto">
-          <h2>
-            <i class="fas fa-tools me-2"></i><span data-i18n="admin.title">PD Hub Admin</span>
-          </h2>
-          <span class="text-muted small" data-i18n="admin.subtitle"
-            >Giám sát, tài liệu kỹ thuật và kiểm tra vận hành.</span
+        <div class="pd-page-header-row">
+          <div class="pd-page-title me-auto">
+            <h2>
+              <i class="fas fa-tools me-2"></i><span data-i18n="admin.title">PD Hub Admin</span>
+            </h2>
+            <span class="text-muted small" data-i18n="admin.subtitle"
+              >Giám sát, tài liệu kỹ thuật và kiểm tra vận hành.</span
+            >
+          </div>
+          <button
+            type="button"
+            id="profileBtn"
+            class="pd-btn-ghost-icon pd-profile-btn-inline hidden"
+            data-action="toggle-profile"
           >
+            <i class="fas fa-user-cog"></i><span data-i18n="common.profile">Hồ sơ</span>
+          </button>
         </div>
-        <button
-          type="button"
-          id="profileBtn"
-          class="pd-btn-ghost-icon hidden"
-          data-action="toggle-profile"
-        >
-          <i class="fas fa-user-cog"></i><span data-i18n="common.profile">Hồ sơ</span>
-        </button>
       </div>
     </nav>
 

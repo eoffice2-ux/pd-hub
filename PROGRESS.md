@@ -1,6 +1,6 @@
 # Project Progress
-- **Goal:** Waves 0–7 & Phase 8 (`08a`–`08d`) ALL COMPLETE & tagged on `dev/foundation` — Ready for iPhone UAT spot-check, Production promotion & Phase F3 (`/pd/`).
-- **Last Updated:** 2026-12-29 13:18
+- **Goal:** Waves 0–7 & Phase 8 (`08a`–`08e`) ALL COMPLETE & tagged on `dev/foundation` — Ready for final iPhone spot-check, Production promotion & Phase F3 (`/pd/`).
+- **Last Updated:** 2026-12-29 18:41
 
 ## Completed
 - [x] M0–M11.4.3 (Production `main` == `origin/main` == `9013f37`, untouched): Hub, RBAC/OAuth SSO, Admin/Client/Trainee/Report, IP Whitelist bypass (`functions/`, `public/`)
@@ -16,12 +16,13 @@
 - [x] Phase 8a (`dev-pt-08a-security-backend-headers` @ `6ae4382`, Preview `007cb90d`): OAuth `next` XSS + nonce CSP, `admin`→`super_user` escalation fix, `set-pin`/`log-email-view`, trainee preview-readonly 6/6, `public/_headers` static cache, `rbac`/`ip-whitelist`/`health` hardening, unit + CSP + Tier 2 `32/32` + Auditor PASS
 - [x] Phase 8b (`dev-pt-08b-layer1-perf-shell` @ `ec86168`, Preview `0710e68e`): Single `/api/auth/me` + `isAdminUser`, `combobox.js` `Esc`/`Enter`/race/debounce, `modal-engine.js` `insertBefore`, mobile `375px` header fit, self-hosted logo (`-45%` Load), lazy SheetJS (`-307 KB`), Tier 2 `36/36` + Auditor PASS
 - [x] Phase 8c (`dev-pt-08c-portal-ux-hardening` @ `00ac99e`, Preview `c4506b67`): Client cookie PIN / `?inquiry=` escape / double-submit, Trainee optimistic capacity / readonly `.code` & banner, Admin `VI↔EN` RBAC/`#message` & 3 primary CTAs `>=44px`, Report `#profileBtn`, Tier 2 `42/42` + Auditor PASS
-- [x] Phase 8d (`dev-pt-08d-uat-ux-ia-org-search`, Preview `9f3d4189`): Admin 5-group IA/badge/sub-tabs/VI status, Report toolbar/iOS date labels/Switcher PIN, modal `flex-start` & `--bs-primary: #003087`, NFC bilingual org search + `mass-register`/`register-pending` fixes, Tier 2 `46/46` + Auditor PASS
+- [x] Phase 8d (`dev-pt-08d-uat-ux-ia-org-search` @ `60d7907`, Preview `9f3d4189`): Admin 5-group IA/badge/sub-tabs/VI status, Report toolbar/iOS date labels/Switcher PIN, modal `flex-start` & `--bs-primary: #003087`, NFC bilingual org search + `mass-register`/`register-pending` fixes, Tier 2 `46/46` + Auditor PASS
+- [x] Phase 8e (`dev-pt-08e-ios-combobox-ui-polish`, Preview `08e9159c`): Hide hex `company_id`, `visualViewport` combobox clamp, inline `#profileBtn`, subtab `gap: 6px`, `QR Điểm danh`, `:focus-visible` close ring (0 backend/DB edits), Tier 2 `49/49` + Auditor PASS
 
 ## In Progress / Stopped At
-- [ ] iPhone UAT spot-check on `https://dev.pd-onestop.pages.dev` (Immutable Preview: `https://9f3d4189.pd-onestop.pages.dev`, ID `9f3d4189`).
+- [ ] Final 1-min iPhone spot-check on `https://dev.pd-onestop.pages.dev` (Immutable Preview: `https://08e9159c.pd-onestop.pages.dev`, ID `08e9159c`).
 - **Context/Blockers:** None. `main == origin/main == 9013f37` remains isolated; **do NOT move any `dev-pt-*` tag**.
 
 ## Next Steps
-1. Spot-check `08d` fixes on iPhone (`https://dev.pd-onestop.pages.dev`: Admin IA, Report toolbar/dates, Client/Report modals, bilingual org search).
-2. Promote `dev/foundation` -> `main` (`--branch=production`) once UAT passes; tackle Deferred Post-UAT P2 backlog & `/pd/` (Phase F3).
+1. Spot-check `08e` fixes on iPhone (`https://dev.pd-onestop.pages.dev`: org dropdown labels, iOS keyboard combobox, inline `#profileBtn`, `QR Điểm danh`, close `X` touch focus).
+2. Promote `dev/foundation` -> `main` (`--branch=production`) once spot-check passes; tackle Post-UAT P2 backlog & `/pd/` (Phase F3).

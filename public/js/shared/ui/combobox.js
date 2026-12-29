@@ -22,10 +22,11 @@ export function renderBilingualOrgOption(item, idx, { lang = "vi", showId = fals
   const primary = lang === "en" ? (en || vn || fallback || id) : (vn || en || fallback || id);
   const alt = lang === "en" ? vn : en;
   const showAlt = Boolean(alt && normalizeVnText(alt) !== normalizeVnText(primary));
-  const idTag = showId && id ? ` <span class="pd-combobox-option-sub">(${escapeHtml(id)})</span>` : "";
+  const idRow = showId && id ? `<div class="pd-combobox-option-sub">${escapeHtml(id)}</div>` : "";
   return `<li class="pd-combobox-option pd-combobox-option--bilingual" role="option" data-idx="${idx}" aria-selected="false">
-    <div class="pd-combobox-option-main"><span>${escapeHtml(primary)}${idTag}</span>${badgeHtml || ""}</div>
+    <div class="pd-combobox-option-main"><span>${escapeHtml(primary)}</span>${badgeHtml || ""}</div>
     ${showAlt ? `<div class="pd-combobox-option-sub-lang">${escapeHtml(alt)}</div>` : ""}
+    ${idRow}
   </li>`;
 }
 
@@ -61,6 +62,7 @@ export function createCombobox(inputEl, options = {}) {
   let lastWarning = "";
   let activeIndex = -1;
   let isOpen = false;
+  let vvAttached = false;
   let debounceTimer = null;
   let querySeq = 0;
 
@@ -85,8 +87,18 @@ export function createCombobox(inputEl, options = {}) {
   function positionMenu() {
     if (!isOpen) return;
     const rect = inputEl.getBoundingClientRect();
-    const spaceBelow = window.innerHeight - rect.bottom - 8;
-    const openUp = spaceBelow < 160 && rect.top > spaceBelow;
+    const vv = window.visualViewport;
+    const vvTop = vv ? vv.offsetTop : 0;
+    const vvLeft = vv ? vv.offsetLeft : 0;
+    const vvHeight = vv ? vv.height : window.innerHeight;
+    const vvWidth = vv ? vv.width : window.innerWidth;
+    const vvBottom = vvTop + vvHeight;
+    const margin = 8;
+    const gap = 4;
+
+    const spaceBelow = Math.max(0, vvBottom - rect.bottom - gap - margin);
+    const spaceAbove = Math.max(0, rect.top - vvTop - gap - margin);
+    const openUp = spaceBelow < 160 && spaceAbove > spaceBelow;
 
     const inModal = isInsideModal();
     menuEl.classList.toggle("pd-combobox-menu--modal", inModal);
@@ -101,17 +113,25 @@ export function createCombobox(inputEl, options = {}) {
       menuEl.style.zIndex = "";
     }
 
-    menuEl.style.left = `${Math.max(8, rect.left)}px`;
-    menuEl.style.width = `${Math.max(180, rect.width)}px`;
+    const maxMenuWidth = Math.max(120, vvWidth - margin * 2);
+    const width = Math.min(maxMenuWidth, Math.max(180, rect.width));
+    const clampedLeft = Math.max(
+      vvLeft + margin,
+      Math.min(rect.left, vvLeft + vvWidth - margin - width)
+    );
+    menuEl.style.left = `${Math.round(clampedLeft)}px`;
+    menuEl.style.width = `${Math.round(width)}px`;
+
+    const avail = openUp ? spaceAbove : spaceBelow;
+    const maxH = Math.min(260, Math.max(48, Math.floor(avail)));
+    menuEl.style.maxHeight = `${maxH}px`;
+    menuEl.style.bottom = "auto";
 
     if (openUp) {
-      menuEl.style.top = "auto";
-      menuEl.style.bottom = `${Math.max(8, window.innerHeight - rect.top + 4)}px`;
-      menuEl.style.maxHeight = `${Math.min(260, rect.top - 16)}px`;
+      const menuH = Math.min(maxH, menuEl.scrollHeight || maxH);
+      menuEl.style.top = `${Math.round(Math.max(vvTop + margin, rect.top - gap - menuH))}px`;
     } else {
-      menuEl.style.bottom = "auto";
-      menuEl.style.top = `${rect.bottom + 4}px`;
-      menuEl.style.maxHeight = `${Math.min(260, Math.max(120, spaceBelow))}px`;
+      menuEl.style.top = `${Math.round(Math.max(vvTop + margin, rect.bottom + gap))}px`;
     }
   }
 
@@ -163,6 +183,20 @@ export function createCombobox(inputEl, options = {}) {
     positionMenu();
   }
 
+  function attachViewportListeners() {
+    if (vvAttached || !window.visualViewport) return;
+    window.visualViewport.addEventListener("resize", onScrollOrResize);
+    window.visualViewport.addEventListener("scroll", onScrollOrResize);
+    vvAttached = true;
+  }
+
+  function detachViewportListeners() {
+    if (!vvAttached || !window.visualViewport) return;
+    window.visualViewport.removeEventListener("resize", onScrollOrResize);
+    window.visualViewport.removeEventListener("scroll", onScrollOrResize);
+    vvAttached = false;
+  }
+
   function openMenu() {
     if (isOpen) {
       positionMenu();
@@ -171,6 +205,7 @@ export function createCombobox(inputEl, options = {}) {
     isOpen = true;
     menuEl.hidden = false;
     inputEl.setAttribute("aria-expanded", "true");
+    attachViewportListeners();
     positionMenu();
   }
 
@@ -180,6 +215,7 @@ export function createCombobox(inputEl, options = {}) {
       clearTimeout(debounceTimer);
       debounceTimer = null;
     }
+    detachViewportListeners();
     if (!isOpen) return;
     isOpen = false;
     menuEl.hidden = true;
@@ -370,6 +406,7 @@ export function createCombobox(inputEl, options = {}) {
     },
     destroy: () => {
       if (debounceTimer) clearTimeout(debounceTimer);
+      detachViewportListeners();
       inputEl.removeEventListener("input", onInput);
       inputEl.removeEventListener("focus", onFocus);
       inputEl.removeEventListener("keydown", onKeyDown);

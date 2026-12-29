@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import { createApiClient, ApiError } from "../public/js/shared/api-client.js";
 import { mountExistingModal, closeModalByElement, getTopModalZIndex } from "../public/js/shared/ui/modal-engine.js";
-import { createCombobox } from "../public/js/shared/ui/combobox.js";
+import { createCombobox, renderBilingualOrgOption } from "../public/js/shared/ui/combobox.js";
 import { initTabs, showTab } from "../public/js/shared/ui/tabs.js";
 import { bindDataActions, bindDigitsOnly } from "../public/js/shared/ui/form-utils.js";
 import { escapeHtml } from "../functions/_lib/html-escape.js";
@@ -410,6 +410,54 @@ await test("Phase 08d: bilingual text-normalize parity, NFC sqlNormalizeVn, mass
   const rptCss = fs.readFileSync("public/css/portal-report.css", "utf8");
   const rptModalMatch = rptCss.match(/\.pd-modal-backdrop\s*>\s*\.modal\.pd-modal--open\s*\{[^}]*\}/);
   assert.ok(!rptModalMatch || !rptModalMatch[0].includes("align-items: center"), "portal-report.css must not override modal alignment back to center");
+});
+
+await test("Phase 08e: hide hex IDs, visualViewport combobox clamp, :focus-visible close, subtab gap & Check-in QR", () => {
+  // 1. renderBilingualOrgOption hides raw hex IDs by default and never appends inline on main line
+  const htmlDefault = renderBilingualOrgOption({
+    id: "1af60c56",
+    name_vn: "Công ty TNHH Polytex Far Eastern (Việt Nam)",
+    name_gb: "Polytex Far Eastern (Vietnam) Ltd."
+  }, 0, { lang: "vi" });
+  assert.ok(!htmlDefault.includes("1af60c56"), "renderBilingualOrgOption must hide raw hex ID by default");
+  assert.ok(htmlDefault.includes("Công ty TNHH Polytex Far Eastern (Việt Nam)"), "must include VN org name");
+
+  // Explicit showId renders only as secondary muted row, never inline inside .pd-combobox-option-main
+  const htmlWithId = renderBilingualOrgOption({ id: "1af60c56", name_vn: "Polytex" }, 0, { showId: true });
+  const mainPart = htmlWithId.match(/<div class="pd-combobox-option-main">[\s\S]*?<\/div>/)?.[0] || "";
+  assert.ok(!mainPart.includes("1af60c56"), "showId must never render inline inside .pd-combobox-option-main");
+  assert.ok(htmlWithId.includes('<div class="pd-combobox-option-sub">1af60c56</div>'), "showId must render on secondary row");
+
+  const callers = [
+    "public/js/report/enrollment.js",
+    "public/js/admin/pending-orgs.js",
+    "public/js/admin/roles-rbac.js",
+    "public/js/trainee/profile-org.js",
+    "public/js/report/business-roles.js"
+  ];
+  for (const rel of callers) {
+    const src = fs.readFileSync(rel, "utf8");
+    assert.ok(!src.includes("showId: true"), `${rel} must not pass showId: true`);
+  }
+
+  // 2. combobox.js uses window.visualViewport, clamps vvTop + margin, cleans up listeners, and uses top positioning
+  const comboSrc = fs.readFileSync("public/js/shared/ui/combobox.js", "utf8");
+  assert.ok(comboSrc.includes("window.visualViewport"), "combobox.js must read window.visualViewport");
+  assert.ok(comboSrc.includes("vvTop + margin"), "combobox.js must clamp top >= vvTop + margin");
+  assert.ok(comboSrc.includes("attachViewportListeners") && comboSrc.includes("detachViewportListeners"), "combobox.js must attach/detach visualViewport listeners");
+  assert.ok(comboSrc.includes('menuEl.style.bottom = "auto";'), "combobox.js must always position via top (bottom=auto)");
+
+  // 3. components.css close button :focus-visible & subtab gap + i18n-report short QR label
+  const compCss = fs.readFileSync("public/css/shared/components.css", "utf8");
+  assert.ok(compCss.includes(".modal-header .btn-close:focus:not(:focus-visible)"), "components.css must suppress touch focus ring");
+  assert.ok(compCss.includes(".modal-header .btn-close:focus-visible"), "components.css must keep keyboard :focus-visible ring");
+  const subtabBlock = compCss.match(/\.pd-subtab\s*\{[^}]*\}/)?.[0] || "";
+  assert.ok(subtabBlock.includes("gap: 6px;"), ".pd-subtab must define gap: 6px");
+  assert.ok(compCss.includes(".pd-page-header-row") && compCss.includes(".pd-profile-btn-inline"), "components.css must define inline header row rules");
+
+  const i18nRpt = fs.readFileSync("public/js/shared/i18n-report.js", "utf8");
+  assert.ok(i18nRpt.includes('"report.btn.checkin_link": "QR Điểm danh"'), "VI report button must be QR Điểm danh");
+  assert.ok(i18nRpt.includes('"report.btn.checkin_link": "Check-in QR"'), "EN report button must be Check-in QR");
 });
 
 console.log(`\nResult: ${passed} passed, 0 failed.`);

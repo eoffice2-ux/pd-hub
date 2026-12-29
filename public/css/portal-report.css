@@ -359,11 +359,6 @@ tr:hover td {
     overflow-x: clip;
     max-width: 100%;
   }
-  #reportTopNav .pd-page-title {
-    width: auto !important;
-    flex: 1 1 auto;
-    min-width: 0;
-  }
   #reportTopNav .btn,
   .filter-btn,
   #btnClearReportFilters {

@@ -315,7 +315,7 @@ function initTargetCompanyCombobox() {
       }));
       return { items };
     },
-    renderOption: (c, idx) => renderBilingualOrgOption(c, idx, { lang: document.documentElement.lang === "en" ? "en" : "vi", showId: true }),
+    renderOption: (c, idx) => renderBilingualOrgOption(c, idx, { lang: document.documentElement.lang === "en" ? "en" : "vi" }),
     onSelect: (_val, c) => selectTargetCompany(c.company_id, c.label)
   });
 }

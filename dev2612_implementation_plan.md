@@ -3,7 +3,7 @@
 > **Codebase:** `3. Cloudflare PDHub/step 44 - Production Stable`  
 > **Base Commit:** `main` @ `9013f37` (`origin/main`) — **unmodified / isolated Production baseline**.  
 > **Scope:** Harmonize all 5 existing portals (`/`, `/trainee/`, `/client/`, `/report/`, `/admin/`) onto Layer 1 Shared Core **with vertical internal modularization** **BEFORE** building `/pd/`.  
-> **Status:** **Waves 0–7 & Phase 8 (`dev-pt-08a` → `08d`) ALL VERIFIED** — Ready for iPhone UAT spot-check on `https://dev.pd-onestop.pages.dev` (`9f3d4189`) before Production promotion & Phase F3 (`/pd/`).  
+> **Status:** **Waves 0–7 & Phase 8 (`dev-pt-08a` → `08e`) ALL VERIFIED** — Ready for final 1-minute iPhone spot-check on `https://dev.pd-onestop.pages.dev` (`08e9159c`) before Production promotion & Phase F3 (`/pd/`).  
 > **Companions:** [`docs/PORTAL_FEATURE_TEST_SPEC.md`](./docs/PORTAL_FEATURE_TEST_SPEC.md) | [`docs/DEV_CHECKPOINTS.md`](./docs/DEV_CHECKPOINTS.md) | [`docs/ARCHITECTURE_BOUNDARIES.md`](./docs/ARCHITECTURE_BOUNDARIES.md) | [`docs/UI_DESIGN_SYSTEM.md`](./docs/UI_DESIGN_SYSTEM.md)
 
 ---
@@ -109,6 +109,7 @@ Follows the 5-Agent Parallel Pre-Human-UAT Audit on `dev/foundation` @ `da8e627`
 | **`dev-pt-08b-layer1-perf-shell`** | Layer 1 & Shell P1s (`P1-3` single `/api/auth/me` + `isAdminUser`, `P1-5` `combobox.js` `Esc`/`Enter`/stale-race, `P1-11` mobile header `375px` fit), Perf quick wins (self-host `Logo-white-021.png`, lazy-load SheetJS), Layer 1 P2 guards (`combobox.js` debounce flash, `modal-engine.js` out-of-order `insertBefore`) | `1` `/api/auth/me` per load across all 5 portals, `combobox` keyboard/race clean, `375px` header `0px` clip, logo self-hosted, SheetJS lazy-loaded | Tier 1 + Tier 2 `32/32` + targeted Playwright checks + perf delta + Independent Auditor PASS |
 | **`dev-pt-08c-portal-ux-hardening`** | Portal P1s (`P1-6` cookie-only client PIN, `P1-7` `?inquiry=` deep-link escape, `P1-8` client double-submit locks, `P1-9` trainee double-submit + optimistic capacity clobber, `P1-10` `PDADMIN_PREVIEW_READONLY` `.code` + banner i18n, `P1-12` admin `VI↔EN` RBAC preservation + `#message`, `P1-13` 3 unstyled admin primary CTA buttons) + small same-file P2 fixes | All 7 portal P1 flows pass Desktop + `375×812` Mobile with `0` regressions | Tier 1 + Tier 2 `42/42` + targeted UAT checks + Independent Auditor PASS |
 | **`dev-pt-08d-uat-ux-ia-org-search`** | Post-iPhone-UAT fixes: Admin 5-group IA + underline `.pd-subtabs` + `#pendingOrgsBadge` + VI/EN status, Report `.pd-utility-toolbar` + iOS date labels + Switcher PIN shortcut, shared modal `align-items: flex-start` (`components.css` + `portal-report.css` override removed) + `--bs-primary: #003087`, NFC bilingual accent-insensitive org search (`text-normalize.js`, `organization-repo.js`, `register-pending.js` dedupe/DDL, `mass-register.js` cols, `renderBilingualOrgOption`) | `375×812` modals fit w/ clickable `X`, brand navy `rgb(0,48,135)`, bilingual unaccented/EN search suppresses duplicates, `roles-rbac.js <= 600` | Tier 1 + Tier 2 `46/46` + Independent Auditor PASS |
+| **`dev-pt-08e-ios-combobox-ui-polish`** | Frontend-only iPhone UAT polish (zero backend/DB changes): hide raw hex `company_id` from org dropdown labels (`showId: false`), `visualViewport` keyboard clamping & listener cleanup in `combobox.js`, inline `#profileBtn` on `/admin/` & `/report` title row, `.pd-subtab` `gap: 6px`, `"QR Điểm danh"` / `"Check-in QR"`, `.btn-close:focus-visible` ring | `0` hex IDs in org dropdowns, `menuTop >= vvTop + 8` & `0` listener leaks, `topDiff: 0` inline `#profileBtn`, `subtabGap: 6`, `QR Điểm danh` + `Phân quyền` same row | Tier 1 + Tier 2 `49/49` + Independent Auditor PASS |
 
 ### 6.1 Milestone `dev-pt-08a-security-backend-headers` Checklist
 - [x] `functions/_lib/security.js`: Tighten `sanitizeNextPath` to reject `<`, `>`, `"`, `'`, `` ` ``, control chars, `\`, and `//`.
@@ -130,7 +131,13 @@ Follows the 5-Agent Parallel Pre-Human-UAT Audit on `dev/foundation` @ `da8e627`
 - [x] Report `.pd-utility-toolbar`, separated `#profileBtn`, explicit iOS `Từ ngày`/`Đến ngày` `<label>`s, VI filter/clear/sort & Trainee empty catalog labels, and `#psSecurityPinBtn` in-place Switcher shortcut.
 - [x] Bilingual NFC accent-insensitive org search (`functions/_lib/text-normalize.js`, `public/js/shared/text-normalize.js`, `organization-repo.js`, `renderBilingualOrgOption` across 5 callers, `register-pending.js` dedupe + `"name_en"` DDL, `pending-orgs.js`, `mass-register.js` fixed columns).
 
-### 6.3 Deferred Post-UAT P2 Backlog
+### 6.3 Milestone `dev-pt-08e-ios-combobox-ui-polish` Checklist
+- [x] Hide raw hex `company_id` from org dropdown labels (`combobox.js` default `showId: false` + secondary row only; removed `showId: true` in `enrollment.js`, `pending-orgs.js`, `roles-rbac.js`).
+- [x] iOS `visualViewport` clamping (`top >= vvTop + 8`, `bottom: auto`, dynamic `maxHeight`) + clean `attachViewportListeners()` / `detachViewportListeners()` in `combobox.js`.
+- [x] Inline `#profileBtn` (`.pd-page-header-row`, `.pd-profile-btn-inline`, `>= 44×44px`) on `/admin/` & `/report` (zero orphan row).
+- [x] `.pd-subtab` `gap: 6px`, `"QR Điểm danh"` / `"Check-in QR"` in `report.html` + `i18n-report.js`, and `:focus-visible`-only ring on `.modal-header .btn-close`.
+
+### 6.4 Deferred Post-UAT P2 Backlog
 1. **Bulk Static HTML VI/EN i18n Wiring:** Remaining hardcoded labels/placeholders/empty states across `/client/`, `/trainee/`, `/report`, and `/admin/`.
 2. **Client Update Column Allowlist Rewrite:** Replace column denylist with explicit editable-column allowlist in `functions/api/client/profile/update.js` and `functions/api/client/inquiry/update.js` (pending live Postgres schema verification).
 3. **Secondary Mobile Touch-Target Polish:** Minor `34–42px` secondary body/modal buttons and inputs on `375×812` across `/admin/`, `/report`, and `/trainee/`.

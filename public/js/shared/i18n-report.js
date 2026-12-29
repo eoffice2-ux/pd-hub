@@ -4,7 +4,7 @@ registerTranslations({
   vi: {
     "report.title": "Quản lý Lớp học",
     "report.subtitle": "Thống kê chỉ số đăng ký, điểm danh (check-in) và khảo sát.",
-    "report.btn.checkin_link": "Liên kết Điểm danh",
+    "report.btn.checkin_link": "QR Điểm danh",
     "report.btn.roles": "Phân quyền",
     "report.btn.ip_whitelist": "IP Wi-Fi",
     "report.ipwl.title": "Danh sách IP Wi-Fi điểm danh (Industry / Community)",
@@ -111,7 +111,7 @@ registerTranslations({
   en: {
     "report.title": "Classroom Management",
     "report.subtitle": "Enrollment, check-in attendance, and survey analytics.",
-    "report.btn.checkin_link": "Check-in Link",
+    "report.btn.checkin_link": "Check-in QR",
     "report.btn.roles": "Role Assignment",
     "report.btn.ip_whitelist": "Wi-Fi IPs",
     "report.ipwl.title": "Check-in Wi-Fi IP Whitelist (Industry / Community)",

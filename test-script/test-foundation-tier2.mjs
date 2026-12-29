@@ -2530,6 +2530,264 @@ async function runPhase08dTier2(browser) {
   return passed;
 }
 
+async function runPhase08eTier2(browser) {
+  console.log(`\n=== Tier 2 Phase 08e iOS Combobox & UI Polish (${BASE_URL}) ===`);
+  let passed = 0;
+
+  const superMe = {
+    authenticated: true,
+    email: "superadmin.uat@eiu.edu.vn",
+    roles: ["super_user", "admin", "report_viewer", "client", "trainee"],
+    canAccessAdmin: true,
+    canAccessReport: true,
+    canAccessClient: true,
+    permissions: {
+      classroom_view_export: true,
+      classroom_profile_register: true,
+      classroom_checkin_reminder: true,
+      assign_business_roles: true,
+      manage_ip_whitelist: true,
+      view_pii_email: true
+    }
+  };
+  const polytexItem = {
+    id: "1af60c56",
+    name: "Polytex Far Eastern (Vietnam) Ltd.",
+    name_vn: "Công ty TNHH Polytex Far Eastern (Việt Nam)",
+    name_gb: "Polytex Far Eastern (Vietnam) Ltd.",
+    source: "official"
+  };
+
+  async function runCase(name, opts, fn) {
+    const ctx = await browser.newContext(opts);
+    const page = await ctx.newPage();
+    try {
+      await fn(page);
+      passed++;
+      console.log(`✅ ${name}`);
+    } finally {
+      await ctx.close();
+    }
+  }
+
+  // 08e-1: Org combobox hides raw hex company_id while preserving hidden ID value
+  await runCase("08e-1: Org combobox hides hex company_id on /trainee/ & /report", { viewport: { width: 1440, height: 900 } }, async (page) => {
+    await page.route("**/api/**", async (route) => {
+      const u = new URL(route.request().url());
+      if (u.pathname === "/api/auth/me") {
+        const ref = route.request().headers()["referer"] || "";
+        const isTrainee = ref.includes("/trainee");
+        return route.fulfill({
+          status: 200,
+          contentType: "application/json",
+          body: JSON.stringify(isTrainee ? { authenticated: true, email: "tr08e@gmail.com", roles: ["trainee"], permissions: {} } : superMe)
+        });
+      }
+      if (u.pathname === "/api/trainee/profile") return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ success: true, data: { fullName: "QA", organization: "", organizationId: "", traineeType: "Industry", isNew: false } }) });
+      if (u.pathname === "/api/trainee/organizations/search") return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ success: true, data: [polytexItem] }) });
+      if (u.pathname === "/api/report/report-data") {
+        return route.fulfill({
+          status: 200,
+          contentType: "application/json",
+          body: JSON.stringify({
+            success: true,
+            permissions: superMe.permissions,
+            data: [{ sectionId: "SEC-08E", courseName: "Leadership", sectionName: "Batch 1", status: "Open", learningStart: "2026-12-28T01:00:00Z", totalRegistrations: 0, registrations: [], checkins: [], forms: [] }]
+          })
+        });
+      }
+      if (u.pathname === "/api/report/trainee-profile") {
+        return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ success: true, exists: false, data: { exists: false, email: "new@acme.vn" } }) });
+      }
+      return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ success: true, data: [] }) });
+    });
+
+    // Trainee org combobox
+    await page.goto(`${BASE_URL}/trainee/?view=profile`, { waitUntil: "networkidle" });
+    await page.click("#editBtn");
+    await page.fill("#profOrg", "polytex");
+    await page.waitForSelector(".pd-combobox-menu:not([hidden]) .pd-combobox-option--bilingual");
+    const trText = await page.textContent(".pd-combobox-menu:not([hidden]) .pd-combobox-option--bilingual");
+    assert.ok(!trText.includes("1af60c56"), `Trainee org dropdown leaked hex ID: ${trText}`);
+    await page.click(".pd-combobox-menu:not([hidden]) .pd-combobox-option--bilingual");
+    assert.equal(await page.inputValue("#profOrgId"), "1af60c56", "Trainee hidden #profOrgId must still receive 1af60c56");
+
+    // Report #staffRegisterModal org combobox
+    await page.goto(`${BASE_URL}/report`, { waitUntil: "networkidle" });
+    await page.waitForSelector("#cardsGrid .class-card");
+    await page.click('#cardsGrid .class-card[data-section-id="SEC-08E"]');
+    await page.waitForSelector("#classDetailModal.show");
+    await page.click("#btnStaffProfileReg");
+    await page.waitForSelector("#staffRegisterModal.show");
+    await page.fill("#staffRegEmail", "new@acme.vn");
+    await page.click("#btnStaffLookup");
+    await page.waitForSelector("#staffRegOrg:enabled");
+    await page.fill("#staffRegOrg", "polytex");
+    await page.waitForSelector(".pd-combobox-menu:not([hidden]) .pd-combobox-option--bilingual");
+    const rptText = await page.textContent(".pd-combobox-menu:not([hidden]) .pd-combobox-option--bilingual");
+    assert.ok(!rptText.includes("1af60c56"), `Report org dropdown leaked hex ID: ${rptText}`);
+    await page.click(".pd-combobox-menu:not([hidden]) .pd-combobox-option--bilingual");
+    assert.equal(await page.inputValue("#staffRegOrgId"), "1af60c56", "Report hidden #staffRegOrgId must still receive 1af60c56");
+  });
+
+  // 08e-2: iOS visualViewport keyboard clamping & listener cleanup
+  await runCase("08e-2: Combobox visualViewport clamping & listener cleanup (375x812)", { viewport: { width: 375, height: 812 } }, async (page) => {
+    await page.addInitScript(() => {
+      window.__vvStats = { added: 0, removed: 0 };
+      const listeners = new Map();
+      const mockVv = {
+        height: 360,
+        width: 375,
+        offsetTop: 20,
+        offsetLeft: 0,
+        scale: 1,
+        addEventListener(type, fn) {
+          window.__vvStats.added++;
+          if (!listeners.has(type)) listeners.set(type, new Set());
+          listeners.get(type).add(fn);
+        },
+        removeEventListener(type, fn) {
+          if (listeners.get(type)?.delete(fn)) window.__vvStats.removed++;
+        }
+      };
+      Object.defineProperty(window, "visualViewport", { configurable: true, get: () => mockVv });
+    });
+    await page.route("**/api/**", async (route) => {
+      const u = new URL(route.request().url());
+      if (u.pathname === "/api/auth/me") return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(superMe) });
+      if (u.pathname === "/api/trainee/organizations/search") return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ success: true, data: [polytexItem] }) });
+      if (u.pathname === "/api/report/report-data") {
+        return route.fulfill({
+          status: 200,
+          contentType: "application/json",
+          body: JSON.stringify({
+            success: true,
+            permissions: superMe.permissions,
+            data: [{ sectionId: "SEC-08E", courseName: "Leadership", sectionName: "Batch 1", status: "Open", learningStart: "2026-12-28T01:00:00Z", totalRegistrations: 0, registrations: [], checkins: [], forms: [] }]
+          })
+        });
+      }
+      if (u.pathname === "/api/report/trainee-profile") {
+        return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ success: true, exists: false, data: { exists: false, email: "new@acme.vn" } }) });
+      }
+      return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ success: true, data: [] }) });
+    });
+
+    await page.goto(`${BASE_URL}/report`, { waitUntil: "networkidle" });
+    await page.waitForSelector("#cardsGrid .class-card");
+    await page.click('#cardsGrid .class-card[data-section-id="SEC-08E"]');
+    await page.waitForSelector("#classDetailModal.show");
+    await page.click("#btnStaffProfileReg");
+    await page.waitForSelector("#staffRegisterModal.show");
+    await page.fill("#staffRegEmail", "new@acme.vn");
+    await page.click("#btnStaffLookup");
+    await page.waitForSelector("#staffRegOrg:enabled");
+    await page.locator("#staffRegOrg").scrollIntoViewIfNeeded();
+    await page.fill("#staffRegOrg", "polytex");
+    await page.waitForSelector(".pd-combobox-menu:not([hidden]) .pd-combobox-option--bilingual");
+
+    const geom = await page.evaluate(() => {
+      const menu = document.querySelector(".pd-combobox-menu:not([hidden])");
+      const mr = menu.getBoundingClientRect();
+      const ir = document.getElementById("staffRegOrg").getBoundingClientRect();
+      return {
+        menuTop: Math.round(mr.top),
+        menuBottom: Math.round(mr.bottom),
+        inputTop: Math.round(ir.top),
+        inputBottom: Math.round(ir.bottom),
+        styleBottom: menu.style.bottom,
+        added: window.__vvStats.added
+      };
+    });
+    assert.ok(geom.menuTop >= 28, `Menu clipped above visualViewport: top=${geom.menuTop} < 28`);
+    assert.equal(geom.styleBottom, "auto", `Menu must anchor via top (bottom='auto'), got ${geom.styleBottom}`);
+    const gapAbove = Math.abs(geom.inputTop - geom.menuBottom);
+    const gapBelow = Math.abs(geom.menuTop - geom.inputBottom);
+    assert.ok(Math.min(gapAbove, gapBelow) <= 12, `Menu detached from input: gapAbove=${gapAbove} gapBelow=${gapBelow}`);
+    assert.ok(geom.added >= 2, `Expected visualViewport resize+scroll listeners attached, got ${geom.added}`);
+
+    await page.press("#staffRegOrg", "Escape");
+    const removed = await page.evaluate(() => window.__vvStats.removed);
+    assert.ok(removed >= geom.added, `visualViewport listeners leaked: added=${geom.added} removed=${removed}`);
+  });
+
+  // 08e-3: Mobile 375x812 inline #profileBtn, Check-in QR toolbar fit & /admin/ subtab gap
+  await runCase("08e-3: Mobile 375x812 inline #profileBtn, QR toolbar fit & subtab gap", { viewport: { width: 375, height: 812 } }, async (page) => {
+    await page.route("**/api/**", async (route) => {
+      const u = new URL(route.request().url());
+      if (u.pathname === "/api/auth/me") return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(superMe) });
+      if (u.pathname === "/api/admin/status") return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ success: true, data: { mode: "quick", timestamp: "2026-12-29T05:00:00Z", summary: {} } }) });
+      if (u.pathname === "/api/report/report-data") {
+        return route.fulfill({
+          status: 200,
+          contentType: "application/json",
+          body: JSON.stringify({
+            success: true,
+            permissions: superMe.permissions,
+            data: [{ sectionId: "SEC-08E", courseName: "Leadership", sectionName: "Batch 1", status: "Open", learningStart: "2026-12-28T01:00:00Z", totalRegistrations: 0, registrations: [], checkins: [], forms: [] }]
+          })
+        });
+      }
+      return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ success: true, data: [] }) });
+    });
+
+    // Admin inline #profileBtn & subtab gap
+    await page.goto(`${BASE_URL}/admin/`, { waitUntil: "networkidle" });
+    await page.waitForSelector("#adminApp:not(.hidden)");
+    const adm = await page.evaluate(() => {
+      const title = document.querySelector("#adminTopNav .pd-page-title").getBoundingClientRect();
+      const btn = document.getElementById("profileBtn").getBoundingClientRect();
+      const subtab = document.querySelector("#subtabsMonitoring .pd-subtab");
+      return {
+        topDiff: Math.round(Math.abs(btn.top - title.top)),
+        btnH: Math.round(btn.height),
+        btnW: Math.round(btn.width),
+        btnRight: Math.round(btn.right),
+        subtabGap: parseFloat(getComputedStyle(subtab).columnGap || getComputedStyle(subtab).gap || "0"),
+        docSW: document.documentElement.scrollWidth
+      };
+    });
+    assert.ok(adm.topDiff <= 16, `Admin #profileBtn not inline with title: topDiff=${adm.topDiff}`);
+    assert.ok(adm.btnH >= 44 && adm.btnW >= 44 && adm.btnRight <= 375, `Admin #profileBtn bounds bad: ${JSON.stringify(adm)}`);
+    assert.ok(adm.subtabGap >= 6, `Admin subtab icon gap < 6px: ${adm.subtabGap}`);
+    assert.ok(adm.docSW <= 375, `Admin horizontal overflow: ${adm.docSW}`);
+
+    // Report inline #profileBtn & shortened "QR Điểm danh" + "Phân quyền" side-by-side
+    await page.goto(`${BASE_URL}/report`, { waitUntil: "networkidle" });
+    await page.waitForSelector("#reportTopNav:not(.hidden)");
+    const rpt = await page.evaluate(() => {
+      const title = document.querySelector("#reportTopNav .pd-page-title").getBoundingClientRect();
+      const btn = document.getElementById("profileBtn").getBoundingClientRect();
+      const qr = document.getElementById("btnShowCheckinQr");
+      const roles = document.getElementById("btnOpenBusinessRoles");
+      const qrR = qr.getBoundingClientRect();
+      const rolesR = roles.getBoundingClientRect();
+      return {
+        topDiff: Math.round(Math.abs(btn.top - title.top)),
+        btnH: Math.round(btn.height),
+        btnW: Math.round(btn.width),
+        btnRight: Math.round(btn.right),
+        qrTxt: qr.textContent.trim(),
+        rolesTxt: roles.textContent.trim(),
+        qrRight: Math.round(qrR.right),
+        qrH: Math.round(qrR.height),
+        rolesRight: Math.round(rolesR.right),
+        rolesH: Math.round(rolesR.height),
+        sameRow: Math.abs(qrR.top - rolesR.top) <= 6,
+        docSW: document.documentElement.scrollWidth
+      };
+    });
+    assert.ok(rpt.topDiff <= 16, `Report #profileBtn not inline with title: topDiff=${rpt.topDiff}`);
+    assert.ok(rpt.btnH >= 44 && rpt.btnW >= 44 && rpt.btnRight <= 375, `Report #profileBtn bounds bad: ${JSON.stringify(rpt)}`);
+    assert.equal(rpt.qrTxt, "QR Điểm danh", `Expected 'QR Điểm danh', got '${rpt.qrTxt}'`);
+    assert.equal(rpt.rolesTxt, "Phân quyền", `Expected 'Phân quyền', got '${rpt.rolesTxt}'`);
+    assert.ok(rpt.sameRow && rpt.qrRight <= 375 && rpt.rolesRight <= 375 && rpt.qrH <= 50 && rpt.rolesH <= 50, `Report toolbar buttons clipped/wrapped: ${JSON.stringify(rpt)}`);
+    assert.ok(rpt.docSW <= 375, `Report horizontal overflow: ${rpt.docSW}`);
+  });
+
+  return passed;
+}
+
 async function main() {
   const browser = await launchBrowser();
   try {
@@ -2541,7 +2799,8 @@ async function main() {
     const p08bPassed = await runPhase08bTier2(browser);
     const p08cPassed = await runPhase08cTier2(browser);
     const p08dPassed = await runPhase08dTier2(browser);
-    console.log(`\nTier 2 Result: ${homePassed + clientPassed + traineePassed + adminPassed + reportPassed + p08bPassed + p08cPassed + p08dPassed} passed, 0 failed (0 real DB writes).`);
+    const p08ePassed = await runPhase08eTier2(browser);
+    console.log(`\nTier 2 Result: ${homePassed + clientPassed + traineePassed + adminPassed + reportPassed + p08bPassed + p08cPassed + p08dPassed + p08ePassed} passed, 0 failed (0 real DB writes).`);
   } finally {
     await browser.close();
   }

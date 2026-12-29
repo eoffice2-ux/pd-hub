@@ -142,7 +142,7 @@ export function initStaffOrgCombobox() {
       return { items };
     },
     renderOption: (o, idx) =>
-      renderBilingualOrgOption(o, idx, { lang: document.documentElement.lang === "en" ? "en" : "vi", showId: true }),
+      renderBilingualOrgOption(o, idx, { lang: document.documentElement.lang === "en" ? "en" : "vi" }),
     onSelect: (_val, item) => selectStaffOrg(item.label, item.id)
   });
 }

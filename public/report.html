@@ -45,22 +45,24 @@
 
     <nav id="reportTopNav" class="pd-local-tabs hidden">
       <div class="container pd-app-nav-inner">
-        <div class="pd-page-title me-auto">
-          <h2>
-            <i class="fas fa-chalkboard-teacher me-2"></i><span data-i18n="report.title">Quản lý Lớp học</span>
-          </h2>
-          <span class="text-muted small" data-i18n="report.subtitle"
-            >Thống kê chỉ số đăng ký, điểm danh (check-in) và khảo sát.</span
+        <div class="pd-page-header-row">
+          <div class="pd-page-title me-auto">
+            <h2>
+              <i class="fas fa-chalkboard-teacher me-2"></i><span data-i18n="report.title">Quản lý Lớp học</span>
+            </h2>
+            <span class="text-muted small" data-i18n="report.subtitle"
+              >Thống kê chỉ số đăng ký, điểm danh (check-in) và khảo sát.</span
+            >
+          </div>
+          <button
+            type="button"
+            id="profileBtn"
+            class="pd-btn-ghost-icon pd-profile-btn-inline hidden"
+            data-action="toggle-profile"
           >
+            <i class="fas fa-user-cog"></i><span data-i18n="common.profile">Hồ sơ</span>
+          </button>
         </div>
-        <button
-          type="button"
-          id="profileBtn"
-          class="pd-btn-ghost-icon hidden"
-          data-action="toggle-profile"
-        >
-          <i class="fas fa-user-cog"></i><span data-i18n="common.profile">Hồ sơ</span>
-        </button>
         <div class="pd-utility-toolbar w-100 mt-1">
           <button
             type="button"
@@ -68,7 +70,7 @@
             class="btn btn-outline-primary btn-sm fw-semibold hidden"
             data-action="open-checkin-qr"
           >
-            <i class="fas fa-qrcode me-1"></i><span data-i18n="report.btn.checkin_link">Liên kết Điểm danh</span>
+            <i class="fas fa-qrcode me-1"></i><span data-i18n="report.btn.checkin_link">QR Điểm danh</span>
           </button>
           <button
             type="button"

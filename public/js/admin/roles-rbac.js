@@ -158,7 +158,7 @@ function initOrgCombobox(inputId, prefix) {
       return { items };
     },
     renderOption: (item, idx) =>
-      renderBilingualOrgOption(item, idx, { lang: document.documentElement.lang === "en" ? "en" : "vi", showId: true }),
+      renderBilingualOrgOption(item, idx, { lang: document.documentElement.lang === "en" ? "en" : "vi" }),
     onSelect: (_val, item) => {
       setCompanySelection(prefix, item.company_id, item.company_name);
     }
