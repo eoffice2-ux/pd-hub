@@ -17,6 +17,7 @@ export const state = {
   lastStatusIsDeep: false,
   lastAdminTab: "status",
   cachedRecentLogs: [],
+  cachedRolesList: null,
   currentPendingView: "pending",
   pendingOrgsSort: "created_at",
   pendingOrgsOrder: "desc",

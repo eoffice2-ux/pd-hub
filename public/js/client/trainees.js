@@ -223,11 +223,12 @@ export function renderTraineesTable(list) {
             ? `<span class="badge bg-success-subtle text-success border border-success-subtle"><i class="fas fa-check-circle me-1"></i>${surv.submitted}/${surv.required}</span>`
             : `<span class="badge bg-warning-subtle text-warning border border-warning-subtle"><i class="fas fa-clock me-1"></i>${surv.submitted}/${surv.required}</span>`)
         : `<span class="badge bg-light text-muted border">-</span>`;
-      const typeBadge = tr.type === "Staff"
-        ? '<span class="badge bg-primary-subtle text-primary border border-primary-subtle">👨‍💼 Staff</span>'
-        : tr.type === "Student"
-          ? '<span class="badge bg-info-subtle text-info border border-info-subtle">🎓 Student</span>'
-          : '<span class="badge bg-secondary-subtle text-secondary border">Industry</span>';
+      const cleanType = String(tr.type || "").trim();
+      const typeBadge = cleanType === "Staff"
+        ? '<span class="badge pd-trainee-type-badge bg-primary-subtle text-primary border border-primary-subtle"><i class="fas fa-user-tie" aria-hidden="true"></i><span>Staff</span></span>'
+        : cleanType === "Student"
+          ? '<span class="badge pd-trainee-type-badge bg-info-subtle text-info border border-info-subtle"><i class="fas fa-graduation-cap" aria-hidden="true"></i><span>Student</span></span>'
+          : `<span class="badge pd-trainee-type-badge bg-secondary-subtle text-secondary border"><i class="fas fa-building" aria-hidden="true"></i><span>${escapeHtml(cleanType || "Industry")}</span></span>`;
 
       return `
       <tr>
@@ -300,11 +301,37 @@ export function viewTraineeProfileDetails(email) {
   const body = document.getElementById("traineeModalBody");
   const courses = trainee.courses || [];
 
+  const buildCourseParts = (c) => {
+    const startText = c.learningStart ? escapeHtml(formatVnDate(c.learningStart, c.learningStart)) : "TBD";
+    const endText = c.learningEnd
+      ? `${escapeHtml(t("client.trainees.modal_to"))} ${escapeHtml(formatVnDate(c.learningEnd, c.learningEnd))}`
+      : "";
+    const attCls = c.attendancePct >= 80 ? "bg-success" : "bg-warning text-dark";
+    const attText = `${c.checkedSlots}/${c.totalSlots} (${c.attendancePct !== null ? c.attendancePct + "%" : "---"})`;
+    const surveyHtml = c.totalSurveys > 0
+      ? (c.submittedSurveys >= c.totalSurveys
+          ? `<span class="badge bg-success-subtle text-success border border-success-subtle"><i class="fas fa-check-circle" aria-hidden="true"></i> ${escapeHtml(t("client.trainees.survey_done"))}</span>`
+          : `<span class="badge bg-warning-subtle text-warning border border-warning-subtle"><i class="fas fa-clock" aria-hidden="true"></i> ${escapeHtml(t("client.trainees.survey_pending"))}</span>`)
+      : '<span class="text-muted small">-</span>';
+    const certUrl = safeHttpUrl(c.certificateLink);
+    const certHtml = certUrl
+      ? `<a href="${escapeHtml(certUrl)}" target="_blank" rel="noopener noreferrer" class="btn btn-sm py-0 px-2 btn-outline-success"><i class="fas fa-award me-1" aria-hidden="true"></i>${escapeHtml(t("client.trainees.cert_view"))}</a>`
+      : `<span class="text-muted small">${escapeHtml(t("client.trainees.cert_none"))}</span>`;
+    return { startText, endText, attCls, attText, surveyHtml, certHtml };
+  };
+
   const coursesHtml = courses.length === 0
     ? `<div class="alert alert-secondary text-center small my-3">${escapeHtml(t("client.trainees.modal_no_courses"))}</div>`
     : `
-      <div class="table-responsive mt-3">
-        <table class="table table-bordered table-sm bg-white" style="font-size:12px;">
+      <div class="table-responsive mt-3 pd-courses-table-wrap">
+        <table class="table table-bordered table-sm bg-white pd-courses-table mb-0">
+          <colgroup>
+            <col style="width: 34%;" />
+            <col style="width: 28%;" />
+            <col style="width: 14%;" />
+            <col style="width: 12%;" />
+            <col style="width: 12%;" />
+          </colgroup>
           <thead class="table-light">
             <tr>
               <th>${t("client.lbl.course_class")}</th>
@@ -316,38 +343,48 @@ export function viewTraineeProfileDetails(email) {
           </thead>
           <tbody>
             ${courses
-              .map(
-                (c) => `
+              .map((c) => {
+                const p = buildCourseParts(c);
+                return `
               <tr>
-                <td>
-                  <div class="fw-bold">${escapeHtml(c.courseName || c.courseId)}</div>
+                <td class="pd-course-col-title">
+                  <div class="fw-bold text-dark">${escapeHtml(c.courseName || c.courseId)}</div>
                   <div class="text-muted small">${escapeHtml(c.sectionName || c.sectionId)}</div>
                 </td>
-                <td class="text-muted" style="white-space:nowrap;">
-                  ${c.learningStart ? escapeHtml(formatVnDate(c.learningStart, c.learningStart)) : "TBD"}
-                  ${c.learningEnd ? `<br>${escapeHtml(t("client.trainees.modal_to"))} ${escapeHtml(formatVnDate(c.learningEnd, c.learningEnd))}` : ""}
+                <td class="text-muted pd-course-col-time">
+                  ${p.startText}${p.endText ? `<br>${p.endText}` : ""}
                 </td>
                 <td class="text-center align-middle">
-                  <span class="badge ${c.attendancePct >= 80 ? "bg-success" : "bg-warning text-dark"}">
-                    ${c.checkedSlots}/${c.totalSlots} (${c.attendancePct !== null ? c.attendancePct + "%" : "---"})
-                  </span>
+                  <span class="badge ${p.attCls}">${p.attText}</span>
                 </td>
-                <td class="text-center align-middle">
-                  ${c.totalSurveys > 0
-                    ? (c.submittedSurveys >= c.totalSurveys ? `<span class="text-success"><i class="fas fa-check-circle"></i> ${escapeHtml(t("client.trainees.survey_done"))}</span>` : `<span class="text-warning"><i class="fas fa-clock"></i> ${escapeHtml(t("client.trainees.survey_pending"))}</span>`)
-                    : '<span class="text-muted">-</span>'}
-                </td>
-                <td class="text-center align-middle">
-                  ${safeHttpUrl(c.certificateLink)
-                    ? `<a href="${escapeHtml(safeHttpUrl(c.certificateLink))}" target="_blank" rel="noopener noreferrer" class="btn btn-sm py-0 px-2 btn-outline-success"><i class="fas fa-award me-1"></i>${escapeHtml(t("client.trainees.cert_view"))}</a>`
-                    : `<span class="text-muted">${escapeHtml(t("client.trainees.cert_none"))}</span>`}
-                </td>
-              </tr>
-            `
-              )
+                <td class="text-center align-middle">${p.surveyHtml}</td>
+                <td class="text-center align-middle">${p.certHtml}</td>
+              </tr>`;
+              })
               .join("")}
           </tbody>
         </table>
+      </div>
+      <div class="pd-courses-card-list mt-3">
+        ${courses
+          .map((c) => {
+            const p = buildCourseParts(c);
+            return `
+          <article class="pd-course-enroll-card">
+            <div class="pd-course-enroll-title">${escapeHtml(c.courseName || c.courseId)}</div>
+            <div class="pd-course-enroll-section">${escapeHtml(c.sectionName || c.sectionId)}</div>
+            <div class="pd-course-enroll-schedule">
+              <i class="far fa-calendar-alt" aria-hidden="true"></i>
+              <span>${p.startText}${p.endText ? ` ${p.endText}` : ""}</span>
+            </div>
+            <div class="pd-course-enroll-meta">
+              <span class="badge ${p.attCls}">${p.attText}</span>
+              ${p.surveyHtml}
+              <span class="pd-course-enroll-cert">${p.certHtml}</span>
+            </div>
+          </article>`;
+          })
+          .join("")}
       </div>
     `;
 
@@ -362,7 +399,7 @@ export function viewTraineeProfileDetails(email) {
         <div class="col-sm-6"><div class="text-muted small">${escapeHtml(t("client.trainees.lbl_type"))}</div><div class="text-dark">${escapeHtml(trainee.type)}</div></div>
       </div>
     </div>
-    <h6 class="fw-bold text-primary mb-2"><i class="fas fa-graduation-cap me-1"></i> ${escapeHtml(t("client.trainees.modal_courses_title", { count: courses.length }))}</h6>
+    <h6 class="fw-bold text-primary mb-2 pd-modal-section-heading"><i class="fas fa-graduation-cap" aria-hidden="true"></i><span>${escapeHtml(t("client.trainees.modal_courses_heading"))}&nbsp;<span class="pd-count-pill">(${courses.length})</span></span></h6>
     ${coursesHtml}
   `;
 

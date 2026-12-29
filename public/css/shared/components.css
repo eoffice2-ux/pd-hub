@@ -82,6 +82,20 @@
   border-radius: var(--radius-pill);
   border: 1px solid transparent;
   white-space: nowrap;
+  text-decoration: none;
+  flex-shrink: 0;
+  font-variant-ligatures: none;
+}
+
+/* Suppress iOS WebKit / Chrome auto-detected pseudo-link underlines */
+a[x-apple-data-detectors],
+chrome_annotation {
+  color: inherit !important;
+  text-decoration: none !important;
+  border-bottom: none !important;
+}
+a[x-apple-data-detectors] {
+  pointer-events: none;
 }
 
 .pd-badge-neutral {
@@ -557,6 +571,45 @@ body.pd-scroll-locked {
 }
 
 /* === Subordinate Underline Sub-Tabs (Inside Panel Domain) === */
+.pd-subtabs-wrap {
+  position: relative;
+  width: 100%;
+  margin-bottom: 16px;
+  border-bottom: 1px solid var(--border-default);
+}
+
+.pd-subtabs-wrap.hidden {
+  display: none;
+}
+
+.pd-subtabs-wrap::before,
+.pd-subtabs-wrap::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 30px;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity var(--duration-fast) var(--ease-out);
+  z-index: 2;
+}
+
+.pd-subtabs-wrap::before {
+  left: 0;
+  background: linear-gradient(to right, var(--surface-card) 15%, rgba(255, 255, 255, 0));
+}
+
+.pd-subtabs-wrap::after {
+  right: 0;
+  background: linear-gradient(to left, var(--surface-card) 15%, rgba(255, 255, 255, 0));
+}
+
+.pd-subtabs-wrap.has-overflow-left::before,
+.pd-subtabs-wrap.has-overflow-right::after {
+  opacity: 1;
+}
+
 .pd-subtabs {
   display: inline-flex;
   flex-wrap: wrap;
@@ -564,6 +617,22 @@ body.pd-scroll-locked {
   border-bottom: 1px solid var(--border-default);
   margin-bottom: 16px;
   width: 100%;
+}
+
+.pd-subtabs-wrap .pd-subtabs {
+  display: flex;
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  overflow-y: hidden;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: none;
+  border-bottom: 0;
+  margin-bottom: 0;
+  padding-right: 24px;
+}
+
+.pd-subtabs-wrap .pd-subtabs::-webkit-scrollbar {
+  display: none;
 }
 
 .pd-subtabs.hidden {

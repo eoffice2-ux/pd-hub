@@ -89,6 +89,127 @@ small.italic {
   border-color: #eef2f7 !important;
 }
 
+/* Trainee-type badge: prevent iOS WebKit ZWJ/data-detector split & underline */
+.pd-trainee-type-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  white-space: nowrap;
+  flex-shrink: 0;
+  text-decoration: none;
+  font-variant-ligatures: none;
+  letter-spacing: 0.01em;
+}
+.pd-trainee-type-badge > span {
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+/* Prevent sticky :hover gray row shading on iOS/coarse-pointer touchscreens */
+@media (hover: none), (pointer: coarse) {
+  #traineesTableContainer .table-hover > tbody > tr:hover > * {
+    --bs-table-bg-state: transparent;
+    background-color: transparent;
+  }
+}
+
+/* Trainee Detail Modal — Enrolled Courses Heading, Balanced Table & Mobile Cards */
+.pd-modal-section-heading {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  line-height: 1.4;
+}
+.pd-modal-section-heading > i {
+  flex-shrink: 0;
+}
+.pd-count-pill {
+  white-space: nowrap;
+  font-weight: 700;
+}
+.pd-courses-table-wrap {
+  display: block;
+}
+.pd-courses-card-list {
+  display: none;
+}
+.pd-courses-table {
+  table-layout: fixed;
+  width: 100%;
+  font-size: 12.5px;
+}
+.pd-courses-table th {
+  font-size: 12px;
+  vertical-align: middle;
+}
+.pd-courses-table td.pd-course-col-title,
+.pd-courses-table td.pd-course-col-time {
+  white-space: normal !important;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+  line-height: 1.45;
+}
+.pd-course-enroll-card {
+  background: #fff;
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  box-shadow: 0 2px 6px rgba(15, 23, 42, 0.04);
+}
+.pd-course-enroll-title {
+  font-size: 13.5px;
+  font-weight: 700;
+  color: #0f172a;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+.pd-course-enroll-section {
+  font-size: 12px;
+  color: var(--c-text-muted);
+  overflow-wrap: anywhere;
+}
+.pd-course-enroll-schedule {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--c-text-secondary);
+  line-height: 1.4;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.pd-course-enroll-schedule > i {
+  margin-top: 2px;
+  flex-shrink: 0;
+  color: var(--c-text-muted);
+}
+.pd-course-enroll-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding-top: 8px;
+  border-top: 1px solid #f1f5f9;
+}
+.pd-course-enroll-cert {
+  margin-left: auto;
+}
+
+@media (max-width: 768px) {
+  .modal.pd-modal--open .pd-courses-table-wrap,
+  .pd-courses-table-wrap {
+    display: none !important;
+  }
+  .pd-courses-card-list {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+}
+
 /* Responsive: Mobile & Tablet */
 @media (max-width: 576px) {
   body {
@@ -174,7 +295,7 @@ small.italic {
     overflow-x: auto;
     white-space: nowrap;
   }
-  .modal .table-responsive table {
+  .modal .table-responsive table:not(.pd-courses-table) {
     display: table;
     width: 100%;
     white-space: nowrap;

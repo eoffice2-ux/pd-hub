@@ -3,6 +3,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="format-detection" content="telephone=no, email=no, address=no, date=no" />
     <title>Quản Trị PD Hub</title>
     <script>document.documentElement.classList.add("auth-checking");</script>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -178,31 +179,37 @@
           Phiên quản trị đang hoạt động. Chọn các thẻ bên dưới để kiểm tra trạng thái, phân quyền hoặc xem tài liệu.
         </div>
 
-        <div id="subtabsMonitoring" class="pd-subtabs" role="tablist">
-          <button type="button" class="pd-subtab active" id="tabStatus" data-action="show-tab" data-tab="status">
-            <i class="fas fa-heartbeat me-1"></i><span data-i18n="admin.tab.status">Trạng thái</span>
-          </button>
-          <button type="button" class="pd-subtab" id="tabLogs" data-action="show-tab" data-tab="logs">
-            <i class="fas fa-list me-1"></i><span data-i18n="admin.tab.logs">Nhật ký & OTP</span>
-          </button>
+        <div id="subtabsMonitoring" class="pd-subtabs-wrap">
+          <div class="pd-subtabs" role="tablist">
+            <button type="button" class="pd-subtab active" id="tabStatus" data-action="show-tab" data-tab="status">
+              <i class="fas fa-heartbeat me-1"></i><span data-i18n="admin.tab.status">Trạng thái</span>
+            </button>
+            <button type="button" class="pd-subtab" id="tabLogs" data-action="show-tab" data-tab="logs">
+              <i class="fas fa-list me-1"></i><span data-i18n="admin.tab.logs">Nhật ký & OTP</span>
+            </button>
+          </div>
         </div>
 
-        <div id="subtabsAccess" class="pd-subtabs hidden" role="tablist">
-          <button type="button" class="pd-subtab" id="tabRoles" data-action="show-tab" data-tab="roles">
-            <i class="fas fa-user-tag me-1"></i><span data-i18n="admin.tab.roles">Vai trò người dùng</span>
-          </button>
-          <button type="button" class="pd-subtab" id="tabRbac" data-action="show-tab" data-tab="rbac">
-            <i class="fas fa-sliders-h me-1"></i><span data-i18n="admin.tab.rbac">Ma trận RBAC</span>
-          </button>
+        <div id="subtabsAccess" class="pd-subtabs-wrap hidden">
+          <div class="pd-subtabs" role="tablist">
+            <button type="button" class="pd-subtab" id="tabRoles" data-action="show-tab" data-tab="roles">
+              <i class="fas fa-user-tag me-1"></i><span data-i18n="admin.tab.roles">Vai trò người dùng</span>
+            </button>
+            <button type="button" class="pd-subtab" id="tabRbac" data-action="show-tab" data-tab="rbac">
+              <i class="fas fa-sliders-h me-1"></i><span data-i18n="admin.tab.rbac">Ma trận RBAC</span>
+            </button>
+          </div>
         </div>
 
-        <div id="subtabsSystem" class="pd-subtabs hidden" role="tablist">
-          <button type="button" class="pd-subtab" id="tabDocs" data-action="show-tab" data-tab="docs">
-            <i class="fas fa-book me-1"></i><span data-i18n="admin.tab.docs">Tài liệu Dev</span>
-          </button>
-          <button type="button" class="pd-subtab" id="tabVersions" data-action="show-tab" data-tab="versions">
-            <i class="fas fa-code-branch me-1"></i><span data-i18n="admin.tab.versions">Lịch sử thay đổi</span>
-          </button>
+        <div id="subtabsSystem" class="pd-subtabs-wrap hidden">
+          <div class="pd-subtabs" role="tablist">
+            <button type="button" class="pd-subtab" id="tabDocs" data-action="show-tab" data-tab="docs">
+              <i class="fas fa-book me-1"></i><span data-i18n="admin.tab.docs">Tài liệu Dev</span>
+            </button>
+            <button type="button" class="pd-subtab" id="tabVersions" data-action="show-tab" data-tab="versions">
+              <i class="fas fa-code-branch me-1"></i><span data-i18n="admin.tab.versions">Lịch sử thay đổi</span>
+            </button>
+          </div>
         </div>
 
         <section id="panelStatus" class="panel active">
@@ -359,9 +366,9 @@
               ></div>
             </div>
 
-            <div style="display:flex; justify-content:space-between; align-items:center; margin-top:24px; margin-bottom:12px;">
-              <h3 style="margin:0;"><i class="fas fa-th-list me-2 text-primary"></i>Role Matrix View (Ma Trận Phân Quyền)</h3>
-              <span class="small text-muted"><i class="fas fa-info-circle me-1"></i>Cột "Client Reporting Scope" dùng phân quyền báo cáo trên trang <b>/client</b></span>
+            <div class="role-matrix-header">
+              <h3 class="role-matrix-title"><i class="fas fa-th-list me-2 text-primary"></i><span data-i18n="admin.roles.matrix_title">Ma trận phân quyền</span></h3>
+              <span class="small text-muted role-matrix-notice"><i class="fas fa-info-circle me-1"></i><span data-i18n="admin.roles.matrix_scope_note">Cột Phạm vi báo cáo Client dùng phân quyền dữ liệu trên cổng /client</span></span>
             </div>
             <div id="rolesList">
               <div class="empty muted">Nhấn "Tải lại" để xem danh sách.</div>

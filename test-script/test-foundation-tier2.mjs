@@ -2491,7 +2491,9 @@ async function runPhase08dTier2(browser) {
       const hdr = document.querySelector("#traineeProfileModal .modal-header");
       const closeBtn = document.querySelector("#traineeProfileModal .btn-close");
       const cb = closeBtn.getBoundingClientRect();
-      const tblWrap = document.querySelector("#traineeProfileModal .table-responsive");
+      const body = document.getElementById("traineeModalBody");
+      const cardsCount = document.querySelectorAll("#traineeProfileModal .pd-course-enroll-card").length;
+      const modalBodyFits = body ? body.scrollWidth <= body.clientWidth + 2 : false;
       const hit = document.elementFromPoint(cb.left + cb.width / 2, cb.top + cb.height / 2);
       return {
         dialogRight: Math.round(dlg.right),
@@ -2499,14 +2501,16 @@ async function runPhase08dTier2(browser) {
         closeTop: Math.round(cb.top),
         closeClickable: closeBtn === hit || closeBtn.contains(hit),
         hdrBg: getComputedStyle(hdr).backgroundColor,
-        tableScrolls: tblWrap ? tblWrap.scrollWidth > tblWrap.clientWidth : false
+        cardsCount,
+        modalBodyFits
       };
     });
     assert.ok(cm.dialogRight <= 375, `Client modal right=${cm.dialogRight} > 375`);
     assert.ok(cm.closeRight <= 375 && cm.closeTop >= 0, `Client close btn offscreen: right=${cm.closeRight} top=${cm.closeTop}`);
     assert.equal(cm.closeClickable, true, "Client modal close X button must be clickable");
     assert.equal(cm.hdrBg, "rgb(0, 48, 135)", `Expected OCE Navy rgb(0, 48, 135), got ${cm.hdrBg}`);
-    assert.equal(cm.tableScrolls, true, "8-course table must scroll internally inside .table-responsive");
+    assert.equal(cm.cardsCount, 8, "8-course modal must render 8 stacked enrollment cards on 375px");
+    assert.equal(cm.modalBodyFits, true, "8-course modal cards must fit cleanly without horizontal overflow on 375px");
 
     // Report #classDetailModal mobile fit
     await page.goto(`${BASE_URL}/report`, { waitUntil: "networkidle" });
@@ -3738,6 +3742,295 @@ async function runPhase09eHotfixTier2(browser) {
   return passed;
 }
 
+async function runPhase09eHotfix2Tier2(browser) {
+  console.log("\n=== Tier 2 Phase 09e Hotfix-2: Role Matrix, Staff Pill Hygiene & Modal Courses ===");
+  let passed = 0;
+
+  async function runCase(name, opts, fn) {
+    const context = await browser.newContext({ viewport: opts?.viewport || { width: 375, height: 812 } });
+    const page = await context.newPage();
+    try {
+      await fn(page);
+      console.log(`✅ ${name}`);
+      passed++;
+    } finally {
+      await context.close();
+    }
+  }
+
+  // 09e-hf2-1: /admin/ Role Matrix responsive cards/table, pure VI/EN title & subtabs wrap
+  await runCase("09e-hf2-1: /admin/ Role Matrix cards (375) / table (1440), pure VI/EN & subtab cue", { viewport: { width: 375, height: 812 } }, async (page) => {
+    const superMe = {
+      authenticated: true,
+      email: "admin.hf2@eiu.edu.vn",
+      roles: ["super_user", "admin"],
+      canAccessAdmin: true,
+      permissions: { classroom_view_export: true, assign_business_roles: true }
+    };
+    const mockRoles = [
+      {
+        email: "yen.chiem@eiu.edu.vn",
+        roles: ["client", "trainee"],
+        companyId: "EIU",
+        companyName: "Eastern International University",
+        clientScope: { traineeTypes: ["Staff", "Student"], departments: ["BBS", "SET"] },
+        assignedBy: "admin.hf2@eiu.edu.vn",
+        assignedAt: "2026-12-20T03:00:00Z"
+      },
+      {
+        email: "admin.hf2@eiu.edu.vn",
+        roles: ["super_user", "admin"],
+        companyId: "",
+        clientScope: null,
+        assignedBy: "system",
+        assignedAt: "2026-12-01T02:00:00Z"
+      }
+    ];
+    await page.route("**/api/**", async (route) => {
+      const u = new URL(route.request().url());
+      if (u.pathname === "/api/auth/me") return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(superMe) });
+      if (u.pathname === "/api/admin/status") return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ success: true, generatedAt: "2026-12-28T18:30:00Z", summary: { overall: "ok" }, components: {} }) });
+      if (u.pathname === "/api/admin/roles") return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ success: true, data: mockRoles, departments: [{ id: "BBS", name: "Becamex Business School" }, { id: "SET", name: "School of Engineering & Technology" }] }) });
+      return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ success: true, data: [] }) });
+    });
+
+    await page.goto(`${BASE_URL}/admin/`, { waitUntil: "networkidle" });
+    await page.click("#tabGroupAccess");
+    await page.waitForSelector("#subtabsAccess.pd-subtabs-wrap:not(.hidden)");
+    await page.waitForSelector(".role-matrix-cards .role-matrix-card");
+
+    const mob = await page.evaluate(() => {
+      const wrap = document.getElementById("subtabsAccess");
+      const list = wrap.querySelector(".pd-subtabs");
+      const header = document.querySelector(".role-matrix-header");
+      const title = document.querySelector(".role-matrix-title");
+      const notice = document.querySelector(".role-matrix-notice");
+      const tableWrap = document.querySelector(".role-matrix-table-wrap");
+      const cardsWrap = document.querySelector(".role-matrix-cards");
+      const firstCard = document.querySelector(".role-matrix-cards .role-matrix-card");
+      const scopeBox = firstCard.querySelector(".role-card-scope");
+      const scopeRect = scopeBox?.getBoundingClientRect();
+      const scopeBadgesFit = scopeBox
+        ? [...scopeBox.querySelectorAll(".role-scope-badge")].every((b) => b.getBoundingClientRect().right <= scopeRect.right + 1)
+        : true;
+      const fmtMeta = document.querySelector('meta[name="format-detection"]')?.getAttribute("content") || "";
+      const hasOverflow = list.scrollWidth > list.clientWidth + 2;
+      return {
+        fmtMeta,
+        hasWrap: wrap.classList.contains("pd-subtabs-wrap"),
+        hasOverflow,
+        hasCue: wrap.classList.contains("has-overflow-right"),
+        titleText: title.textContent.trim(),
+        titleBottom: title.getBoundingClientRect().bottom,
+        noticeTop: notice.getBoundingClientRect().top,
+        tableHidden: getComputedStyle(tableWrap).display === "none",
+        cardsVisible: getComputedStyle(cardsWrap).display !== "none",
+        cardText: firstCard.textContent,
+        cardFits: firstCard.getBoundingClientRect().right <= window.innerWidth + 1,
+        scopeBadgesFit,
+        headerStacked: getComputedStyle(header).flexDirection === "column",
+        docSW: document.documentElement.scrollWidth
+      };
+    });
+    assert.ok(mob.fmtMeta.includes("telephone=no") && mob.fmtMeta.includes("email=no") && mob.fmtMeta.includes("address=no"), `Admin missing format-detection meta: ${mob.fmtMeta}`);
+    assert.equal(mob.hasWrap, true);
+    if (mob.hasOverflow) assert.equal(mob.hasCue, true, "Subtabs overflow must show right fade cue");
+    assert.equal(mob.titleText, "Ma trận phân quyền");
+    assert.ok(!mob.titleText.includes("(") && !mob.titleText.includes("/"), `Title must not be bilingual: ${mob.titleText}`);
+    assert.ok(mob.headerStacked && mob.noticeTop >= mob.titleBottom - 2, `Header must stack on 375px: ${JSON.stringify(mob)}`);
+    assert.equal(mob.tableHidden, true, "Desktop table must be hidden on 375px");
+    assert.equal(mob.cardsVisible, true, "Mobile cards must be visible on 375px");
+    assert.ok(mob.cardText.includes("yen.chiem@eiu.edu.vn") && mob.cardText.includes("Eastern International University") && mob.cardText.includes("Staff"), `Card missing role/scope details: ${mob.cardText}`);
+    assert.ok(mob.cardFits && mob.scopeBadgesFit && mob.docSW <= 375, `Mobile Role Matrix overflows: ${JSON.stringify(mob)}`);
+
+    // Clicking Edit inside mobile card opens Edit Role Modal cleanly
+    await page.click('.role-matrix-cards [data-action="edit-user-role"]');
+    await page.waitForSelector("#editUserRoleModal.show");
+    await page.keyboard.press("Escape");
+    await page.waitForFunction(() => !document.getElementById("editUserRoleModal").classList.contains("show"));
+
+    // Switch to EN and verify pure English title
+    await page.click('#pdLangToggle [data-lang="en"]');
+    await page.waitForFunction(() => document.querySelector(".role-matrix-title")?.textContent?.trim() === "Role Matrix");
+    await page.click('#pdLangToggle [data-lang="vi"]');
+
+    // Desktop 1440x900: table visible, cards hidden, compact row height
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.waitForTimeout(80);
+    const desk = await page.evaluate(() => {
+      const tableWrap = document.querySelector(".role-matrix-table-wrap");
+      const cardsWrap = document.querySelector(".role-matrix-cards");
+      const rows = [...document.querySelectorAll(".role-matrix-table tbody tr")].map((r) => Math.round(r.getBoundingClientRect().height));
+      return {
+        tableVisible: getComputedStyle(tableWrap).display !== "none",
+        cardsHidden: getComputedStyle(cardsWrap).display === "none",
+        rows
+      };
+    });
+    assert.equal(desk.tableVisible, true, "Desktop table must be visible at 1440px");
+    assert.equal(desk.cardsHidden, true, "Mobile cards must be hidden at 1440px");
+    assert.ok(desk.rows.every((h) => h <= 110), `Desktop row height too tall: ${JSON.stringify(desk.rows)}`);
+  });
+
+  // 09e-hf2-2: /client/ Staff pill hygiene & format-detection meta
+  await runCase("09e-hf2-2: /client/ Staff pill hygiene, nowrap & format-detection meta", { viewport: { width: 375, height: 812 } }, async (page) => {
+    const clientMe = { authenticated: true, email: "client.hf2@eiu.edu.vn", roles: ["client"], clientContext: { isEiu: true, userType: "staff" } };
+    const mockTrainees = {
+      clientInfo: { clientId: "EIU", clientNameVn: "ĐH Quốc tế Miền Đông", clientNameEn: "Eastern International University", isEiu: true },
+      summary: { totalTrainees: 4, totalEnrollments: 4, overallAttendancePct: 90, overallSurveyPct: 100 },
+      groups: { byType: { Staff: { count: 4 }, Student: { count: 0 } }, bySchool: {} },
+      trainees: [
+        { fullName: "Chiêm Hải Yến", email: "yen.chiem@eiu.edu.vn", phone: "0936470347", position: "Executive", schoolName: "OCE", departmentName: "OCE", type: "Staff", totalCourses: 1, attendance: { checkedSlots: 2, totalSlots: 2, pct: 100 }, surveys: { submitted: 1, required: 1 }, courses: [] },
+        { fullName: "Đinh Thị Nhật Linh", email: "linh.dinh@eiu.edu.vn", phone: "0973186955", position: "Staff", schoolName: "Admissions", departmentName: "Admissions", type: " Staff ", totalCourses: 1, attendance: { checkedSlots: 2, totalSlots: 2, pct: 100 }, surveys: { submitted: 1, required: 1 }, courses: [] },
+        { fullName: "Đặng Phú Tân", email: "tan.dang@eiu.edu.vn", phone: "0783481811", position: "Engineer", schoolName: "CIT", departmentName: "CIT", type: "Staff", totalCourses: 1, attendance: { checkedSlots: 1, totalSlots: 2, pct: 50 }, surveys: { submitted: 0, required: 1 }, courses: [] },
+        { fullName: "Lê Minh Hưng", email: "hung.le@eiu.edu.vn", phone: "0938655680", position: "Executive", schoolName: "OCE", departmentName: "OCE", type: "Staff", totalCourses: 1, attendance: { checkedSlots: 2, totalSlots: 2, pct: 100 }, surveys: { submitted: 1, required: 1 }, courses: [] }
+      ]
+    };
+    await page.route("**/api/**", async (route) => {
+      const u = new URL(route.request().url());
+      if (u.pathname === "/api/auth/me") return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(clientMe) });
+      if (u.pathname === "/api/client/trainees") return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ success: true, data: mockTrainees }) });
+      return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ success: true, data: [] }) });
+    });
+
+    await page.goto(`${BASE_URL}/client/`, { waitUntil: "networkidle" });
+    await page.waitForSelector(".pd-trainee-type-badge");
+
+    for (const vp of [{ width: 375, height: 812 }, { width: 1440, height: 900 }]) {
+      await page.setViewportSize(vp);
+      await page.waitForTimeout(60);
+      const info = await page.evaluate(() => {
+        const fmtMeta = document.querySelector('meta[name="format-detection"]')?.getAttribute("content") || "";
+        const badges = [...document.querySelectorAll(".pd-trainee-type-badge")].map((el) => {
+          const cs = getComputedStyle(el);
+          const r = el.getBoundingClientRect();
+          return {
+            text: el.textContent.trim(),
+            raw: el.textContent,
+            textDecoration: cs.textDecorationLine,
+            whiteSpace: cs.whiteSpace,
+            flexShrink: cs.flexShrink,
+            padLeft: cs.paddingLeft,
+            padRight: cs.paddingRight,
+            width: Math.round(r.width * 10) / 10
+          };
+        });
+        return { fmtMeta, badges };
+      });
+      assert.ok(info.fmtMeta.includes("telephone=no") && info.fmtMeta.includes("email=no") && info.fmtMeta.includes("address=no"), `Client missing format-detection meta: ${info.fmtMeta}`);
+      assert.equal(info.badges.length, 4);
+      const widths = info.badges.map((b) => b.width);
+      for (const b of info.badges) {
+        assert.equal(b.text, "Staff", `Unexpected badge text: '${b.raw}'`);
+        assert.equal(b.textDecoration, "none", `Badge must have text-decoration: none`);
+        assert.equal(b.whiteSpace, "nowrap", `Badge must have white-space: nowrap`);
+        assert.equal(b.flexShrink, "0", `Badge must have flex-shrink: 0`);
+      }
+      assert.ok(Math.max(...widths) - Math.min(...widths) <= 1.5, `Staff pill widths diverged at ${vp.width}px: ${JSON.stringify(widths)}`);
+      assert.equal(new Set(info.badges.map((b) => `${b.padLeft}:${b.padRight}`)).size, 1, `Staff pill horizontal padding inconsistent`);
+    }
+  });
+
+  // 09e-hf2-3: /client/ Trainee Detail Modal courses layout (375 cards + 1440 balanced table + attached (8))
+  await runCase("09e-hf2-3: /client/ Trainee Detail Modal courses cards (375) & table (1440) + (8)", { viewport: { width: 375, height: 812 } }, async (page) => {
+    const clientMe = { authenticated: true, email: "client.hf2@eiu.edu.vn", roles: ["client"], clientContext: { isEiu: true, userType: "staff" } };
+    const longSchedule = "03/Aug/2026 - Morning - 3 hrs | Multipurpose B8 Eastern International University";
+    const courses = Array.from({ length: 8 }, (_, idx) => ({
+      courseId: `C-${idx + 1}`,
+      courseName: `Executive Workshop Module ${idx + 1}: Strategic Communication`,
+      sectionId: `S-${idx + 1}`,
+      sectionName: `Batch ${idx + 1} · 14/Nov/2026`,
+      learningStart: longSchedule,
+      learningEnd: "",
+      checkedSlots: 2,
+      totalSlots: 2,
+      attendancePct: 100,
+      totalSurveys: 1,
+      submittedSurveys: idx % 2 === 0 ? 1 : 0,
+      certificateLink: idx === 0 ? "https://example.com/cert.pdf" : ""
+    }));
+    const mockTrainees = {
+      clientInfo: { clientId: "EIU", clientNameVn: "ĐH Quốc tế Miền Đông", isEiu: true },
+      summary: { totalTrainees: 1, totalEnrollments: 8, overallAttendancePct: 100, overallSurveyPct: 50 },
+      groups: { byType: { Staff: { count: 1 }, Student: { count: 0 } }, bySchool: {} },
+      trainees: [{ fullName: "Lê Minh Hưng", email: "hung.le@eiu.edu.vn", phone: "0938655680", position: "Executive", schoolName: "OCE", departmentName: "OCE", type: "Staff", totalCourses: 8, attendance: { checkedSlots: 16, totalSlots: 16, pct: 100 }, surveys: { submitted: 4, required: 8 }, courses }]
+    };
+    await page.route("**/api/**", async (route) => {
+      const u = new URL(route.request().url());
+      if (u.pathname === "/api/auth/me") return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(clientMe) });
+      if (u.pathname === "/api/client/trainees") return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ success: true, data: mockTrainees }) });
+      return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ success: true, data: [] }) });
+    });
+
+    await page.goto(`${BASE_URL}/client/`, { waitUntil: "networkidle" });
+    await page.click('[data-action="view-trainee"]');
+    await page.waitForSelector("#traineeProfileModal.show .pd-courses-card-list .pd-course-enroll-card");
+
+    const mob = await page.evaluate(() => {
+      const body = document.getElementById("traineeModalBody");
+      const heading = body.querySelector(".pd-modal-section-heading");
+      const pill = body.querySelector(".pd-count-pill");
+      const tableWrap = body.querySelector(".pd-courses-table-wrap");
+      const cardList = body.querySelector(".pd-courses-card-list");
+      const cards = [...cardList.querySelectorAll(".pd-course-enroll-card")];
+      const br = body.getBoundingClientRect();
+      // Compare last text node before &nbsp;(8) to pill vertical position
+      const pillRect = pill.getBoundingClientRect();
+      const span = pill.parentElement;
+      const range = document.createRange();
+      range.setStart(span.firstChild, Math.max(0, span.firstChild.textContent.trim().length - 1));
+      range.setEnd(span.firstChild, span.firstChild.textContent.trim().length);
+      const lastWordRect = range.getBoundingClientRect();
+      return {
+        headingText: heading.textContent.trim(),
+        pillText: pill.textContent.trim(),
+        pillAttached: Math.abs(pillRect.top - lastWordRect.top) <= 4,
+        tableHidden: getComputedStyle(tableWrap).display === "none",
+        cardsVisible: getComputedStyle(cardList).display !== "none",
+        cardCount: cards.length,
+        allCardsFit: cards.every((c) => {
+          const r = c.getBoundingClientRect();
+          return r.right <= br.right + 1 && r.width >= 240;
+        }),
+        noHorizOverflow: body.scrollWidth <= body.clientWidth + 2
+      };
+    });
+    assert.equal(mob.pillText, "(8)");
+    assert.equal(mob.pillAttached, true, `(8) must stay attached to last word of heading: ${JSON.stringify(mob)}`);
+    assert.equal(mob.tableHidden, true, "Desktop table must be hidden inside modal on 375px");
+    assert.equal(mob.cardsVisible, true, "Stacked enrollment cards must be visible inside modal on 375px");
+    assert.equal(mob.cardCount, 8);
+    assert.ok(mob.allCardsFit && mob.noHorizOverflow, `Modal cards overflow on 375px: ${JSON.stringify(mob)}`);
+
+    // Desktop 1440x900: balanced table visible, cards hidden, col 1 >= 150px, time wraps
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.waitForTimeout(80);
+    const desk = await page.evaluate(() => {
+      const body = document.getElementById("traineeModalBody");
+      const tableWrap = body.querySelector(".pd-courses-table-wrap");
+      const cardList = body.querySelector(".pd-courses-card-list");
+      const row = body.querySelector(".pd-courses-table tbody tr");
+      const col1 = row.querySelector("td.pd-course-col-title");
+      const col2 = row.querySelector("td.pd-course-col-time");
+      return {
+        tableVisible: getComputedStyle(tableWrap).display !== "none",
+        cardsHidden: getComputedStyle(cardList).display === "none",
+        col1Width: Math.round(col1.getBoundingClientRect().width),
+        col2Width: Math.round(col2.getBoundingClientRect().width),
+        col2WhiteSpace: getComputedStyle(col2).whiteSpace,
+        rowHeight: Math.round(row.getBoundingClientRect().height)
+      };
+    });
+    assert.equal(desk.tableVisible, true, "Desktop table must be visible at 1440px");
+    assert.equal(desk.cardsHidden, true, "Mobile cards must be hidden at 1440px");
+    assert.ok(desk.col1Width >= 150, `Col 1 collapsed too narrow: ${desk.col1Width}px`);
+    assert.notEqual(desk.col2WhiteSpace, "nowrap", `Col 2 (Thời Gian) must wrap cleanly`);
+    assert.ok(desk.rowHeight <= 140, `Row height unreasonably tall: ${desk.rowHeight}px`);
+  });
+
+  return passed;
+}
+
 async function main() {
   const browser = await launchBrowser();
   try {
@@ -3755,7 +4048,8 @@ async function main() {
     const p09dPassed = await runPhase09dTier2(browser);
     const p09ePassed = await runPhase09eTier2(browser);
     const p09eHfPassed = await runPhase09eHotfixTier2(browser);
-    console.log(`\nTier 2 Result: ${homePassed + clientPassed + traineePassed + adminPassed + reportPassed + p08bPassed + p08cPassed + p08dPassed + p08ePassed + p09aPassed + p09bPassed + p09dPassed + p09ePassed + p09eHfPassed} passed, 0 failed (0 real DB writes).`);
+    const p09eHf2Passed = await runPhase09eHotfix2Tier2(browser);
+    console.log(`\nTier 2 Result: ${homePassed + clientPassed + traineePassed + adminPassed + reportPassed + p08bPassed + p08cPassed + p08dPassed + p08ePassed + p09aPassed + p09bPassed + p09dPassed + p09ePassed + p09eHfPassed + p09eHf2Passed} passed, 0 failed (0 real DB writes).`);
   } finally {
     await browser.close();
   }

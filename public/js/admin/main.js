@@ -33,6 +33,7 @@ import {
 import {
   initRoleComboboxes,
   loadRoles,
+  renderRolesMatrix,
   toggleClientOrgField,
   toggleModalClientOrg,
   setRoleCompanyQuick,
@@ -106,6 +107,34 @@ function viewToNavGroup(view) {
   return view;
 }
 
+const SUBTAB_WRAP_IDS = ["subtabsMonitoring", "subtabsAccess", "subtabsSystem"];
+let subtabsObserversBound = false;
+
+function syncSubtabsOverflow() {
+  for (const id of SUBTAB_WRAP_IDS) {
+    const wrap = document.getElementById(id);
+    const list = wrap?.querySelector(".pd-subtabs");
+    if (!wrap || !list) continue;
+    const maxScroll = Math.max(0, list.scrollWidth - list.clientWidth);
+    wrap.classList.toggle("has-overflow-left", list.scrollLeft > 4);
+    wrap.classList.toggle("has-overflow-right", maxScroll - list.scrollLeft > 4);
+  }
+}
+
+function bindSubtabsOverflow() {
+  if (subtabsObserversBound) return;
+  subtabsObserversBound = true;
+  for (const id of SUBTAB_WRAP_IDS) {
+    const list = document.getElementById(id)?.querySelector(".pd-subtabs");
+    if (!list) continue;
+    list.addEventListener("scroll", syncSubtabsOverflow, { passive: true });
+    if (typeof ResizeObserver === "function") {
+      new ResizeObserver(() => syncSubtabsOverflow()).observe(list);
+    }
+  }
+  window.addEventListener("resize", syncSubtabsOverflow);
+}
+
 let shellNavHandle = null;
 let historyHandle = null;
 let profileViewHandle = null;
@@ -151,6 +180,7 @@ function openAdmin() {
   document.getElementById("adminShellNav")?.classList.remove("hidden");
   document.getElementById("adminApp")?.classList.remove("hidden");
   const initialView = mountAdminShell();
+  bindSubtabsOverflow();
   initRoleComboboxes();
   refreshPendingOrgsBadge();
   showTab(initialView);
@@ -171,6 +201,7 @@ function showTab(name) {
   document.getElementById("subtabsMonitoring")?.classList.toggle("hidden", !groupMonitoring);
   document.getElementById("subtabsAccess")?.classList.toggle("hidden", !groupAccess);
   document.getElementById("subtabsSystem")?.classList.toggle("hidden", !groupSystem);
+  requestAnimationFrame(syncSubtabsOverflow);
 
   for (const n of VALID_ADMIN_VIEWS) {
     document.getElementById("panel" + cap(n))?.classList.toggle("active", n === target);
@@ -222,6 +253,8 @@ onLangChange(() => {
   applyI18n();
   document.title = t("admin.title");
   if (state.lastStatus) render(state.lastStatus);
+  if (Array.isArray(state.cachedRolesList)) renderRolesMatrix();
+  requestAnimationFrame(syncSubtabsOverflow);
   if (state.lastStatusMeta) {
     const modeLabel = state.lastStatusMeta.deep ? t("admin.status.mode_deep") : t("admin.status.mode_quick");
     const msgEl = document.getElementById("message");

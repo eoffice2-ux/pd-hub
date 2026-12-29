@@ -4,12 +4,12 @@
  * RBAC policy editor (A-4), and 2 Layer 1 org comboboxes.
  */
 
-import { formatVnDateTime } from "/js/shared/date-format.js";
 import { escapeHtml } from "/js/shared/dom.js";
 import { t } from "/js/shared/i18n.js";
 import { createCombobox, renderBilingualOrgOption } from "/js/shared/ui/combobox.js";
 import { mountExistingModal } from "/js/shared/ui/modal-engine.js";
 import { state, apiGet, apiPost, apiDelete, notifyToast } from "./state.js";
+import { renderRoleMatrixHtml } from "./role-matrix-view.js";
 
 let roleCompanyCombo = null;
 let modalRoleCompanyCombo = null;
@@ -170,84 +170,14 @@ export function initRoleComboboxes() {
   if (!modalRoleCompanyCombo) modalRoleCompanyCombo = initOrgCombobox("modalRoleClientCompany", "modal");
 }
 
-function renderRoleBadges(roles) {
-  const list = Array.isArray(roles) ? roles : [roles];
-  return list.map((r) => {
-    const clean = String(r || "").toLowerCase().trim();
-    if (clean === "super_user") return '<span class="pill" style="background:#fee2e2;color:#991b1b;border:1px solid rgba(185,28,28,0.3);font-weight:700;">⚡ super_user</span>';
-    if (clean === "admin") return '<span class="pill" style="background:#f0f4ff;color:var(--c-navy);border:1px solid rgba(0,48,135,0.2);">🛡️ admin</span>';
-    if (clean === "pdadmin") return '<span class="pill" style="background:#fef3c7;color:#92400e;">📋 PDAdmin</span>';
-    if (clean === "report_viewer") return '<span class="pill" style="background:#d1fae5;color:#065f46;">📊 report_viewer</span>';
-    if (clean === "client") return '<span class="pill" style="background:#e0f2fe;color:#0369a1;">🏢 client</span>';
-    if (clean === "trainee") return '<span class="pill" style="background:#f1f5f9;color:#475569;">🎓 trainee</span>';
-    return `<span class="pill">${escapeHtml(clean)}</span>`;
-  }).join(" ");
-}
-
-function renderMatrixRow(r, i) {
-  const roles = r.roles || [r.role];
-  const isClient = roles.includes("client");
-  const cid = r.companyId || (r.email.endsWith("@eiu.edu.vn") ? "EIU" : "");
-  const displayName = r.companyName || (cid.toUpperCase() === "EIU" ? "Eastern International University" : cid);
-
-  let compHtml = '<span class="muted small">-</span>';
-  if (isClient) {
-    if (!cid && !r.companyName) compHtml = '<span class="badge bg-light text-muted border">Unassigned</span>';
-    else if (cid.toUpperCase() === "EIU" || displayName.includes("Eastern International")) {
-      compHtml = '<span class="badge bg-primary-subtle text-primary border border-primary-subtle font-monospace"><i class="fas fa-university me-1"></i>Eastern International University</span>';
-    } else {
-      compHtml = `<span class="badge bg-info-subtle text-dark border"><i class="fas fa-building me-1"></i>${escapeHtml(displayName)}</span>`;
-    }
-  }
-
-  let deptHtml = '<span class="muted small">-</span>';
-  if (isClient) {
-    const depts = r.clientScope?.departments;
-    if (Array.isArray(depts) && depts.length > 0) {
-      deptHtml = depts.map((d) => `<span class="badge bg-secondary me-1" style="font-size:10.5px;">${escapeHtml(resolveDeptDisplayName(d))}</span>`).join("");
-    } else if (cid.toUpperCase() === "EIU") {
-      deptHtml = '<span class="badge bg-light text-muted border">Tất cả Khoa (All)</span>';
-    } else {
-      deptHtml = '<span class="badge bg-light text-muted border">Toàn tổ chức</span>';
-    }
-  }
-
-  let typeHtml = '<span class="muted small">-</span>';
-  if (isClient) {
-    const types = Array.isArray(r.clientScope?.traineeTypes)
-      ? r.clientScope.traineeTypes
-      : r.clientScope?.traineeType && r.clientScope.traineeType.toLowerCase() !== "all"
-        ? [r.clientScope.traineeType]
-        : ["Industry", "Staff", "Student"];
-    const badges = [];
-    if (types.some((v) => String(v).toLowerCase() === "industry")) badges.push('<span class="badge bg-secondary-subtle text-dark border me-1"><i class="fas fa-industry me-1"></i>Industry</span>');
-    if (types.some((v) => String(v).toLowerCase() === "staff")) badges.push('<span class="badge bg-success-subtle text-success border border-success-subtle me-1"><i class="fas fa-user-tie me-1"></i>Staff</span>');
-    if (types.some((v) => String(v).toLowerCase() === "student")) badges.push('<span class="badge bg-info-subtle text-primary border border-primary-subtle me-1"><i class="fas fa-graduation-cap me-1"></i>Student</span>');
-    typeHtml = badges.length > 0 ? badges.join("") : '<span class="badge bg-light text-muted border">All</span>';
-  }
-
+export function renderRolesMatrix() {
+  const el = document.getElementById("rolesList");
+  if (!el || !Array.isArray(state.cachedRolesList)) return;
   const currentAdminEmail = (localStorage.getItem("pdhub_admin_email") || "").trim().toLowerCase();
-  const isSelfRow = String(r.email || "").trim().toLowerCase() === currentAdminEmail;
-  const assignedTime = r.assignedAt ? formatVnDateTime(r.assignedAt) : "-";
-
-  return `<tr style="border-bottom:1px solid #f1f5f9;">
-    <td style="text-align:center;font-weight:600;color:#64748b;">${i + 1}</td>
-    <td><b>${escapeHtml(r.email)}</b></td>
-    <td>${renderRoleBadges(roles)}</td>
-    <td style="border-left:1px solid #eff6ff;background:rgba(239,246,255,0.2);">${compHtml}</td>
-    <td style="background:rgba(239,246,255,0.2);">${deptHtml}</td>
-    <td style="border-right:1px solid #eff6ff;background:rgba(239,246,255,0.2);">${typeHtml}</td>
-    <td class="muted small">${escapeHtml(r.assignedBy || "-")}</td>
-    <td class="muted small">${escapeHtml(assignedTime)}</td>
-    <td style="text-align:right;white-space:nowrap;">
-      <button type="button" class="secondary btn-edit-user-role" data-action="edit-user-role" style="display:inline-flex;align-items:center;gap:5px;padding:4px 9px;font-size:11px;margin-right:4px;"
-        data-email="${escapeHtml(r.email)}" data-roles="${escapeHtml(JSON.stringify(roles))}"
-        data-company-id="${escapeHtml(r.companyId || "")}" data-client-scope="${escapeHtml(JSON.stringify(r.clientScope || null))}"
-        data-company-name="${escapeHtml(r.companyName || "")}"><i class="fas fa-edit"></i><span>Edit</span></button>
-      <button type="button" class="danger btn-remove-user-role" data-action="remove-user-role" style="display:inline-flex;align-items:center;gap:5px;padding:4px 9px;font-size:11px;"
-        data-email="${escapeHtml(r.email)}" ${isSelfRow ? 'disabled title="Cannot delete your own admin role"' : ""}><i class="fas fa-trash"></i><span>Delete</span></button>
-    </td>
-  </tr>`;
+  el.innerHTML = renderRoleMatrixHtml(state.cachedRolesList, {
+    resolveDeptDisplayName,
+    currentAdminEmail
+  });
 }
 
 export async function loadRoles() {
@@ -258,19 +188,8 @@ export async function loadRoles() {
     const list = json.data || [];
     if (Array.isArray(json.departments) && json.departments.length > 0) state.eiuDepartmentsList = json.departments;
     renderDepartmentCheckboxes("roleClientDeptsContainer", []);
-    if (list.length === 0) { el.innerHTML = '<div class="empty muted">Chưa có phân quyền nào được cài đặt.</div>'; return; }
-    el.innerHTML = `<div style="overflow-x:auto;"><table class="role-matrix-table"><thead>
-      <tr style="background:#f8fafc;border-bottom:1px solid #e2e8f0;">
-        <th rowspan="2" style="width:40px;text-align:center;">#</th><th rowspan="2">User (Email)</th><th rowspan="2">Roles</th>
-        <th colspan="3" style="text-align:center;background:#eff6ff;color:#1e40af;border-left:1px solid #bfdbfe;border-right:1px solid #bfdbfe;font-weight:700;"><i class="fas fa-chart-pie me-1"></i> Client Reporting Scope <span style="font-size:10px;font-weight:normal;color:#475569;display:block;">(Dùng cấu hình dữ liệu báo cáo trang /client)</span></th>
-        <th rowspan="2">Assigned by</th><th rowspan="2">Time</th><th rowspan="2" style="text-align:right;">Actions</th>
-      </tr>
-      <tr style="background:#f1f5f9;border-bottom:2px solid #cbd5e1;">
-        <th style="font-size:11px;color:#475569;border-left:1px solid #bfdbfe;">Company</th>
-        <th style="font-size:11px;color:#475569;">Department(s)</th>
-        <th style="font-size:11px;color:#475569;border-right:1px solid #bfdbfe;">Type (Staff / Student)</th>
-      </tr>
-    </thead><tbody>${list.map((r, i) => renderMatrixRow(r, i)).join("")}</tbody></table></div>`;
+    state.cachedRolesList = list;
+    renderRolesMatrix();
   } catch (err) {
     el.innerHTML = `<div class="empty bad">${escapeHtml(err.message)}</div>`;
   }
