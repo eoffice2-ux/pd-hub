@@ -21,15 +21,13 @@ const LEGACY_ALLOWLIST = {
 };
 
 // Monoliths allowed > 600 lines until their respective vertical-split wave completes.
-const LEGACY_MONOLITH_ALLOWLIST = new Set([
-  "public/js/report/main.js"
-]);
+const LEGACY_MONOLITH_ALLOWLIST = new Set([]);
 
-// Wave-tightening anti-regression ceilings (tighten down to 0 by dev-pt-06b).
+// Wave-tightening anti-regression ceilings — ALL LOCKED AT 0 as of Wave 6b!
 const THRESHOLDS = {
-  maxWindowExports: 72,
-  maxInlineHandlers: 81,
-  maxBootstrapJsTags: 1,
+  maxWindowExports: 0,
+  maxInlineHandlers: 0,
+  maxBootstrapJsTags: 0,
   maxIndigoHex: 0,
   maxPortalJsLines: 600
 };
@@ -232,7 +230,7 @@ function countMetrics() {
       const keys = m[1].split(",").map((s) => s.trim()).filter((s) => s && !s.startsWith("//"));
       windowExports += keys.length;
     }
-    const directMatches = text.match(/\bwindow\.[a-zA-Z_$][a-zA-Z0-9_$]*\s*=/g) || [];
+    const directMatches = text.match(/\bwindow\.[a-zA-Z_$][a-zA-Z0-9_$]*\s*=(?!=)/g) || [];
     windowExports += directMatches.length;
     inlineHandlers += (text.match(/\bon(?:click|change|input|keydown|keyup|submit)\s*=/gi) || []).length;
   }

@@ -28,6 +28,7 @@
     <link rel="stylesheet" href="/css/portal-report.css" />
   </head>
   <body>
+    <div id="appModalRoot"></div>
     <div id="appToastRoot"></div>
     <nav class="pd-oce-header">
       <div class="pd-oce-header-inner">
@@ -57,7 +58,7 @@
             type="button"
             id="btnShowCheckinQr"
             class="btn btn-outline-primary btn-sm fw-semibold hidden"
-            onclick="openCheckinQrModal()"
+            data-action="open-checkin-qr"
           >
             <i class="fas fa-qrcode me-1"></i><span data-i18n="report.btn.checkin_link">Liên kết Điểm danh</span>
           </button>
@@ -65,7 +66,7 @@
             type="button"
             id="btnOpenBusinessRoles"
             class="btn btn-outline-secondary btn-sm fw-semibold hidden"
-            onclick="openBusinessRolesModal()"
+            data-action="open-business-roles"
           >
             <i class="fas fa-user-tag me-1"></i><span data-i18n="report.btn.roles">Phân quyền</span>
           </button>
@@ -73,7 +74,7 @@
             type="button"
             id="btnOpenIpWhitelist"
             class="btn btn-outline-primary btn-sm fw-semibold hidden"
-            onclick="openIpWhitelistModal()"
+            data-action="open-ip-whitelist"
           >
             <i class="fas fa-wifi me-1"></i><span data-i18n="report.btn.ip_whitelist">IP Wi-Fi</span>
           </button>
@@ -81,7 +82,7 @@
             id="profileBtn"
             class="nav-link fw-bold hidden"
             style="cursor: pointer"
-            onclick="toggleReportProfile()"
+            data-action="toggle-profile"
             ><i class="fas fa-user-cog me-2"></i><span data-i18n="common.profile">Hồ sơ</span></a
           >
         </div>
@@ -196,7 +197,7 @@
                   <div class="d-flex gap-2 mt-4">
                     <button
                       class="btn btn-primary w-100 py-2 fw-bold"
-                      onclick="sendOtp(this)"
+                      data-action="send-otp"
                     >
                       Continue <i class="fas fa-arrow-right ms-2"></i>
                     </button>
@@ -226,14 +227,14 @@
                   <div class="d-flex flex-column gap-2 mt-4">
                     <button
                       class="btn btn-outline-primary w-100 py-2 fw-bold"
-                      onclick="showReportPinEntry()"
+                      data-action="show-pin-entry"
                       style="border-radius: 8px"
                     >
                       <i class="fas fa-key me-2"></i> Use Personal PIN
                     </button>
                     <button
                       class="btn btn-light w-100 py-2 text-secondary fw-bold"
-                      onclick="requestReportOtp()"
+                      data-action="request-otp"
                       style="border-radius: 8px; border: 1px solid #dee2e6"
                     >
                       <i class="fas fa-envelope me-2"></i> Receive Email OTP
@@ -242,7 +243,7 @@
                       <button
                         type="button"
                         class="btn btn-link text-decoration-none small text-muted fw-bold"
-                        onclick="backToEmail()"
+                        data-action="back-to-email"
                       >
                         Back
                       </button>
@@ -270,7 +271,7 @@
                   />
                   <button
                     class="btn btn-primary w-100 py-2 fw-bold"
-                    onclick="submitReportPin(this)"
+                    data-action="submit-pin"
                   >
                     Verify PIN
                   </button>
@@ -278,7 +279,7 @@
                     <button
                       type="button"
                       class="btn btn-link text-decoration-none small text-muted fw-bold"
-                      onclick="backToChoice()"
+                      data-action="back-to-choice"
                     >
                       Back
                     </button>
@@ -297,11 +298,11 @@
                     placeholder="000000"
                     class="form-control form-control-lg text-center mb-4"
                     style="letter-spacing: 5px; font-size: 1.25rem"
-                    onkeydown="if(event.key === 'Enter') { const b = document.querySelector('#stepOtp button.btn-primary'); if (b) verifyOtp(b); }"
+                    data-digits-only="1"
                   />
                   <button
                     class="btn btn-primary w-100 py-2 fw-bold mb-3"
-                    onclick="verifyOtp(this)"
+                    data-action="verify-otp"
                   >
                     Verify & Open Report
                   </button>
@@ -309,7 +310,7 @@
                     <button
                       id="reportResendOtpBtn"
                       class="btn btn-link text-decoration-none small text-muted fw-bold"
-                      onclick="resendReportOtp()"
+                      data-action="resend-otp"
                       disabled
                     >
                       Resend OTP in 60s
@@ -317,7 +318,7 @@
                     <button
                       type="button"
                       class="btn btn-link text-decoration-none small text-muted fw-bold ms-2"
-                      onclick="backToChoice()"
+                      data-action="back-to-choice"
                     >
                       Back
                     </button>
@@ -345,7 +346,7 @@
                       />
                       <button
                         class="btn btn-secondary w-100 py-2 fw-bold"
-                        onclick="loginWithDebugToken()"
+                        data-action="debug-login"
                       >
                         Verify Token
                       </button>
@@ -378,21 +379,21 @@
               <button
                 class="filter-btn active"
                 id="btnFilterAll"
-                onclick="filterSections('all')"
+                data-action="filter-sections" data-mode="all"
               >
                 All
               </button>
               <button
                 class="filter-btn"
                 id="btnFilterOpen"
-                onclick="filterSections('open')"
+                data-action="filter-sections" data-mode="open"
               >
                 Open
               </button>
               <button
                 class="filter-btn"
                 id="btnFilterClosed"
-                onclick="filterSections('closed')"
+                data-action="filter-sections" data-mode="closed"
               >
                 Closed
               </button>
@@ -403,13 +404,13 @@
                 id="filterCourseName"
                 class="form-control report-filter-search"
                 placeholder="Tên, ID lớp, ngày..."
-                oninput="renderCards()"
+                data-action-input="render-cards"
               />
               <input
                 type="date"
                 id="filterDateFrom"
                 class="form-control report-filter-date"
-                onchange="renderCards()"
+                data-action-change="render-cards"
                 title="Từ ngày"
               />
               <span class="text-muted fw-bold report-date-sep">-</span>
@@ -417,13 +418,13 @@
                 type="date"
                 id="filterDateTo"
                 class="form-control report-filter-date"
-                onchange="renderCards()"
+                data-action-change="render-cards"
                 title="Đến ngày"
               />
               <select
                 id="sortSections"
                 class="form-select report-filter-sort"
-                onchange="renderCards()"
+                data-action-change="render-cards"
               >
                 <option value="newest">Ngày mới nhất</option>
                 <option value="oldest">Ngày cũ nhất</option>
@@ -435,7 +436,7 @@
                 type="button"
                 id="btnClearReportFilters"
                 class="btn btn-sm btn-outline-secondary"
-                onclick="clearReportFilters()"
+                data-action="clear-filters"
                 title="Xóa bộ lọc"
               >
                 <i class="fas fa-times me-1"></i>Clear
@@ -514,7 +515,7 @@
             <div class="col-sm-4 col-12">
               <button
                 class="btn btn-primary w-100 py-2 fw-bold"
-                onclick="updateReportPin(this)"
+                data-action="update-pin"
               >
                 Save PIN
               </button>
@@ -549,40 +550,40 @@
               <div class="col-md-4">
                 <label class="form-label small fw-bold">Business Roles</label>
                 <div class="d-flex gap-3 pt-1">
-                  <label class="small"><input type="checkbox" id="bizChkClient" value="client" onchange="toggleBizClientCompanyBox()" /> Client</label>
+                  <label class="small"><input type="checkbox" id="bizChkClient" value="client" data-action-change="biz-toggle-client" /> Client</label>
                   <label class="small"><input type="checkbox" id="bizChkReportViewer" value="report_viewer" /> Report Viewer</label>
                 </div>
               </div>
               <div class="col-md-3">
-                <button type="button" class="btn btn-primary btn-sm w-100 fw-semibold" onclick="saveBusinessRoles(this)">Save Roles</button>
+                <button type="button" class="btn btn-primary btn-sm w-100 fw-semibold" data-action="save-biz-roles">Save Roles</button>
               </div>
             </div>
             <div id="bizClientCompanyBox" class="mb-3 p-3 bg-light border rounded-3 d-none">
               <div class="row g-2 mb-2">
                 <div class="col-md-6 position-relative">
                   <label for="bizRoleCompany" class="form-label small fw-bold mb-1">Client Organization</label>
-                  <input type="text" id="bizRoleCompany" class="form-control form-control-sm" placeholder="Search organization..." oninput="searchBizOrganizations(this.value)" autocomplete="off" />
+                  <input type="text" id="bizRoleCompany" class="form-control form-control-sm" placeholder="Search organization..."  autocomplete="off" />
                   <div id="bizRoleCompanyResults" class="list-group position-absolute w-100 shadow-sm d-none" style="z-index: 1080; max-height: 180px; overflow-y: auto;"></div>
                 </div>
                 <div class="col-md-6">
                   <label class="form-label small fw-bold mb-1">Phạm vi Đối tượng (Industry / Staff / Student)</label>
                   <div class="d-flex flex-wrap gap-3 pt-1">
-                    <label class="small"><input type="checkbox" id="bizScopeTypeIndustry" value="Industry" checked onchange="toggleBizDeptBox()" /> Industry</label>
-                    <label class="small"><input type="checkbox" id="bizScopeTypeStaff" value="Staff" onchange="toggleBizDeptBox()" /> Staff</label>
-                    <label class="small"><input type="checkbox" id="bizScopeTypeStudent" value="Student" onchange="toggleBizDeptBox()" /> Student</label>
+                    <label class="small"><input type="checkbox" id="bizScopeTypeIndustry" value="Industry" checked  /> Industry</label>
+                    <label class="small"><input type="checkbox" id="bizScopeTypeStaff" value="Staff"  /> Staff</label>
+                    <label class="small"><input type="checkbox" id="bizScopeTypeStudent" value="Student"  /> Student</label>
                   </div>
                 </div>
               </div>
               <div id="bizDeptBox" class="mt-2 pt-2 border-top">
                 <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-1">
                   <label class="form-label small fw-bold mb-0">Khoa / Phòng ban EIU (Chọn 1 hoặc nhiều đơn vị)</label>
-                  <input type="text" id="bizDeptSearch" class="form-control form-control-sm" style="max-width: 240px;" placeholder="Tìm Khoa / Phòng ban..." oninput="filterBizDepartments()" />
+                  <input type="text" id="bizDeptSearch" class="form-control form-control-sm" style="max-width: 240px;" placeholder="Tìm Khoa / Phòng ban..." data-action-input="biz-dept-filter" />
                 </div>
                 <div id="bizDeptList" class="border rounded-2 p-2 bg-white d-flex flex-wrap gap-2" style="max-height: 150px; overflow-y: auto;"></div>
               </div>
             </div>
             <div class="mb-2">
-              <input type="text" id="bizRoleSearch" class="form-control form-control-sm" placeholder="Search assigned users by email or org..." oninput="filterBusinessRoles()" />
+              <input type="text" id="bizRoleSearch" class="form-control form-control-sm" placeholder="Search assigned users by email or org..." data-action-input="biz-role-search" />
             </div>
             <div style="max-height: 260px; overflow-y: auto;">
               <table class="table table-sm table-hover small mb-0">
@@ -613,7 +614,7 @@
             <div id="checkinQrSvgBox" class="d-inline-block p-3 bg-white border rounded-3 shadow-sm mb-3"></div>
             <div class="input-group input-group-sm mb-2">
               <input type="text" id="checkinQrUrlInput" class="form-control" readonly />
-              <button type="button" id="btnCopyCheckinQr" class="btn btn-primary fw-semibold" onclick="copyCheckinQrLink()">
+              <button type="button" id="btnCopyCheckinQr" class="btn btn-primary fw-semibold" data-action="copy-checkin-qr">
                 <i class="fas fa-copy me-1"></i>Copy Link
               </button>
             </div>
@@ -642,7 +643,7 @@
                 <span class="small fw-bold" data-i18n="report.ipwl.current_lbl">IP công cộng hiện tại của bạn:</span>
                 <div class="d-flex align-items-center gap-2">
                   <code id="ipwlCurrentIp" class="px-2 py-1 bg-white border rounded small fw-bold text-primary">-</code>
-                  <button type="button" id="btnIpwlRefreshIp" class="btn btn-outline-secondary btn-sm py-0 px-2" onclick="refreshCurrentPublicIp(this)" data-i18n-title="report.ipwl.refresh_title" title="Kiểm tra lại IP công cộng hiện tại">
+                  <button type="button" id="btnIpwlRefreshIp" class="btn btn-outline-secondary btn-sm py-0 px-2" data-action="ipwl-refresh" data-i18n-title="report.ipwl.refresh_title" title="Kiểm tra lại IP công cộng hiện tại">
                     <i class="fas fa-sync-alt me-1"></i><span data-i18n="report.ipwl.refresh_btn">Làm mới IP</span>
                   </button>
                 </div>
@@ -652,7 +653,7 @@
                   <input type="text" id="ipwlQuickNote" class="form-control form-control-sm" maxlength="120" data-i18n-placeholder="report.ipwl.note_ph" placeholder="Ghi chú (vd: Wi-Fi Tòa B10 - Line VNPT)" />
                 </div>
                 <div class="col-md-5">
-                  <button type="button" id="btnIpwlQuickAdd" class="btn btn-primary btn-sm w-100 fw-semibold" onclick="addCurrentIpToWhitelist(this)">
+                  <button type="button" id="btnIpwlQuickAdd" class="btn btn-primary btn-sm w-100 fw-semibold" data-action="ipwl-quick-add">
                     <i class="fas fa-plus-circle me-1"></i><span data-i18n="report.ipwl.quick_add">Thêm IP này vào danh sách</span>
                   </button>
                 </div>
@@ -669,7 +670,7 @@
                   <input type="text" id="ipwlManualNote" class="form-control form-control-sm" maxlength="120" data-i18n-placeholder="report.ipwl.note_ph" placeholder="Ghi chú (vd: Wi-Fi Tòa B10 - Line VNPT)" />
                 </div>
                 <div class="col-md-3">
-                  <button type="button" id="btnIpwlManualAdd" class="btn btn-outline-primary btn-sm w-100 fw-semibold" onclick="addManualIpToWhitelist(this)">
+                  <button type="button" id="btnIpwlManualAdd" class="btn btn-outline-primary btn-sm w-100 fw-semibold" data-action="ipwl-manual-add">
                     <i class="fas fa-save me-1"></i><span data-i18n="report.ipwl.manual_add">Thêm IP/CIDR</span>
                   </button>
                 </div>
@@ -708,7 +709,7 @@
             <p id="ipwlDeletePrompt" class="small mb-3"></p>
             <div class="d-flex justify-content-end gap-2">
               <button type="button" class="btn btn-sm btn-outline-secondary" data-bs-dismiss="modal" data-i18n="common.cancel">Hủy</button>
-              <button type="button" id="btnConfirmDeleteIpwl" class="btn btn-sm btn-danger fw-semibold" onclick="confirmDeleteIpWhitelist(this)">
+              <button type="button" id="btnConfirmDeleteIpwl" class="btn btn-sm btn-danger fw-semibold" data-action="ipwl-confirm-delete">
                 <i class="fas fa-trash-alt me-1"></i><span data-i18n="report.ipwl.del_confirm">Xác nhận xóa</span>
               </button>
             </div>
@@ -732,7 +733,7 @@
               <button
                 type="button"
                 class="btn btn-sm btn-light text-dark border-0 me-2"
-                onclick="exportModalCsv()"
+                data-action="export-csv"
                 style="border-radius: 8px; font-weight: bold"
                 data-i18n-title="report.modal.btn_export_csv_title"
                 title="Tải danh sách hiện tại dưới dạng file CSV"
@@ -742,7 +743,7 @@
               <button
                 type="button"
                 class="btn btn-sm btn-light text-dark border-0 me-2"
-                onclick="refreshClassDetail(this)"
+                data-action="refresh-class-detail"
                 style="border-radius: 8px; font-weight: bold"
               >
                 <i class="fas fa-sync-alt me-1"></i><span data-i18n="report.modal.btn_refresh_data">Làm mới dữ liệu</span>
@@ -765,7 +766,7 @@
                   type="button"
                   id="btnStaffProfileReg"
                   class="btn btn-sm btn-primary fw-semibold hidden"
-                  onclick="openStaffRegisterModal()"
+                  data-action="open-staff-register"
                 >
                   <i class="fas fa-user-plus me-1"></i><span data-i18n="report.modal.btn_profile_reg">Hồ sơ học viên &amp; đăng ký</span>
                 </button>
@@ -773,7 +774,7 @@
                   type="button"
                   id="btnStaffAssistedCheckin"
                   class="btn btn-sm btn-success fw-semibold hidden"
-                  onclick="openAssistedCheckinModal()"
+                  data-action="open-assisted-checkin"
                 >
                   <i class="fas fa-user-check me-1"></i><span data-i18n="report.modal.btn_assisted_checkin">Hỗ trợ điểm danh</span>
                 </button>
@@ -781,7 +782,7 @@
                   type="button"
                   id="btnStaffFeedbackReminder"
                   class="btn btn-sm btn-warning text-dark fw-semibold hidden"
-                  onclick="sendSectionFeedbackReminder(this)"
+                  data-action="open-feedback-reminder"
                 >
                   <i class="fas fa-bell me-1"></i><span data-i18n="report.modal.btn_feedback_reminder">Gửi nhắc nhở khảo sát</span>
                 </button>
@@ -941,7 +942,7 @@
                       id="reportRoundSelect"
                       class="form-select form-select-sm"
                       style="min-width: 220px; max-width: 340px;"
-                      onchange="onReportRoundChange(this.value)"
+                      data-action-change="report-round-change"
                     >
                       <option value="">(Chọn đợt khảo sát...)</option>
                     </select>
@@ -953,16 +954,16 @@
                         type="checkbox"
                         role="switch"
                         id="reportShowEmail"
-                        onchange="onReportToggleEmail(this.checked)"
+                        data-action-change="report-toggle-email"
                       />
                       <label class="form-check-label small user-select-none" for="reportShowEmail">
                         <span data-i18n="report.fb.show_email">Hiện email học viên</span>
                       </label>
                     </div>
-                    <button class="btn btn-sm btn-outline-primary" onclick="printClassReport()">
+                    <button class="btn btn-sm btn-outline-primary" data-action="print-report">
                       <i class="fas fa-print me-1"></i> <span data-i18n="report.fb.print">In báo cáo</span>
                     </button>
-                    <button class="btn btn-sm btn-outline-secondary" data-i18n-title="report.fb.refresh" title="Tải lại khảo sát" onclick="loadReportFeedbackSummary(true)">
+                    <button class="btn btn-sm btn-outline-secondary" data-i18n-title="report.fb.refresh" title="Tải lại khảo sát" data-action="reload-feedback-summary">
                       <i class="fas fa-sync-alt"></i>
                     </button>
                   </div>
@@ -1003,8 +1004,8 @@
                 <div class="mb-3">
                   <label for="staffRegEmail" class="form-label small fw-bold"><span data-i18n="report.staff.email_lbl">Email học viên</span> <span class="text-danger">*</span></label>
                   <div class="input-group input-group-sm">
-                    <input type="email" id="staffRegEmail" class="form-control" placeholder="trainee@eiu.edu.vn" oninput="onStaffRegEmailInput()" />
-                    <button type="button" id="btnStaffLookup" class="btn btn-outline-primary fw-semibold" onclick="lookupStaffTraineeProfile()" data-i18n="report.staff.lookup">Kiểm tra (Lookup)</button>
+                    <input type="email" id="staffRegEmail" class="form-control" placeholder="trainee@eiu.edu.vn" data-action-input="staff-reg-email-input" />
+                    <button type="button" id="btnStaffLookup" class="btn btn-outline-primary fw-semibold" data-action="staff-lookup" data-i18n="report.staff.lookup">Kiểm tra (Lookup)</button>
                   </div>
                 </div>
                 <fieldset id="staffRegFields" disabled>
@@ -1027,7 +1028,7 @@
                     </div>
                     <div class="col-md-4 position-relative">
                       <label for="staffRegOrg" class="form-label small fw-bold"><span data-i18n="report.staff.org">Tổ chức / Công ty</span> <span class="text-danger">*</span></label>
-                      <input type="text" id="staffRegOrg" class="form-control form-control-sm" autocomplete="off" data-i18n-placeholder="report.staff.org_ph" placeholder="Gõ tên tổ chức để tìm..." oninput="searchStaffOrganizations(this.value)" />
+                      <input type="text" id="staffRegOrg" class="form-control form-control-sm" autocomplete="off" data-i18n-placeholder="report.staff.org_ph" placeholder="Gõ tên tổ chức để tìm..."  />
                       <input type="hidden" id="staffRegOrgId" />
                       <div id="staffRegOrgResults" class="list-group position-absolute w-100 shadow-sm d-none" style="z-index: 1080; max-height: 200px; overflow-y: auto;"></div>
                     </div>
@@ -1038,7 +1039,7 @@
                   </div>
                 </fieldset>
                 <div class="d-flex gap-2 justify-content-end">
-                  <button type="button" id="btnStaffSaveAndRegister" class="btn btn-sm btn-primary fw-semibold" disabled onclick="submitSaveAndRegisterOnBehalf(this)">
+                  <button type="button" id="btnStaffSaveAndRegister" class="btn btn-sm btn-primary fw-semibold" disabled data-action="staff-save-register">
                     <i class="fas fa-check-circle me-1"></i><span data-i18n="report.staff.save_register">Lưu &amp; Đăng ký</span>
                   </button>
                 </div>
@@ -1050,12 +1051,12 @@
                   <div class="small text-muted" data-i18n="report.staff.upload_hint">
                     Chọn file .xlsx, .xls hoặc .csv (tối đa 100 dòng). Cột SĐT (phone) là tùy chọn, các cột khác bắt buộc.
                   </div>
-                  <button type="button" class="btn btn-sm btn-outline-primary fw-semibold" onclick="downloadMassRegisterTemplate()">
+                  <button type="button" class="btn btn-sm btn-outline-primary fw-semibold" data-action="download-mass-template">
                     <i class="fas fa-file-excel me-1"></i><span data-i18n="report.staff.dl_template">Tải mẫu Excel (.xlsx)</span>
                   </button>
                 </div>
                 <div class="mb-3">
-                  <input type="file" id="massRegFileInput" class="form-control form-control-sm" accept=".xlsx,.xls,.csv" onchange="handleMassRegisterFile(this)" />
+                  <input type="file" id="massRegFileInput" class="form-control form-control-sm" accept=".xlsx,.xls,.csv" data-action-change="mass-reg-file" />
                 </div>
                 <div id="massRegMsg" class="alert d-none small py-2 px-3 mb-3"></div>
                 <div id="massRegPreviewBox" class="d-none">
@@ -1077,7 +1078,7 @@
                     </table>
                   </div>
                   <div class="d-flex justify-content-end">
-                    <button type="button" id="btnMassRegCommit" class="btn btn-sm btn-primary fw-semibold" onclick="submitMassRegister(this)">
+                    <button type="button" id="btnMassRegCommit" class="btn btn-sm btn-primary fw-semibold" data-action="submit-mass-register">
                       <i class="fas fa-users me-1"></i><span data-i18n="report.staff.mass_commit">Xác nhận &amp; Đăng ký hàng loạt</span>
                     </button>
                   </div>
@@ -1101,17 +1102,17 @@
             <div id="assistedCheckinMsg" class="alert d-none small py-2 px-3 mb-3"></div>
             <div class="mb-3">
               <label for="assistedCheckinSlot" class="form-label small fw-bold" data-i18n="report.checkin.slot_lbl">Ca điểm danh</label>
-              <select id="assistedCheckinSlot" class="form-select form-select-sm" onchange="populateAssistedCheckinTrainees()"></select>
+              <select id="assistedCheckinSlot" class="form-select form-select-sm" data-action-change="assisted-checkin-slot"></select>
             </div>
             <div class="d-flex align-items-center justify-content-between mb-2">
               <div class="form-check">
-                <input class="form-check-input" type="checkbox" id="assistedCheckinSelectAll" onchange="toggleAllAssistedCheckinRows(this.checked)" />
+                <input class="form-check-input" type="checkbox" id="assistedCheckinSelectAll" data-action-change="assisted-checkin-all" />
                 <label class="form-check-label small fw-bold" for="assistedCheckinSelectAll" data-i18n="report.checkin.select_all">Chọn tất cả (có thể chỉnh sửa)</label>
               </div>
               <span id="assistedCheckinSelectedCount" class="badge bg-info">0</span>
             </div>
             <div id="assistedCheckinList" class="border rounded-3 p-2 mb-3 bg-white" style="max-height: 280px; overflow-y: auto;"></div>
-            <button type="button" id="btnAssistedCheckinSubmit" class="btn btn-success btn-sm w-100 fw-bold" onclick="submitAssistedCheckin(this)" data-i18n="report.checkin.submit">
+            <button type="button" id="btnAssistedCheckinSubmit" class="btn btn-success btn-sm w-100 fw-bold" data-action="submit-assisted-checkin" data-i18n="report.checkin.submit">
               Lưu thay đổi điểm danh
             </button>
           </div>
@@ -1132,7 +1133,7 @@
             <p id="removeRegPrompt" class="small mb-3"></p>
             <div class="d-flex justify-content-end gap-2">
               <button type="button" class="btn btn-sm btn-outline-secondary" data-bs-dismiss="modal" data-i18n="common.cancel">Hủy</button>
-              <button type="button" id="btnConfirmRemoveReg" class="btn btn-sm btn-danger fw-semibold" onclick="confirmRemoveReg(this)">
+              <button type="button" id="btnConfirmRemoveReg" class="btn btn-sm btn-danger fw-semibold" data-action="confirm-remove-reg">
                 <i class="fas fa-trash-alt me-1"></i><span data-i18n="report.reg.remove_confirm">Xác nhận xóa</span>
               </button>
             </div>
@@ -1153,7 +1154,7 @@
             <div id="fbRemMsg" class="alert d-none small py-2 px-3 mb-3"></div>
             <div class="d-flex align-items-center justify-content-between mb-2">
               <div class="form-check">
-                <input class="form-check-input" type="checkbox" id="fbRemSelectAll" checked onchange="toggleAllFeedbackReminderRows(this.checked)" />
+                <input class="form-check-input" type="checkbox" id="fbRemSelectAll" checked data-action-change="fb-rem-all" />
                 <label class="form-check-label small fw-bold" for="fbRemSelectAll" data-i18n="report.fbrem.select_all">Chọn tất cả</label>
               </div>
               <span id="fbRemSelectedCount" class="badge bg-info">0</span>
@@ -1163,15 +1164,15 @@
             <div id="fbRemConfirmBox" class="alert alert-warning d-none small py-2 px-3 mb-3">
               <div id="fbRemConfirmText" class="fw-semibold mb-2"></div>
               <div class="d-flex gap-2 justify-content-end">
-                <button type="button" class="btn btn-sm btn-outline-secondary" onclick="cancelFeedbackReminderConfirm()" data-i18n="common.cancel">Hủy</button>
-                <button type="button" id="btnFbRemConfirmSend" class="btn btn-sm btn-warning text-dark fw-bold" onclick="confirmSendFeedbackReminder(this)">
+                <button type="button" class="btn btn-sm btn-outline-secondary" data-action="fb-rem-cancel-confirm" data-i18n="common.cancel">Hủy</button>
+                <button type="button" id="btnFbRemConfirmSend" class="btn btn-sm btn-warning text-dark fw-bold" data-action="fb-rem-confirm-send">
                   <i class="fas fa-paper-plane me-1"></i><span data-i18n="report.fbrem.confirm_btn">Xác nhận gửi</span>
                 </button>
               </div>
             </div>
 
             <div class="d-flex justify-content-end">
-              <button type="button" id="btnFbRemOpenConfirm" class="btn btn-sm btn-primary fw-semibold" onclick="requestFeedbackReminderConfirm()">
+              <button type="button" id="btnFbRemOpenConfirm" class="btn btn-sm btn-primary fw-semibold" data-action="fb-rem-open-confirm">
                 <i class="fas fa-bell me-1"></i><span data-i18n="report.fbrem.send_btn">Gửi nhắc nhở</span>
               </button>
             </div>
@@ -1181,7 +1182,7 @@
     </div>
 
     <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js" defer></script>
-    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script><div
+    <div
       class="modal fade"
       id="setupPinModal"
       data-bs-backdrop="static"
@@ -1221,7 +1222,7 @@
           <div id="setupPinMsg" class="small text-danger mb-2 hidden"></div>
           <button
             class="btn btn-primary w-100 py-2 fw-bold"
-            onclick="processReportPinFirst(this)"
+            data-action="process-pin-first"
           >
             Create PIN
           </button>

@@ -6,7 +6,7 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import { createApiClient, ApiError } from "../public/js/shared/api-client.js";
-import { mountExistingModal, getTopModalZIndex } from "../public/js/shared/ui/modal-engine.js";
+import { mountExistingModal, closeModalByElement, getTopModalZIndex } from "../public/js/shared/ui/modal-engine.js";
 import { createCombobox } from "../public/js/shared/ui/combobox.js";
 import { initTabs, showTab } from "../public/js/shared/ui/tabs.js";
 import { bindDataActions, bindDigitsOnly } from "../public/js/shared/ui/form-utils.js";
@@ -25,8 +25,10 @@ console.log("=== Wave 1 Layer 1 Adapter Unit Tests ===");
 
 await test("adapter exports exist on modal-engine, combobox, tabs, form-utils", () => {
   assert.equal(typeof mountExistingModal, "function");
+  assert.equal(typeof closeModalByElement, "function");
   assert.equal(typeof getTopModalZIndex, "function");
   assert.equal(getTopModalZIndex(), 0);
+  assert.equal(closeModalByElement(null), false);
   assert.equal(typeof createCombobox, "function");
   assert.equal(typeof initTabs, "function");
   assert.equal(typeof showTab, "function");

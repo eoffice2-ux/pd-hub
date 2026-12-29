@@ -1255,6 +1255,8 @@ async function runReportTier2(browser) {
     assign_business_roles: true,
     manage_ip_whitelist: true,
     classroom_view_export: true,
+    classroom_profile_register: true,
+    classroom_checkin_reminder: true,
     view_pii_email: true
   };
   const mockMe = {
@@ -1328,7 +1330,7 @@ async function runReportTier2(browser) {
         return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ success: true, data: ["BBS", "CIT"] }) });
       }
       if (url.pathname === "/api/report/business-roles") {
-        return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ success: true, data: [{ email: "biz.old@eiu.edu.vn", roles: ["report_viewer"], editable: true, companyName: "EIU" }] }) });
+        return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ success: true, data: { users: [{ email: "biz.old@eiu.edu.vn", roles: ["report_viewer"], editable: true, companyName: "EIU" }] } }) });
       }
       if (url.pathname === "/api/report/ip-whitelist") {
         return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ success: true, data: { currentIp: "203.113.10.5", entries: [{ id: "ip-1", ip: "203.113.10.5", note: "Office", addedBy: "qa@eiu.edu.vn", addedAt: "2026-12-20T08:00:00Z" }] } }) });
@@ -1342,8 +1344,10 @@ async function runReportTier2(browser) {
 
   async function openFirstSection(page) {
     await page.goto(`${BASE_URL}/report`, { waitUntil: "networkidle" });
-    await page.waitForSelector("#cardsGrid .class-card, #cardsGrid .card");
-    await page.evaluate(() => window.openClassDetail("SEC-QA-1"));
+    await page.waitForSelector("#cardsGrid .class-card");
+    const hasBootstrap = await page.evaluate(() => typeof window.bootstrap !== "undefined");
+    assert.equal(hasBootstrap, false, "window.bootstrap must be undefined on /report");
+    await page.click('#cardsGrid .class-card[data-section-id="SEC-QA-1"]');
     await page.waitForSelector("#classDetailModal.show");
   }
 
@@ -1367,16 +1371,15 @@ async function runReportTier2(browser) {
     });
 
     await openFirstSection(page);
-    await page.evaluate(() => window.openStaffRegisterModal());
+    await page.click("#btnStaffProfileReg");
     await page.waitForSelector("#staffRegisterModal.show");
-    await page.waitForTimeout(450);
     await page.fill("#staffRegEmail", "new.qa@eiu.edu.vn");
-    await page.evaluate(() => window.lookupStaffTraineeProfile());
+    await page.click("#btnStaffLookup");
     await page.waitForFunction(() => !document.getElementById("staffRegFields").disabled);
     await page.fill("#staffRegName", "QA Trainee");
     await page.fill("#staffRegPosition", "Analyst");
 
-    // Verify combobox inside Bootstrap modal renders above modalZ and < 1090
+    // Verify combobox inside stacked modal-engine modal renders above modalZ and < 1090
     await page.fill("#staffRegOrg", "EIU");
     await page.waitForSelector(".pd-combobox-menu:not([hidden]) .pd-combobox-option");
     const zInfo = await page.evaluate(() => {
@@ -1390,19 +1393,34 @@ async function runReportTier2(browser) {
     assert.ok(zInfo.menuZ > zInfo.modalZ && zInfo.menuZ < 1090, `Staff combobox z-index ${zInfo.menuZ} must be > modal ${zInfo.modalZ} and < 1090`);
     await page.click(".pd-combobox-menu:not([hidden]) .pd-combobox-option");
     assert.equal(await page.inputValue("#staffRegOrgId"), "EIU-01");
+    assert.equal(await page.evaluate(() => document.getElementById("staffRegisterModal").classList.contains("show")), true, "Selecting combobox option must NOT close modal");
 
     profileMode = 400;
-    await page.evaluate(() => window.submitSaveAndRegisterOnBehalf(null));
+    await page.click("#btnStaffSaveAndRegister");
     await page.waitForFunction(() => document.getElementById("staffRegMsg")?.textContent?.includes("MOCK_R1_400"));
     assert.equal(regCalled, 0);
 
     profileMode = 409;
-    await page.evaluate(() => window.submitSaveAndRegisterOnBehalf(null));
+    await page.click("#btnStaffSaveAndRegister");
     await page.waitForFunction(() => document.getElementById("staffRegMsg")?.textContent?.includes("MOCK_R1_409"));
     assert.equal(regCalled, 0);
 
+    // Verify Escape closes ONLY top stacked modal (#staffRegisterModal), keeping #classDetailModal open
+    await page.keyboard.press("Escape");
+    await page.waitForFunction(() => !document.getElementById("staffRegisterModal").classList.contains("show"));
+    assert.equal(await page.evaluate(() => document.getElementById("classDetailModal").classList.contains("show")), true, "#classDetailModal must stay open after closing stacked modal");
+
+    // Reopen and verify 200 success flow
+    await page.click("#btnStaffProfileReg");
+    await page.waitForSelector("#staffRegisterModal.show");
+    await page.fill("#staffRegEmail", "new.qa@eiu.edu.vn");
+    await page.click("#btnStaffLookup");
+    await page.waitForFunction(() => !document.getElementById("staffRegFields").disabled);
+    await page.fill("#staffRegName", "QA Trainee");
+    await page.fill("#staffRegOrg", "EIU");
+    await page.fill("#staffRegPosition", "Analyst");
     profileMode = 200;
-    await page.evaluate(() => window.submitSaveAndRegisterOnBehalf(null));
+    await page.click("#btnStaffSaveAndRegister");
     await page.waitForFunction(() => document.getElementById("staffRegMsg")?.className?.includes("alert-success"));
     assert.equal(regCalled, 1);
   });
@@ -1425,23 +1443,22 @@ async function runReportTier2(browser) {
     });
 
     await openFirstSection(page);
-    await page.evaluate(() => window.openStaffRegisterModal());
+    await page.click("#btnStaffProfileReg");
     await page.waitForSelector("#staffRegisterModal.show");
-    await page.waitForTimeout(450);
     await page.fill("#staffRegEmail", "qa2@eiu.edu.vn");
-    await page.evaluate(() => window.lookupStaffTraineeProfile());
+    await page.click("#btnStaffLookup");
     await page.waitForFunction(() => !document.getElementById("staffRegFields").disabled);
 
     mode = 400;
-    await page.evaluate(() => window.submitSaveAndRegisterOnBehalf(null));
+    await page.click("#btnStaffSaveAndRegister");
     await page.waitForFunction(() => document.getElementById("staffRegMsg")?.textContent?.includes("MOCK_R2_400"));
 
     mode = 409;
-    await page.evaluate(() => window.submitSaveAndRegisterOnBehalf(null));
+    await page.click("#btnStaffSaveAndRegister");
     await page.waitForFunction(() => document.getElementById("staffRegMsg")?.textContent?.includes("MOCK_R2_409"));
 
     mode = 200;
-    await page.evaluate(() => window.submitSaveAndRegisterOnBehalf(null));
+    await page.click("#btnStaffSaveAndRegister");
     await page.waitForFunction(() => document.getElementById("staffRegMsg")?.className?.includes("alert-success"));
   });
 
@@ -1460,9 +1477,19 @@ async function runReportTier2(browser) {
     });
 
     await openFirstSection(page);
-    await page.evaluate(() => window.openStaffRegisterModal());
+    await page.click("#btnStaffProfileReg");
     await page.waitForSelector("#staffRegisterModal.show");
-    await page.waitForTimeout(450);
+    // Exercise staff modal tabs via ui/tabs.js
+    await page.evaluate(() => {
+      window.__qaTabEvents = [];
+      document.addEventListener("pd:tab:shown", (e) => window.__qaTabEvents.push(e.detail?.selector));
+    });
+    await page.click("#tabStaffExcelBtn");
+    await page.waitForSelector("#tabStaffExcel.active.show");
+    await page.click("#tabStaffSingleBtn");
+    await page.waitForSelector("#tabStaffSingle.active.show");
+    const staffTabs = await page.evaluate(() => window.__qaTabEvents);
+    assert.deepEqual(staffTabs, ["#tabStaffExcel", "#tabStaffSingle"]);
     // Exercise mass-register directly via intercepted API handler + preview render
     const statusOk = await page.evaluate(async () => {
       const r = await fetch("/api/report/mass-register", {
@@ -1507,19 +1534,19 @@ async function runReportTier2(browser) {
     });
 
     await openFirstSection(page);
-    await page.evaluate(() => window.openRemoveRegModal("tr.qa@eiu.edu.vn", "Nguyen Van QA"));
+    await page.click('#tableRegBody .btn-remove-reg');
     await page.waitForSelector("#removeRegConfirmModal.show");
 
     mode = 400;
-    await page.evaluate(() => window.confirmRemoveReg(null));
+    await page.click("#btnConfirmRemoveReg");
     await page.waitForFunction(() => document.getElementById("removeRegMsg")?.textContent?.includes("MOCK_R4_400"));
 
     mode = 409;
-    await page.evaluate(() => window.confirmRemoveReg(null));
+    await page.click("#btnConfirmRemoveReg");
     await page.waitForFunction(() => document.getElementById("removeRegMsg")?.textContent?.includes("MOCK_R4_409"));
 
     mode = 200;
-    await page.evaluate(() => window.confirmRemoveReg(null));
+    await page.click("#btnConfirmRemoveReg");
     await page.waitForSelector("#appToastRoot .pd-toast");
   });
 
@@ -1535,20 +1562,20 @@ async function runReportTier2(browser) {
     });
 
     await openFirstSection(page);
-    await page.evaluate(() => window.openAssistedCheckinModal());
+    await page.click("#btnStaffAssistedCheckin");
     await page.waitForSelector("#assistedCheckinModal.show");
     await page.check(".assisted-checkin-cb");
 
     mode = 400;
-    await page.evaluate(() => window.submitAssistedCheckin(null));
+    await page.click("#btnAssistedCheckinSubmit");
     await page.waitForFunction(() => document.getElementById("assistedCheckinMsg")?.textContent?.includes("MOCK_R5_400"));
 
     mode = 409;
-    await page.evaluate(() => window.submitAssistedCheckin(null));
+    await page.click("#btnAssistedCheckinSubmit");
     await page.waitForFunction(() => document.getElementById("assistedCheckinMsg")?.textContent?.includes("MOCK_R5_409"));
 
     mode = 200;
-    await page.evaluate(() => window.submitAssistedCheckin(null));
+    await page.click("#btnAssistedCheckinSubmit");
     await page.waitForFunction(() => document.getElementById("assistedCheckinMsg")?.className?.includes("alert-success"));
   });
 
@@ -1564,20 +1591,23 @@ async function runReportTier2(browser) {
     });
 
     await openFirstSection(page);
-    await page.evaluate(() => window.openFeedbackReminderModal());
+    await page.click("#btnStaffFeedbackReminder");
     await page.waitForSelector("#feedbackReminderModal.show");
     await page.check(".fb-rem-chk");
 
     mode = 400;
-    await page.evaluate(() => window.confirmSendFeedbackReminder(null));
+    await page.click("#btnFbRemOpenConfirm");
+    await page.click("#btnFbRemConfirmSend");
     await page.waitForFunction(() => document.getElementById("fbRemMsg")?.textContent?.includes("MOCK_R6_400"));
 
     mode = 409;
-    await page.evaluate(() => window.confirmSendFeedbackReminder(null));
+    await page.click("#btnFbRemOpenConfirm");
+    await page.click("#btnFbRemConfirmSend");
     await page.waitForFunction(() => document.getElementById("fbRemMsg")?.textContent?.includes("MOCK_R6_409"));
 
     mode = 200;
-    await page.evaluate(() => window.confirmSendFeedbackReminder(null));
+    await page.click("#btnFbRemOpenConfirm");
+    await page.click("#btnFbRemConfirmSend");
     await page.waitForFunction(() => document.getElementById("fbRemMsg")?.className?.includes("alert-success"));
     // 2026-12-28T17:30:00Z in GMT+7 = 29/12/2026 00:30
     const listText = await page.textContent("#fbRemList");
@@ -1606,31 +1636,36 @@ async function runReportTier2(browser) {
     });
 
     await page.goto(`${BASE_URL}/report`, { waitUntil: "networkidle" });
-    await page.evaluate(() => window.openIpWhitelistModal());
+    await page.click("#btnOpenIpWhitelist");
     await page.waitForSelector("#ipWhitelistModal.show");
     await page.fill("#ipwlManualIp", "10.0.0.1/24");
     await page.fill("#ipwlManualNote", "QA Subnet");
 
     postMode = 400;
-    await page.evaluate(() => window.addManualIpToWhitelist(null));
+    await page.click("#btnIpwlManualAdd");
     await page.waitForFunction(() => document.getElementById("ipwlMsg")?.textContent?.includes("MOCK_R7_400"));
     assert.equal(await page.inputValue("#ipwlManualIp"), "10.0.0.1/24");
 
     postMode = 409;
-    await page.evaluate(() => window.addManualIpToWhitelist(null));
+    await page.click("#btnIpwlManualAdd");
     await page.waitForFunction(() => document.getElementById("ipwlMsg")?.textContent?.includes("MOCK_R7_409"));
 
     postMode = 200;
-    await page.evaluate(() => window.addManualIpToWhitelist(null));
+    await page.click("#btnIpwlManualAdd");
     await page.waitForFunction(() => document.getElementById("ipwlMsg")?.className?.includes("alert-success"));
 
     await page.click('#ipwlList .js-del-ipwl');
     await page.waitForSelector("#ipWhitelistDeleteModal.show");
+    await page.keyboard.press("Escape");
+    await page.waitForFunction(() => !document.getElementById("ipWhitelistDeleteModal").classList.contains("show"));
+    assert.equal(await page.evaluate(() => document.getElementById("ipWhitelistModal").classList.contains("show")), true);
+    await page.click('#ipwlList .js-del-ipwl');
+    await page.waitForSelector("#ipWhitelistDeleteModal.show");
     delMode = 409;
-    await page.evaluate(() => window.confirmDeleteIpWhitelist(null));
+    await page.click("#btnConfirmDeleteIpwl");
     await page.waitForFunction(() => document.getElementById("ipwlDeleteMsg")?.textContent?.includes("MOCK_R8_409"));
     delMode = 200;
-    await page.evaluate(() => window.confirmDeleteIpWhitelist(null));
+    await page.click("#btnConfirmDeleteIpwl");
     await page.waitForSelector("#appToastRoot .pd-toast");
   });
 
@@ -1641,7 +1676,7 @@ async function runReportTier2(browser) {
     await routeReportBase(page, {
       "/api/report/business-roles": async (route) => {
         if (route.request().method() === "GET") {
-          return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ success: true, data: [{ email: "biz.old@eiu.edu.vn", roles: ["report_viewer"], editable: true, companyName: "EIU" }] }) });
+          return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ success: true, data: { users: [{ email: "biz.old@eiu.edu.vn", roles: ["report_viewer"], editable: true, companyName: "EIU" }] } }) });
         }
         if (route.request().method() === "POST") {
           if (postMode === 400) return route.fulfill({ status: 400, contentType: "application/json", body: JSON.stringify({ success: false, error: "MOCK_R9_400" }) });
@@ -1656,9 +1691,8 @@ async function runReportTier2(browser) {
     });
 
     await page.goto(`${BASE_URL}/report`, { waitUntil: "networkidle" });
-    await page.evaluate(() => window.openBusinessRolesModal());
+    await page.click("#btnOpenBusinessRoles");
     await page.waitForSelector("#businessRolesModal.show");
-    await page.waitForTimeout(450);
     await page.fill("#bizRoleEmail", "new.biz@eiu.edu.vn");
     await page.check("#bizChkClient");
     await page.waitForSelector("#bizClientCompanyBox:not(.d-none)");
@@ -1678,23 +1712,24 @@ async function runReportTier2(browser) {
     await page.click(".pd-combobox-menu:not([hidden]) .pd-combobox-option");
 
     postMode = 400;
-    await page.evaluate(() => window.saveBusinessRoles());
+    await page.click('[data-action="save-biz-roles"]');
     await page.waitForFunction(() => document.getElementById("businessRolesMsg")?.textContent?.includes("MOCK_R9_400"));
 
     postMode = 409;
-    await page.evaluate(() => window.saveBusinessRoles());
+    await page.click('[data-action="save-biz-roles"]');
     await page.waitForFunction(() => document.getElementById("businessRolesMsg")?.textContent?.includes("MOCK_R9_409"));
 
     postMode = 200;
-    await page.evaluate(() => window.saveBusinessRoles());
+    await page.click('[data-action="save-biz-roles"]');
     await page.waitForFunction(() => document.getElementById("businessRolesMsg")?.className?.includes("alert-success"));
 
+    await page.waitForSelector('#businessRolesList .js-revoke-biz-role[data-email="biz.old@eiu.edu.vn"]');
     delMode = 409;
-    await page.evaluate(() => window.deleteBusinessRoleEntry("biz.old@eiu.edu.vn"));
+    await page.click('#businessRolesList .js-revoke-biz-role[data-email="biz.old@eiu.edu.vn"]');
     await page.waitForFunction(() => document.getElementById("businessRolesMsg")?.textContent?.includes("MOCK_R10_409"));
 
     delMode = 200;
-    await page.evaluate(() => window.deleteBusinessRoleEntry("biz.old@eiu.edu.vn"));
+    await page.click('#businessRolesList .js-revoke-biz-role[data-email="biz.old@eiu.edu.vn"]');
     await page.waitForFunction(() => document.getElementById("appToastRoot")?.textContent?.includes("Revoked roles for biz.old@eiu.edu.vn"));
   });
 
@@ -1710,10 +1745,19 @@ async function runReportTier2(browser) {
 
     await openFirstSection(page);
     await page.evaluate(() => {
-      const cb = document.getElementById("reportShowEmail");
-      if (cb) cb.checked = true;
-      window.onReportToggleEmail(true);
+      window.__qaDetailTabs = [];
+      document.addEventListener("pd:tab:shown", (e) => window.__qaDetailTabs.push(e.detail?.selector));
     });
+    await page.click('#detailTabs [data-bs-target="#tabCheckin"]');
+    await page.waitForSelector("#tabCheckin.active.show");
+    await page.click('#detailTabs [data-bs-target="#tabFeedback"]');
+    await page.waitForSelector("#tabFeedback.active.show");
+    await page.click('#detailTabs [data-bs-target="#tabReport"]');
+    await page.waitForSelector("#tabReport.active.show");
+    const detailTabs = await page.evaluate(() => window.__qaDetailTabs);
+    assert.deepEqual(detailTabs, ["#tabCheckin", "#tabFeedback", "#tabReport"]);
+
+    await page.check("#reportShowEmail");
     await page.waitForTimeout(200);
     assert.equal(auditCalls, 1, `Expected 1 audit log call, got ${auditCalls}`);
   });
@@ -1742,22 +1786,22 @@ async function runReportTier2(browser) {
     await page.evaluate(() => {
       localStorage.setItem("pdhub_report_token", "mock-report-tok");
       localStorage.setItem("pdhub_report_exp", "2028-01-01T00:00:00Z");
-      window.toggleReportProfile();
     });
+    await page.click("#profileBtn");
     await page.waitForSelector("#changePinInput");
     await page.fill("#changePinInput", "6543");
     await page.fill("#confirmChangePinInput", "6543");
 
     mode = 400;
-    await page.evaluate(() => window.updateReportPin(document.createElement("button")));
+    await page.click('[data-action="update-pin"]');
     await page.waitForFunction(() => document.getElementById("changePinMsg")?.textContent?.includes("MOCK_R12_400"));
 
     mode = 409;
-    await page.evaluate(() => window.updateReportPin(document.createElement("button")));
+    await page.click('[data-action="update-pin"]');
     await page.waitForFunction(() => document.getElementById("changePinMsg")?.textContent?.includes("MOCK_R12_409"));
 
     mode = 200;
-    await page.evaluate(() => window.updateReportPin(document.createElement("button")));
+    await page.click('[data-action="update-pin"]');
     await page.waitForFunction(() => document.getElementById("changePinMsg")?.className?.includes("text-success"));
   });
 

@@ -269,7 +269,7 @@ export function mountExistingModal(
 
   if (closeOnBackdrop) {
     backdropEl.addEventListener("click", (e) => {
-      if (e.target === backdropEl) close();
+      if (e.target === backdropEl || e.target === el) close();
     });
   }
 
@@ -289,6 +289,14 @@ export function openModal(opts = {}) {
 
 export function openDrawer(opts = {}) {
   return createOverlay({ ...opts, variant: "drawer" });
+}
+
+export function closeModalByElement(el) {
+  if (!el) return false;
+  const entry = modalStack.find((item) => item.dialogEl === el);
+  if (!entry) return false;
+  closeModalEntry(entry);
+  return true;
 }
 
 export function closeTopModal() {
