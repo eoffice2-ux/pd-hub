@@ -686,6 +686,17 @@ body.pd-scroll-locked {
   word-break: break-word;
 }
 
+.pd-scope-pill > i,
+.pd-scope-pill > span {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
+.pd-scope-pill > b {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
 .pd-combobox-empty {
   padding: var(--space-2) var(--space-3);
   font-size: var(--text-xs);
@@ -928,13 +939,14 @@ body.pd-scroll-locked {
   flex: 1 1 240px;
 }
 
+.pd-main-card-header .pd-main-card-title,
 .pd-main-card-title {
   margin: 0;
   font-size: var(--text-2xl);
   font-weight: 700;
   line-height: var(--leading-tight);
   letter-spacing: var(--tracking-tight);
-  color: var(--color-deep-navy);
+  color: var(--color-deep-navy, #001a4e) !important;
 }
 
 .pd-main-card-subtitle {
@@ -949,6 +961,19 @@ body.pd-scroll-locked {
   flex-wrap: wrap;
   align-items: center;
   gap: var(--space-2);
+  max-width: 100%;
+  min-width: 0;
+}
+
+.pd-profile-email-badge {
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  flex-wrap: wrap;
+  row-gap: 2px;
+  column-gap: 4px;
+  text-align: left;
+  line-height: 1.35;
 }
 
 /* === Unified Personal Profile View (.pd-profile-*) === */
@@ -1103,11 +1128,16 @@ body.pd-scroll-locked {
   .pd-profile-actions {
     display: grid;
     grid-template-columns: 1fr 1fr;
+    align-items: stretch;
     gap: 10px;
   }
 
   .pd-profile-actions .pd-btn {
     width: 100%;
+    min-height: var(--touch-target-min);
+    padding: 0.5rem 0.65rem;
+    white-space: nowrap;
+    font-size: 0.8125rem;
   }
 
   .pd-profile-pin-row {
@@ -1116,6 +1146,8 @@ body.pd-scroll-locked {
   }
 
   .pd-profile-pin-row .pd-profile-field {
+    flex: 0 0 auto;
+    width: 100%;
     max-width: none;
   }
 }

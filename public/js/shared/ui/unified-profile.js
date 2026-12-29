@@ -103,7 +103,7 @@ export function buildUnifiedProfileModel(data = {}, { enableEiuAcademicFields = 
 export function renderUnifiedProfileMarkup(data = {}, { enableEiuAcademicFields = false, lang = "vi" } = {}) {
   const m = buildUnifiedProfileModel(data, { enableEiuAcademicFields, lang });
   const genderOpt = (val, key) =>
-    `<option value="${escapeHtml(val)}"${m.gender === val ? " selected" : ""}>${escapeHtml(t(key))}</option>`;
+    `<option value="${escapeHtml(val)}" data-i18n="${escapeHtml(key)}"${m.gender === val ? " selected" : ""}>${escapeHtml(t(key))}</option>`;
 
   const academicOrDeptHtml = m.showEiuAcademicSlot
     ? `
@@ -172,18 +172,18 @@ export function renderUnifiedProfileMarkup(data = {}, { enableEiuAcademicFields 
 
   return `
     <article class="pd-main-card pd-profile-card" data-unified-profile-root>
-      <header class="pd-main-card-header">
+      <div class="pd-main-card-header">
         <div class="pd-main-card-heading">
           <h1 class="pd-main-card-title" data-i18n="profile.title">${escapeHtml(t("profile.title"))}</h1>
           <p class="pd-main-card-subtitle" data-i18n="profile.subtitle">${escapeHtml(t("profile.subtitle"))}</p>
         </div>
         <div class="pd-main-card-actions">
-          <span class="pd-badge pd-badge-neutral">
-            <span data-i18n="profile.logged_in_as">${escapeHtml(t("profile.logged_in_as"))}</span>:
+          <span class="pd-badge pd-badge-neutral pd-profile-email-badge" data-profile-email-badge>
+            <span><span data-i18n="profile.logged_in_as">${escapeHtml(t("profile.logged_in_as"))}</span>:</span>
             <strong>${escapeHtml(m.email)}</strong>
           </span>
         </div>
-      </header>
+      </div>
 
       <div class="pd-profile-sections">
         <section class="pd-profile-section">

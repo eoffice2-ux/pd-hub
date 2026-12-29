@@ -227,6 +227,7 @@ applyI18n();
 // Preserve active section filters & unsaved inputs across VI <-> EN toggles
 onLangChange(() => {
   applyI18n();
+  if (currentReportView === "roles") filterBusinessRoles();
 });
 
 const actionHandlers = {

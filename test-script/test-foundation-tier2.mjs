@@ -3246,6 +3246,18 @@ async function runPhase09dTier2(browser) {
     await page.goto(`${BASE_URL}/report`, { waitUntil: "networkidle" });
     await page.waitForSelector("#reportShellNav .pd-shell-nav-wrap");
 
+    const assertVisibleH1 = async (viewSel, label) => {
+      const h = await page.evaluate((sel) => {
+        const el = document.querySelector(`${sel} h1.pd-main-card-title`);
+        if (!el) return null;
+        const r = el.getBoundingClientRect();
+        return { color: getComputedStyle(el).color, h: Math.round(r.height), text: el.textContent.trim() };
+      }, viewSel);
+      assert.ok(h && h.h > 0 && h.text.length > 0, `${label}: H1 missing or zero height`);
+      assert.notEqual(h.color, "rgb(255, 255, 255)", `${label}: H1 is invisible white-on-white`);
+      assert.notEqual(h.color, "rgba(0, 0, 0, 0)", `${label}: H1 is transparent`);
+    };
+
     const initCheck = await page.evaluate(() => ({
       hasProfileBtn: Boolean(document.getElementById("profileBtn")),
       hasUtilityToolbar: Boolean(document.querySelector(".pd-utility-toolbar")),
@@ -3263,18 +3275,21 @@ async function runPhase09dTier2(browser) {
     assert.equal(initCheck.navOrder[0].text, "Trang chủ");
     assert.equal(initCheck.navOrder[4].text, "Hồ sơ");
     assert.ok(initCheck.docSW <= 375, `Mobile overflow on classes: ${initCheck.docSW}`);
+    await assertVisibleH1("#reportApp", "classes");
 
     // Click Roles -> Page-First, no modal, URL ?view=roles
     await page.click("#navReportRoles");
     await page.waitForSelector("#viewReportRoles:not(.hidden) .pd-main-card");
     assert.equal(new URL(page.url()).searchParams.get("view"), "roles");
     assert.equal(await page.evaluate(() => document.querySelectorAll(".modal.show").length), 0);
+    await assertVisibleH1("#viewReportRoles", "roles");
 
     // Click Wi-Fi Whitelist -> Page-First, URL ?view=wifi
     await page.click("#navReportWifi");
     await page.waitForSelector("#viewReportWifi:not(.hidden) .pd-main-card");
     assert.equal(new URL(page.url()).searchParams.get("view"), "wifi");
     assert.ok((await page.evaluate(() => document.documentElement.scrollWidth)) <= 375);
+    await assertVisibleH1("#viewReportWifi", "wifi");
 
     // F5 reload preserves ?view=wifi
     await page.reload({ waitUntil: "networkidle" });
@@ -3291,6 +3306,26 @@ async function runPhase09dTier2(browser) {
     await page.waitForSelector("#viewReportProfile:not(.hidden) [data-unified-profile-root]");
     assert.equal(new URL(page.url()).searchParams.get("view"), "profile");
     assert.ok((await page.evaluate(() => document.documentElement.scrollWidth)) <= 375);
+    await assertVisibleH1("#viewReportProfile", "profile");
+
+    // Mobile 375x812 Profile geometry checks (PIN gap, button alignment, email badge inside card)
+    const geom = await page.evaluate(() => {
+      const card = document.querySelector("#viewReportProfile .pd-main-card").getBoundingClientRect();
+      const badge = document.querySelector("[data-profile-email-badge]").getBoundingClientRect();
+      const cancel = document.querySelector("[data-profile-cancel]").getBoundingClientRect();
+      const save = document.querySelector("[data-profile-save]").getBoundingClientRect();
+      const pinInp = document.querySelector("[data-profile-pin-input]").getBoundingClientRect();
+      const pinBtn = document.querySelector("[data-profile-pin-submit]").getBoundingClientRect();
+      return {
+        badgeRightOverflow: Math.round(badge.right - card.right),
+        btnTopDiff: Math.round(Math.abs(cancel.top - save.top)),
+        btnHeightDiff: Math.round(Math.abs(cancel.height - save.height)),
+        pinGap: Math.round(pinBtn.top - pinInp.bottom)
+      };
+    });
+    assert.ok(geom.badgeRightOverflow <= 1, `Email badge overflowed card right edge by ${geom.badgeRightOverflow}px`);
+    assert.ok(geom.btnTopDiff <= 2 && geom.btnHeightDiff <= 2, `Cancel/Save misaligned on 375px: ${JSON.stringify(geom)}`);
+    assert.ok(geom.pinGap >= 0 && geom.pinGap <= 32, `PIN input->button vertical gap too large: ${geom.pinGap}px`);
 
     // RBAC deep-link guard: report_viewer opening ?view=roles & ?view=wifi falls back to classes
     activeMe = {
@@ -3354,11 +3389,22 @@ async function runPhase09dTier2(browser) {
     assert.equal(profState.hasPinInput, false, "service_account must hide PIN input");
     assert.ok(!profState.cardText.includes(" / "), `VI profile view must not contain slash-concatenated labels: ${profState.cardText.slice(0, 120)}`);
 
-    // Switch VI -> EN and back to VI
+    // Switch VI -> EN and back to VI (including in-place Gender <select> option translation)
     await page.click('#pdLangToggle [data-lang="en"]');
     await page.waitForFunction(() => document.querySelector('#viewReportProfile .pd-main-card-title')?.textContent?.trim() === "Personal Profile");
+    await page.selectOption("[data-profile-gender]", "Female");
+    const genderEn = await page.evaluate(() => {
+      const sel = document.querySelector("[data-profile-gender]");
+      return sel.options[sel.selectedIndex]?.textContent?.trim();
+    });
+    assert.equal(genderEn, "Female", `Gender option must translate to Female in EN, got '${genderEn}'`);
     await page.click('#pdLangToggle [data-lang="vi"]');
     await page.waitForFunction(() => document.querySelector('#viewReportProfile .pd-main-card-title')?.textContent?.trim() === "Hồ sơ cá nhân");
+    const genderVi = await page.evaluate(() => {
+      const sel = document.querySelector("[data-profile-gender]");
+      return sel.options[sel.selectedIndex]?.textContent?.trim();
+    });
+    assert.equal(genderVi, "Nữ", `Gender option must translate back to Nữ in VI, got '${genderVi}'`);
   });
 
   return passed;

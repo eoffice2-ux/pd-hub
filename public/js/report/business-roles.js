@@ -232,13 +232,32 @@ function renderBusinessRolesTable(users) {
         : scope?.traineeType && String(scope.traineeType).toLowerCase() !== "all"
           ? [scope.traineeType]
           : [];
-      const scopeLabel = scopeTypes.length ? ` · Scope: ${scopeTypes.join(", ")}` : "";
+      const formatBizRole = (r) => {
+        const keyMap = {
+          super_user: "report.roles.role_super_user",
+          admin: "report.roles.role_admin",
+          pdadmin: "report.roles.role_pdadmin",
+          report_viewer: "report.roles.role_viewer",
+          client: "report.roles.role_client"
+        };
+        return keyMap[String(r || "").toLowerCase()] ? t(keyMap[String(r || "").toLowerCase()]) : r;
+      };
+      const formatScopeType = (tp) => {
+        const low = String(tp || "").toLowerCase();
+        if (low === "industry") return t("report.roles.type_industry");
+        if (low === "staff") return t("report.roles.type_staff");
+        if (low === "student") return t("report.roles.type_student");
+        return tp;
+      };
+      const scopeLabel = scopeTypes.length
+        ? ` · ${t("report.roles.scope_prefix")} ${scopeTypes.map(formatScopeType).join(", ")}`
+        : "";
       const companyBadge = u.companyName || scopeLabel
         ? `<div class="text-muted" style="font-size:11px;">${escapeHtml((u.companyName || "") + scopeLabel)}</div>`
         : "";
       return `<tr class="${u.editable ? "js-edit-biz-row" : ""}" data-email="${escapeHtml(u.email)}" style="${u.editable ? "cursor:pointer;" : ""}">
         <td>${escapeHtml(u.email)}${companyBadge}</td>
-        <td>${(u.roles || []).map((r) => `<span class="badge bg-light text-dark border me-1">${escapeHtml(r)}</span>`).join("")}</td>
+        <td>${(u.roles || []).map((r) => `<span class="badge bg-light text-dark border me-1">${escapeHtml(formatBizRole(r))}</span>`).join("")}</td>
         <td>${actionBtn}</td>
       </tr>`;
     })

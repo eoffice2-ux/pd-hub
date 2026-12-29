@@ -109,12 +109,12 @@ textarea {
 }
 
 /* Ensure headings inside dark headers and dark modals remain white */
-header h1,
-header h2,
-header h3,
-header h4,
-header h5,
-header h6,
+header:not(.pd-main-card-header) h1,
+header:not(.pd-main-card-header) h2,
+header:not(.pd-main-card-header) h3,
+header:not(.pd-main-card-header) h4,
+header:not(.pd-main-card-header) h5,
+header:not(.pd-main-card-header) h6,
 .modal-header.bg-primary h1,
 .modal-header.bg-primary h2,
 .modal-header.bg-primary h3,
