@@ -65,7 +65,7 @@ export async function loadProfileData() {
   }
   const emailLabel = document.getElementById("profileEmailLabel");
   if (emailLabel) {
-    emailLabel.innerText = "Logged in as: " + state.loggedInEmail;
+    emailLabel.innerHTML = `<span data-i18n="profile.logged_in_as">${escapeHtml(t("profile.logged_in_as"))}</span>: <strong>${escapeHtml(state.loggedInEmail || "")}</strong>`;
   }
 
   try {

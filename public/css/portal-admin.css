@@ -389,12 +389,21 @@ pre {
   justify-content: space-between;
   gap: 14px;
 }
+.status-actions > div:first-child {
+  flex: 1;
+  min-width: 0;
+}
 .status-actions h2 {
   margin-bottom: 4px;
 }
 .action-toolbar {
   margin: 0;
   justify-content: flex-end;
+  flex-shrink: 0;
+  flex-wrap: nowrap;
+}
+.action-toolbar button {
+  white-space: nowrap;
 }
 /* Split Navigation Panel & Responsive Helpers */
 .fw-bold {
@@ -480,6 +489,10 @@ pre {
   .toolbar {
     flex-direction: column;
     align-items: stretch;
+  }
+  .action-toolbar {
+    flex-wrap: wrap;
+    width: 100%;
   }
   table {
     display: block;

@@ -119,6 +119,11 @@ function mountTraineeShell() {
       defaultView: "catalog",
       validViews: VALID_TRAINEE_VIEWS,
       onViewChange: (view) => {
+        if (state.cachedProfile?.isNew && view !== "profile") {
+          historyHandle?.navigate?.("profile", { replace: true, silent: true });
+          applyTraineeView("viewProfile", { skipHistory: true, forceEdit: true });
+          return;
+        }
         const domId = VIEW_PARAM_TO_DOM[view] || "viewCatalog";
         applyTraineeView(domId, { skipHistory: true });
       }
@@ -147,7 +152,7 @@ function revealTraineeShell() {
   renderPdadminPreviewBanner();
 }
 
-function applyTraineeView(id, { skipLoad = false, skipHistory = false } = {}) {
+function applyTraineeView(id, { skipLoad = false, skipHistory = false, forceEdit = false } = {}) {
   const viewParam = DOM_TO_VIEW_PARAM[id];
   if (viewParam) {
     currentTraineeParam = viewParam;
@@ -163,7 +168,12 @@ function applyTraineeView(id, { skipLoad = false, skipHistory = false } = {}) {
   if (id === "viewActive") loadActiveSections();
   if (id === "viewProfile") {
     const profileEl = document.getElementById("viewProfile");
-    if (profileEl) mountTraineeProfileView(profileEl, state.cachedProfile);
+    if (profileEl) {
+      mountTraineeProfileView(profileEl, state.cachedProfile, {
+        forceEdit,
+        onOnboardingComplete: () => shellNavHandle?.syncOverflow?.()
+      });
+    }
   }
 }
 

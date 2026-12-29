@@ -201,18 +201,18 @@ export async function confirmDisambigChoice() {
   profileViewHandle?.submitForm?.();
 }
 
-export function mountTraineeProfileView(containerEl, profileData = null) {
+export function mountTraineeProfileView(containerEl, profileData = null, { forceEdit = false, onOnboardingComplete = null } = {}) {
   if (!containerEl) return null;
   destroyTraineeProfileView();
 
   const p = profileData || state.cachedProfile || {};
   const isEiu = String(state.userEmail || "").toLowerCase().endsWith(INTERNAL_DOMAIN);
+  const isNew = Boolean(p.isNew);
   const initialData = {
     ...p,
     email: state.userEmail || p.email || "",
     organization: isEiu ? INTERNAL_ORG : (p.organization || ""),
-    organizationId: isEiu ? "EIU" : (p.organizationId || ""),
-    roles: p.roles || (localStorage.getItem("userRoles") ? JSON.parse(localStorage.getItem("userRoles") || "[]") : ["trainee"])
+    organizationId: isEiu ? "EIU" : (p.organizationId || "")
   };
 
   profileViewHandle = mountUnifiedProfileView(containerEl, {
@@ -221,16 +221,18 @@ export function mountTraineeProfileView(containerEl, profileData = null) {
     skipAutoLoad: Boolean(profileData || state.cachedProfile),
     enableEiuAcademicFields: true,
     requireOrgSelection: true,
-    hidePinSection: Boolean(p.isNew),
-    showRbacSection: false,
+    hidePinSection: isNew,
+    startInEditMode: isNew || Boolean(forceEdit),
+    forceEditMode: isNew,
     titleKey: "trainee.profile.title",
     formId: "profileForm",
     orgInputId: "profOrg",
     orgHiddenId: "profOrgId",
     useThisNameBtnId: "useThisNameBtn",
+    editBtnId: "editBtn",
     saveBtnId: "saveBtn",
     cancelBtnId: "cancelBtn",
-    noticeHtml: buildTraineeProfileNoticeHtml(Boolean(p.isNew)),
+    noticeHtml: buildTraineeProfileNoticeHtml(isNew),
     validateProfile: (payload, model) => {
       const missing = [];
       if (!payload.fullName) missing.push(t("trainee.profile.field.full_name"));
@@ -269,6 +271,8 @@ export function mountTraineeProfileView(containerEl, profileData = null) {
         state.cachedProfile = { ...state.cachedProfile, ...payload, isNew: false };
         notifyToast(t("trainee.msg.profile_saved"), "success");
         if (wasNewUser) {
+          document.getElementById("traineeShellNav")?.classList.remove("hidden");
+          if (typeof onOnboardingComplete === "function") onOnboardingComplete();
           mountTraineeProfileView(containerEl, state.cachedProfile);
           if (typeof switchViewRef === "function") {
             const target = state.targetView === "active" ? "viewActive" : "viewCatalog";

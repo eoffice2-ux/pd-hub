@@ -23,13 +23,17 @@ export async function wireEiuAcademicSlot(
     programsEndpoint = "/api/trainee/programs",
     traineeType = "",
     selectedSchool = "",
-    selectedDept = ""
+    selectedDept = "",
+    disabled = false
   } = {}
 ) {
   const schoolSel = containerEl?.querySelector("[data-profile-school]");
   const progSel = containerEl?.querySelector("[data-profile-program]");
   const progSlot = containerEl?.querySelector('[data-slot="eiu-academic-program"]');
   if (!schoolSel || !apiClient) return;
+
+  schoolSel.disabled = Boolean(disabled);
+  if (progSel) progSel.disabled = Boolean(disabled);
 
   let cachedSchools = [];
 

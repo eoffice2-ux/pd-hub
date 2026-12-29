@@ -673,7 +673,10 @@ await test("Phase 09c: PortalShell ordering/history, UnifiedProfileView service_
   assert.ok(!svcHtml.includes("data-profile-pin-form"), "service_account must NOT render PIN form");
   assert.ok(!svcHtml.includes("data-profile-pin-input"), "service_account must NOT render PIN input");
   assert.ok(svcHtml.includes("data-profile-pin-disabled"), "service_account must show disabled notice");
-  assert.ok(svcHtml.includes("Office of Community Engagement") && !svcHtml.includes("T0001"), "RBAC ScopeBadge must resolve T0001");
+  assert.ok(!svcHtml.includes("data-profile-roles"), "Account/RBAC card must be removed from UnifiedProfileView");
+  assert.ok(!svcHtml.includes("Tài khoản và Phân quyền"), "Account/RBAC heading must be removed");
+  assert.ok(svcHtml.includes("data-profile-edit"), "Default View Mode must render Edit button");
+  assert.ok(!svcHtml.includes("data-profile-save"), "Default View Mode must NOT render Save button");
 
   const personData = {
     email: "student@eiu.edu.vn",
@@ -681,17 +684,35 @@ await test("Phase 09c: PortalShell ordering/history, UnifiedProfileView service_
     accountType: "person",
     isServiceAccount: false,
     canChangePin: true,
+    traineeType: "Student",
     roles: ["trainee"]
   };
   const personHtmlNoSlot = renderUnifiedProfileMarkup(personData, { enableEiuAcademicFields: false, lang: "vi" });
   assert.ok(personHtmlNoSlot.includes("data-profile-pin-form"), "person must render PIN form");
   assert.ok(!personHtmlNoSlot.includes('data-slot="eiu-academic"'), "slot must be hidden when disabled");
+  assert.ok(!personHtmlNoSlot.includes("data-profile-roles"), "person profile must NOT render RBAC card");
+
+  const personEditHtml = renderUnifiedProfileMarkup(personData, { enableEiuAcademicFields: true, isEditing: true, lang: "vi" });
+  assert.ok(personEditHtml.includes("data-profile-cancel") && personEditHtml.includes("data-profile-save"), "Edit Mode must render Cancel & Save");
+  assert.match(personEditHtml, /name="position"[^>]*disabled/, "Student position must remain disabled even in Edit Mode");
+
+  const personForcedHtml = renderUnifiedProfileMarkup(personData, { enableEiuAcademicFields: true, isEditing: true, forceEditMode: true, lang: "vi" });
+  assert.ok(!personForcedHtml.includes("data-profile-cancel"), "forceEditMode must hide Cancel button");
 
   const personHtmlWithSlot = renderUnifiedProfileMarkup(personData, { enableEiuAcademicFields: true, lang: "vi" });
   assert.ok(personHtmlWithSlot.includes('data-slot="eiu-academic"'), "EIU academic slot must render when enabled for @eiu.edu.vn");
 
   const extHtmlWithSlot = renderUnifiedProfileMarkup({ ...personData, email: "rep@jakob.vn" }, { enableEiuAcademicFields: true, lang: "vi" });
   assert.ok(!extHtmlWithSlot.includes('data-slot="eiu-academic"'), "EIU academic slot must NOT render for non-EIU emails");
+
+  // _headers must force revalidation on JS/CSS to prevent HTML/JS cache splits
+  const headersSrc = fs.readFileSync("public/_headers", "utf8");
+  for (const route of ["/css/*", "/js/*", "/oce-theme.css", "/dev-theme.css", "/portal-switcher.js"]) {
+    const idx = headersSrc.indexOf(route);
+    assert.ok(idx !== -1, `_headers missing ${route}`);
+    const block = headersSrc.slice(idx, idx + 100);
+    assert.ok(block.includes("public, max-age=0, must-revalidate"), `_headers ${route} must use max-age=0, must-revalidate`);
+  }
 
   // 4. Pure VI/EN contract on all new shell.* and profile.* keys (no " / ", no leaked EN labels in VI)
   const i18nSrc = fs.readFileSync("public/js/shared/i18n.js", "utf8");

@@ -563,6 +563,8 @@ async function runTraineeTier2(browser) {
     });
 
     await page.goto(`${BASE_URL}/trainee/?view=profile`, { waitUntil: "networkidle" });
+    await page.waitForSelector("[data-profile-edit]");
+    await page.click("[data-profile-edit]");
     await page.waitForSelector('#profileForm [name="fullName"]');
     await page.fill('#profileForm [name="fullName"]', "UNSAVED_TRAINEE_NAME");
     await page.click('#pdLangToggle [data-lang="en"]');
@@ -622,6 +624,8 @@ async function runTraineeTier2(browser) {
     });
 
     await page.goto(`${BASE_URL}/trainee/?view=profile`, { waitUntil: "networkidle" });
+    await page.waitForSelector("[data-profile-edit]");
+    await page.click("[data-profile-edit]");
     await page.waitForSelector("#profOrg");
     await page.fill("#profOrg", "Brand New Co");
     await page.waitForSelector("#useThisNameBtn");
@@ -2021,6 +2025,8 @@ async function runPhase08bTier2(browser) {
     });
 
     await page.goto(`${BASE_URL}/trainee/?view=profile`, { waitUntil: "networkidle" });
+    await page.waitForSelector("[data-profile-edit]");
+    await page.click("[data-profile-edit]");
     await page.waitForSelector("#profOrg");
     await page.fill("#profOrg", "Kbd New Co");
     await page.waitForSelector("#useThisNameBtn");
@@ -2235,6 +2241,8 @@ async function runPhase08cTier2(browser) {
     const enBanner = await page.textContent("#pdadminPreviewBanner span");
     assert.notEqual(viBanner, enBanner, "PDAdmin preview banner must re-translate on VI -> EN");
 
+    await page.waitForSelector("[data-profile-edit]");
+    await page.click("[data-profile-edit]");
     await page.waitForSelector("#profileForm");
     await page.click("#saveBtn");
     await page.waitForSelector("#customAlertModal.show");
@@ -2545,6 +2553,8 @@ async function runPhase08dTier2(browser) {
     });
 
     await page.goto(`${BASE_URL}/trainee/?view=profile`, { waitUntil: "networkidle" });
+    await page.waitForSelector("[data-profile-edit]");
+    await page.click("[data-profile-edit]");
     await page.waitForSelector("#profOrg");
     await page.fill("#profOrg", "dai hoc quoc te mien dong");
     await page.waitForSelector(".pd-combobox-menu:not([hidden]) .pd-combobox-option--bilingual");
@@ -2640,6 +2650,8 @@ async function runPhase08eTier2(browser) {
 
     // Trainee org combobox
     await page.goto(`${BASE_URL}/trainee/?view=profile`, { waitUntil: "networkidle" });
+    await page.waitForSelector("[data-profile-edit]");
+    await page.click("[data-profile-edit]");
     await page.waitForSelector("#profOrg");
     await page.fill("#profOrg", "polytex");
     await page.waitForSelector(".pd-combobox-menu:not([hidden]) .pd-combobox-option--bilingual");
@@ -2941,6 +2953,8 @@ async function runPhase09aTier2(browser) {
 
     // Part A: /trainee/ Profile — typing "Jak" with iOS visualViewport offsetTop=180 + custom action row check
     await page.goto(`${BASE_URL}/trainee/?view=profile`, { waitUntil: "networkidle" });
+    await page.waitForSelector("[data-profile-edit]");
+    await page.click("[data-profile-edit]");
     await page.waitForSelector("#profOrg");
     await page.fill("#profOrg", "Jak");
     await page.waitForSelector("#useThisNameBtn");
@@ -3338,7 +3352,9 @@ async function runPhase09dTier2(browser) {
     assert.ok((await page.evaluate(() => document.documentElement.scrollWidth)) <= 375);
     await assertVisibleH1("#viewReportProfile", "profile");
 
-    // Mobile 375x812 Profile geometry checks (PIN gap, button alignment, email badge inside card)
+    // Mobile 375x812 Profile geometry checks (Edit mode buttons, PIN gap, email badge inside card)
+    await page.click("[data-profile-edit]");
+    await page.waitForSelector("[data-profile-cancel]");
     const geom = await page.evaluate(() => {
       const card = document.querySelector("#viewReportProfile .pd-main-card").getBoundingClientRect();
       const badge = document.querySelector("[data-profile-email-badge]").getBoundingClientRect();
@@ -3420,6 +3436,8 @@ async function runPhase09dTier2(browser) {
     assert.ok(!profState.cardText.includes(" / "), `VI profile view must not contain slash-concatenated labels: ${profState.cardText.slice(0, 120)}`);
 
     // Switch VI -> EN and back to VI (including in-place Gender <select> option translation)
+    await page.click("[data-profile-edit]");
+    await page.waitForSelector("[data-profile-gender]:not([disabled])");
     await page.click('#pdLangToggle [data-lang="en"]');
     await page.waitForFunction(() => document.querySelector('#viewReportProfile .pd-main-card-title')?.textContent?.trim() === "Personal Profile");
     await page.selectOption("[data-profile-gender]", "Female");
@@ -3516,6 +3534,8 @@ async function runPhase09eTier2(browser) {
 
     await page.click("#navPersonal");
     await page.waitForSelector("#viewPersonal [data-profile-pin-input]");
+    await page.click("#viewPersonal [data-profile-edit]");
+    await page.waitForSelector("#viewPersonal [data-profile-cancel]");
     const geom = await page.evaluate(() => {
       const h1 = document.querySelector("#viewPersonal .pd-main-card-title");
       const cancel = document.querySelector("[data-profile-cancel]").getBoundingClientRect();
@@ -3556,6 +3576,8 @@ async function runPhase09eTier2(browser) {
     await page.goto(`${BASE_URL}/trainee/?view=profile`, { waitUntil: "networkidle" });
     await page.waitForSelector("#traineeShellNav .pd-shell-nav-wrap");
     await page.waitForSelector('#viewProfile [data-slot="eiu-academic"]');
+    await page.click("#viewProfile [data-profile-edit]");
+    await page.waitForSelector("#viewProfile [data-profile-cancel]");
     const st = await page.evaluate(() => {
       const items = [...document.querySelectorAll("#traineeShellNav .pd-shell-nav-item")].map((el) => el.getAttribute("data-shell-nav-id"));
       const h1 = document.querySelector("#viewProfile .pd-main-card-title");
@@ -3579,6 +3601,143 @@ async function runPhase09eTier2(browser) {
   return passed;
 }
 
+async function runPhase09eHotfixTier2(browser) {
+  console.log("\n=== Tier 2 Phase 09e Hotfix: Cache-Control, Admin Buttons, Profile View/Edit & Onboarding ===");
+  let passed = 0;
+
+  async function runCase(name, opts, fn) {
+    const context = await browser.newContext({ viewport: opts?.viewport || { width: 1440, height: 900 } });
+    const page = await context.newPage();
+    try {
+      await fn(page);
+      console.log(`✅ ${name}`);
+      passed++;
+    } finally {
+      await context.close();
+    }
+  }
+
+  // 09e-hf-1: Admin 1280x800 & 1100x900 horizontal status buttons + live Cache-Control headers
+  await runCase("09e-hf-1: Admin horizontal status buttons (1280/1100) & JS/CSS max-age=0 headers", { viewport: { width: 1280, height: 800 } }, async (page) => {
+    const superMe = { authenticated: true, email: "eoffice2@eiu.edu.vn", roles: ["super_user", "admin", "report_viewer"], canAccessAdmin: true, permissions: { classroom_view_export: true, assign_business_roles: true } };
+    let adminJsCc = "";
+    let adminCssCc = "";
+    page.on("response", (res) => {
+      if (res.url().endsWith("/js/admin/main.js")) adminJsCc = res.headers()["cache-control"] || "";
+      if (res.url().endsWith("/css/portal-admin.css")) adminCssCc = res.headers()["cache-control"] || "";
+    });
+    await page.route("**/api/**", async (route) => {
+      const u = new URL(route.request().url());
+      if (u.pathname === "/api/auth/me") return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(superMe) });
+      if (u.pathname === "/api/admin/status") return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ success: true, generatedAt: "2026-12-28T18:30:00Z", summary: { overall: "ok" }, components: {} }) });
+      return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ success: true, data: [] }) });
+    });
+
+    await page.goto(`${BASE_URL}/admin/`, { waitUntil: "networkidle" });
+    await page.waitForSelector("#adminShellNav .pd-shell-nav-wrap");
+    for (const width of [1280, 1100]) {
+      await page.setViewportSize({ width, height: 800 });
+      await page.waitForTimeout(80);
+      const btns = await page.evaluate(() => [...document.querySelectorAll("#panelStatus .action-toolbar button")].map((b) => Math.round(b.getBoundingClientRect().top)));
+      assert.ok(btns.length === 2 && Math.abs(btns[0] - btns[1]) <= 2, `Status buttons stacked at ${width}px: ${JSON.stringify(btns)}`);
+    }
+    assert.ok(adminJsCc.includes("max-age=0") && adminJsCc.includes("must-revalidate"), `Bad /js/admin/main.js Cache-Control: ${adminJsCc}`);
+    assert.ok(adminCssCc.includes("max-age=0") && adminCssCc.includes("must-revalidate"), `Bad /css/portal-admin.css Cache-Control: ${adminCssCc}`);
+  });
+
+  // 09e-hf-2: All 4 Profile pages default disabled, 0 RBAC card, Edit -> Cancel restore/relock, independent PIN
+  await runCase("09e-hf-2: All 4 Profile pages View/Edit mode, 0 RBAC card & independent PIN", { viewport: { width: 1440, height: 900 } }, async (page) => {
+    const personMe = { authenticated: true, email: "staff.hf@eiu.edu.vn", roles: ["super_user", "admin", "pdadmin", "report_viewer", "client", "trainee"], canAccessAdmin: true, permissions: { classroom_view_export: true, assign_business_roles: true } };
+    const profData = { email: "staff.hf@eiu.edu.vn", fullName: "Original Name", phone: "0901112223", gender: "Female", organization: "Eastern International University", organizationId: "EIU", position: "Lead", school: "T0001", department: "OCE", traineeType: "Staff", accountType: "person", isServiceAccount: false, canChangePin: true, isNew: false };
+    await page.route("**/api/**", async (route) => {
+      const u = new URL(route.request().url());
+      if (u.pathname === "/api/auth/me") return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(personMe) });
+      if (u.pathname === "/api/profile" || u.pathname === "/api/trainee/profile") return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ success: true, data: profData }) });
+      if (u.pathname === "/api/trainee/schools") return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ success: true, data: [{ id: "T0001", name: "Office of Community Engagement", school_office_type: "Office" }] }) });
+      return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ success: true, data: [] }) });
+    });
+
+    for (const pathUrl of ["/admin/?view=profile", "/report?view=profile", "/client/?view=profile", "/trainee/?view=profile"]) {
+      await page.goto(`${BASE_URL}${pathUrl}`, { waitUntil: "networkidle" });
+      await page.waitForSelector("[data-unified-profile-root]");
+      const viewState = await page.evaluate(() => ({
+        fullNameDisabled: Boolean(document.querySelector("[data-profile-full-name]")?.disabled),
+        hasEdit: Boolean(document.querySelector("[data-profile-edit]")),
+        hasSave: Boolean(document.querySelector("[data-profile-save]")),
+        hasRbacCard: Boolean(document.querySelector("[data-profile-roles]")),
+        pinEnabled: !document.querySelector("[data-profile-pin-input]")?.disabled
+      }));
+      assert.equal(viewState.fullNameDisabled, true, `${pathUrl} must default disabled`);
+      assert.equal(viewState.hasEdit, true, `${pathUrl} must show Edit button`);
+      assert.equal(viewState.hasSave, false, `${pathUrl} must hide Save in View Mode`);
+      assert.equal(viewState.hasRbacCard, false, `${pathUrl} must NOT show RBAC card`);
+      assert.equal(viewState.pinEnabled, true, `${pathUrl} PIN input must stay enabled in View Mode`);
+
+      await page.click("[data-profile-edit]");
+      await page.fill("[data-profile-full-name]", "DIRTY_EDIT");
+      await page.click("[data-profile-cancel]");
+      await page.waitForSelector("[data-profile-edit]");
+      assert.equal(await page.inputValue("[data-profile-full-name]"), "Original Name", `${pathUrl} Cancel must restore original data`);
+      assert.equal(await page.isDisabled("[data-profile-full-name]"), true, `${pathUrl} Cancel must re-lock form`);
+    }
+  });
+
+  // 09e-hf-3: Brand-new Trainee (isNew: true) onboarding, Back guard, save -> nav unhidden & Student position lock
+  await runCase("09e-hf-3: New Trainee onboarding auto-Edit, Back guard, save unhides nav & Student lock", { viewport: { width: 375, height: 812 } }, async (page) => {
+    const newMe = { authenticated: true, email: "newbie.hf@gmail.com", roles: ["trainee"] };
+    await page.route("**/api/**", async (route) => {
+      const u = new URL(route.request().url());
+      if (u.pathname === "/api/auth/me") return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(newMe) });
+      if (u.pathname === "/api/trainee/profile") return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ success: true, data: { isNew: true, email: "newbie.hf@gmail.com", hasPin: false, traineeType: "Industry" } }) });
+      if (u.pathname === "/api/trainee/profile/update") return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ success: true, message: "Success" }) });
+      if (u.pathname === "/api/trainee/organizations/search") return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ success: true, data: [{ id: "b6bcd918", name: "Jakob Saigon", source: "official" }] }) });
+      if (u.pathname === "/api/trainee/sections") return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ success: true, data: [] }) });
+      return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ success: true, data: [] }) });
+    });
+
+    await page.goto(`${BASE_URL}/trainee/`, { waitUntil: "networkidle" });
+    await page.waitForSelector("#viewProfile.active [data-profile-save]");
+    const pre = await page.evaluate(() => ({
+      navHidden: document.getElementById("traineeShellNav")?.classList.contains("hidden"),
+      hasCancel: Boolean(document.querySelector("[data-profile-cancel]")),
+      hasPin: Boolean(document.querySelector("[data-profile-pin-form]")),
+      nameEnabled: !document.querySelector("[data-profile-full-name]")?.disabled
+    }));
+    assert.deepEqual(pre, { navHidden: true, hasCancel: false, hasPin: false, nameEnabled: true });
+
+    // Back / popstate must keep isNew user locked on viewProfile
+    await page.evaluate(() => {
+      window.history.pushState({}, "", "/trainee/?view=catalog");
+      window.dispatchEvent(new PopStateEvent("popstate"));
+    });
+    await page.waitForTimeout(80);
+    assert.equal(await page.evaluate(() => document.querySelector(".view-pane.active")?.id), "viewProfile");
+
+    await page.fill("[data-profile-full-name]", "New User");
+    await page.selectOption("[data-profile-gender]", "Male");
+    await page.fill("[data-profile-phone]", "0901234567");
+    await page.fill("[data-profile-position]", "Engineer");
+    await page.fill("#profOrg", "Jakob");
+    await page.waitForSelector(".pd-combobox-menu:not([hidden]) .pd-combobox-option");
+    await page.click(".pd-combobox-menu:not([hidden]) .pd-combobox-option:first-child");
+    await page.click("#saveBtn");
+    await page.waitForSelector("#viewCatalog.active");
+    const post = await page.evaluate(() => ({
+      navHidden: document.getElementById("traineeShellNav")?.classList.contains("hidden"),
+      navHeight: Math.round(document.getElementById("traineeShellNav")?.getBoundingClientRect().height || 0)
+    }));
+    assert.equal(post.navHidden, false, "#traineeShellNav must be unhidden immediately after onboarding save");
+    assert.ok(post.navHeight > 30, `#traineeShellNav height must be > 30px, got ${post.navHeight}`);
+
+    // Verify PIN section is restored when switching back to Profile
+    await page.click("#navProfile");
+    await page.waitForSelector("#viewProfile [data-profile-pin-form]");
+    assert.equal(await page.isDisabled("[data-profile-full-name]"), true, "Profile must lock to View Mode after onboarding save");
+  });
+
+  return passed;
+}
+
 async function main() {
   const browser = await launchBrowser();
   try {
@@ -3595,7 +3754,8 @@ async function main() {
     const p09bPassed = await runPhase09bTier2(browser);
     const p09dPassed = await runPhase09dTier2(browser);
     const p09ePassed = await runPhase09eTier2(browser);
-    console.log(`\nTier 2 Result: ${homePassed + clientPassed + traineePassed + adminPassed + reportPassed + p08bPassed + p08cPassed + p08dPassed + p08ePassed + p09aPassed + p09bPassed + p09dPassed + p09ePassed} passed, 0 failed (0 real DB writes).`);
+    const p09eHfPassed = await runPhase09eHotfixTier2(browser);
+    console.log(`\nTier 2 Result: ${homePassed + clientPassed + traineePassed + adminPassed + reportPassed + p08bPassed + p08cPassed + p08dPassed + p08ePassed + p09aPassed + p09bPassed + p09dPassed + p09ePassed + p09eHfPassed} passed, 0 failed (0 real DB writes).`);
   } finally {
     await browser.close();
   }

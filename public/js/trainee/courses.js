@@ -160,7 +160,7 @@ export function loadCatalog() {
 export function openRegistrationConfirm(sectionId) {
   if (state.cachedProfile && state.cachedProfile.isNew) {
     notifyToast(t("trainee.err.complete_profile_first"), "error");
-    goView("viewProfile", document.getElementById("navProfile"));
+    goView("viewProfile", document.getElementById("navProfile"), { forceEdit: true });
     return;
   }
 
@@ -307,7 +307,7 @@ export function finalizeRegistration(sectionId) {
         );
       } else if (status === "Forbidden") {
         rollbackRegistration(sectionId, message || t("trainee.err.complete_profile_first"));
-        goView("viewProfile", document.getElementById("navProfile"));
+        goView("viewProfile", document.getElementById("navProfile"), { forceEdit: true });
       } else if (status === "Section Full") {
         rollbackRegistration(sectionId, message || t("trainee.err.reg_full"));
       } else {

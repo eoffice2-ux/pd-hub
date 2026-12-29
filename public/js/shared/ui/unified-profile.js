@@ -6,68 +6,31 @@
  * Key invariants:
  * - Zero document.getElementById, zero window.* globals, zero inline handlers.
  * - Uses `<div class="pd-main-card-header">` (never `<header>`) so h1 stays deep navy.
- * - Uses DOM-anchored Layer 1 combobox via unified-profile-fields.js.
- * - Automatically hides the PIN section when isServiceAccount === true or canChangePin === false.
- * - Strictly pure VI / EN i18n via shared `t()` (zero slash-concatenated labels).
+ * - No "Account and Access Scope" / RBAC card on Profile pages.
+ * - Default View Mode locks all personal fields (`disabled`); user clicks Edit to unlock.
+ * - `Cancel` restores `currentData` (including EIU dropdowns) and re-locks to View Mode.
+ * - Successful `Save` updates `currentData`, clears `forceEditMode`, and re-locks.
+ * - `traineeType === "Student"` keeps `position` locked even in Edit Mode.
+ * - Change PIN section stays independently enabled whenever `!isServiceAccount && !hidePinSection`.
  */
 
 import { escapeHtml } from "../dom.js";
-import { t, getLang, onLangChange } from "../i18n.js";
+import { t, onLangChange } from "../i18n.js";
 import { createApiClient } from "../api-client.js";
 import { normalizeVnText } from "../text-normalize.js";
-import { renderScopeBadge } from "./scope-badge.js";
 import { showToast, showInlineAlert, clearInlineAlert } from "./toast.js";
 import { wireEiuAcademicSlot, wireProfileOrgCombobox } from "./unified-profile-fields.js";
-
-const ROLE_KEY_MAP = {
-  super_user: "profile.role.super_user",
-  admin: "profile.role.admin",
-  pdadmin: "profile.role.pdadmin",
-  report_viewer: "profile.role.report_viewer",
-  client: "profile.role.client",
-  trainee: "profile.role.trainee"
-};
-
-function isEiuText(value) {
-  const up = String(value || "").trim().toUpperCase();
-  return up === "EIU" || up.includes("EASTERN INTERNATIONAL") || up.includes("MIỀN ĐÔNG");
-}
-
-function formatRoleLabel(role) {
-  const key = ROLE_KEY_MAP[String(role || "").trim().toLowerCase()];
-  return key ? t(key) : String(role || "");
-}
-
-function buildRoleBadgesHtml(roles = []) {
-  const list = Array.isArray(roles) ? roles.filter(Boolean) : [];
-  if (list.length === 0) {
-    return `<span class="pd-badge pd-badge-neutral">${escapeHtml(t("profile.role.trainee"))}</span>`;
-  }
-  return list
-    .map((role) => `<span class="pd-badge pd-badge-info">${escapeHtml(formatRoleLabel(role))}</span>`)
-    .join("");
-}
 
 /**
  * Pure view-model builder for UnifiedProfileView (unit-testable without DOM).
  */
-export function buildUnifiedProfileModel(data = {}, { enableEiuAcademicFields = false, lang = "vi" } = {}) {
+export function buildUnifiedProfileModel(data = {}, { enableEiuAcademicFields = false } = {}) {
   const email = String(data?.email || "").trim();
   const isEiu = email.toLowerCase().endsWith("@eiu.edu.vn");
   const isServiceAccount = Boolean(
     data?.isServiceAccount || String(data?.accountType || "").toLowerCase() === "service_account"
   );
   const canChangePin = !isServiceAccount && data?.canChangePin !== false;
-  const rbacScope = data?.rbacScope && typeof data.rbacScope === "object" ? data.rbacScope : {};
-  const rbacIsEiu = isEiuText(rbacScope.companyId) || isEiuText(rbacScope.companyName);
-  const scopeBadgeHtml = renderScopeBadge({
-    isEiu: rbacIsEiu,
-    clientScope: rbacScope.clientScope || null,
-    resolvedDepartments: Array.isArray(rbacScope.resolvedDepartments)
-      ? rbacScope.resolvedDepartments
-      : (Array.isArray(data?.resolvedDepartments) ? data.resolvedDepartments : []),
-    lang: lang === "en" ? "en" : "vi"
-  });
 
   return {
     email,
@@ -80,9 +43,6 @@ export function buildUnifiedProfileModel(data = {}, { enableEiuAcademicFields = 
     school: String(data?.school || "").trim(),
     department: String(data?.department || "").trim(),
     traineeType: String(data?.traineeType || "").trim(),
-    roles: Array.isArray(data?.roles) ? [...data.roles] : [],
-    rbacIsEiu,
-    scopeBadgeHtml,
     isEiu,
     isServiceAccount,
     canChangePin,
@@ -97,34 +57,41 @@ export function buildUnifiedProfileModel(data = {}, { enableEiuAcademicFields = 
 export function renderUnifiedProfileMarkup(data = {}, opts = {}) {
   const {
     enableEiuAcademicFields = false,
-    lang = "vi",
     hidePinSection = false,
-    showRbacSection = true,
+    isEditing = false,
+    forceEditMode = false,
     noticeHtml = "",
     titleKey = "profile.title",
     formId = "",
     orgInputId = "",
     orgHiddenId = "",
+    editBtnId = "",
     saveBtnId = "",
     cancelBtnId = ""
   } = opts;
 
-  const m = buildUnifiedProfileModel(data, { enableEiuAcademicFields, lang });
+  const m = buildUnifiedProfileModel(data, { enableEiuAcademicFields });
+  const editing = Boolean(isEditing || forceEditMode);
+  const fieldsLocked = !editing;
+  const positionLocked = fieldsLocked || m.traineeType === "Student";
+  const orgLocked = fieldsLocked || m.isEiu;
+  const lockedCls = (locked) => (locked ? " pd-field-locked" : "");
+  const disAttr = (locked) => (locked ? " disabled" : "");
+  const attrId = (id) => (id ? ` id="${escapeHtml(id)}"` : "");
   const genderOpt = (val, key) =>
     `<option value="${escapeHtml(val)}" data-i18n="${escapeHtml(key)}"${m.gender === val ? " selected" : ""}>${escapeHtml(t(key))}</option>`;
-  const attrId = (id) => (id ? ` id="${escapeHtml(id)}"` : "");
 
   const academicOrDeptHtml = m.showEiuAcademicSlot
     ? `
       <div class="pd-profile-field" data-slot="eiu-academic">
         <label class="pd-profile-label" data-i18n="profile.field.eiu_school">${escapeHtml(t("profile.field.eiu_school"))}</label>
-        <select class="pd-profile-input" name="school" data-profile-school>
+        <select class="pd-profile-input${lockedCls(fieldsLocked)}" name="school" data-profile-school${disAttr(fieldsLocked)}>
           <option value="" data-i18n="profile.field.eiu_school_placeholder">${escapeHtml(t("profile.field.eiu_school_placeholder"))}</option>
         </select>
       </div>
       <div class="pd-profile-field" data-slot="eiu-academic-program">
         <label class="pd-profile-label" data-i18n="profile.field.eiu_program">${escapeHtml(t("profile.field.eiu_program"))}</label>
-        <select class="pd-profile-input" name="department" data-profile-program>
+        <select class="pd-profile-input${lockedCls(fieldsLocked)}" name="department" data-profile-program${disAttr(fieldsLocked)}>
           <option value="" data-i18n="profile.field.eiu_program_placeholder">${escapeHtml(t("profile.field.eiu_program_placeholder"))}</option>
         </select>
       </div>
@@ -132,35 +99,25 @@ export function renderUnifiedProfileMarkup(data = {}, opts = {}) {
     : `
       <div class="pd-profile-field">
         <label class="pd-profile-label" data-i18n="profile.field.department">${escapeHtml(t("profile.field.department"))}</label>
-        <input class="pd-profile-input" type="text" name="department" data-profile-department value="${escapeHtml(m.department)}" />
+        <input class="pd-profile-input${lockedCls(fieldsLocked)}" type="text" name="department" data-profile-department value="${escapeHtml(m.department)}"${disAttr(fieldsLocked)} />
       </div>
     `;
 
-  const rbacSectionHtml = showRbacSection
+  const actionsHtml = editing
     ? `
-      <section class="pd-profile-section">
-        <h2 class="pd-profile-section-title">
-          <i class="fas fa-id-badge" aria-hidden="true"></i>
-          <span data-i18n="profile.section.account">${escapeHtml(t("profile.section.account"))}</span>
-        </h2>
-        <div class="pd-profile-grid">
-          <div class="pd-profile-field">
-            <label class="pd-profile-label" data-i18n="profile.field.email">${escapeHtml(t("profile.field.email"))}</label>
-            <input class="pd-profile-input pd-field-locked" type="email" readonly value="${escapeHtml(m.email)}" data-profile-email />
-          </div>
-          <div class="pd-profile-field">
-            <label class="pd-profile-label" data-i18n="profile.field.roles">${escapeHtml(t("profile.field.roles"))}</label>
-            <div class="pd-profile-roles" data-profile-roles>${buildRoleBadgesHtml(m.roles)}</div>
-            ${m.scopeBadgeHtml ? `<div data-profile-scope>${m.scopeBadgeHtml}</div>` : ""}
-          </div>
-        </div>
-        <p class="pd-profile-note" data-i18n="profile.rbac_readonly_note">${escapeHtml(t("profile.rbac_readonly_note"))}</p>
-      </section>
+      <div class="pd-profile-actions">
+        ${forceEditMode ? "" : `<button${attrId(cancelBtnId)} type="button" class="pd-btn pd-btn-outline" data-profile-cancel><span data-i18n="profile.btn.cancel">${escapeHtml(t("profile.btn.cancel"))}</span></button>`}
+        <button${attrId(saveBtnId)} type="submit" class="pd-btn pd-btn-secondary" data-profile-save>
+          <span data-i18n="profile.btn.save_changes">${escapeHtml(t("profile.btn.save_changes"))}</span>
+        </button>
+      </div>
     `
     : `
-      <div class="pd-profile-field" style="margin-bottom:4px;">
-        <label class="pd-profile-label" data-i18n="profile.field.email">${escapeHtml(t("profile.field.email"))}</label>
-        <input class="pd-profile-input pd-field-locked" type="email" readonly value="${escapeHtml(m.email)}" data-profile-email />
+      <div class="pd-profile-actions">
+        <button${attrId(editBtnId)} type="button" class="pd-btn pd-btn-outline" data-profile-edit>
+          <i class="fas fa-edit" aria-hidden="true"></i>
+          <span data-i18n="profile.btn.edit">${escapeHtml(t("profile.btn.edit"))}</span>
+        </button>
       </div>
     `;
 
@@ -228,8 +185,6 @@ export function renderUnifiedProfileMarkup(data = {}, opts = {}) {
       ${noticeHtml || ""}
 
       <div class="pd-profile-sections">
-        ${showRbacSection ? rbacSectionHtml : ""}
-
         <section class="pd-profile-section">
           <h2 class="pd-profile-section-title">
             <i class="fas fa-user" aria-hidden="true"></i>
@@ -237,15 +192,18 @@ export function renderUnifiedProfileMarkup(data = {}, opts = {}) {
           </h2>
           <div data-profile-form-alert hidden></div>
           <form${attrId(formId)} data-profile-form novalidate>
-            ${showRbacSection ? "" : rbacSectionHtml}
+            <div class="pd-profile-field" style="margin-bottom:12px;">
+              <label class="pd-profile-label" data-i18n="profile.field.email">${escapeHtml(t("profile.field.email"))}</label>
+              <input class="pd-profile-input pd-field-locked" type="email" readonly value="${escapeHtml(m.email)}" data-profile-email />
+            </div>
             <div class="pd-profile-grid">
               <div class="pd-profile-field">
                 <label class="pd-profile-label" data-i18n="profile.field.full_name">${escapeHtml(t("profile.field.full_name"))}</label>
-                <input class="pd-profile-input" type="text" name="fullName" data-profile-full-name value="${escapeHtml(m.fullName)}" />
+                <input class="pd-profile-input${lockedCls(fieldsLocked)}" type="text" name="fullName" data-profile-full-name value="${escapeHtml(m.fullName)}"${disAttr(fieldsLocked)} />
               </div>
               <div class="pd-profile-field">
                 <label class="pd-profile-label" data-i18n="profile.field.gender">${escapeHtml(t("profile.field.gender"))}</label>
-                <select class="pd-profile-input" name="gender" data-profile-gender>
+                <select class="pd-profile-input${lockedCls(fieldsLocked)}" name="gender" data-profile-gender${disAttr(fieldsLocked)}>
                   <option value="" data-i18n="profile.field.gender_placeholder">${escapeHtml(t("profile.field.gender_placeholder"))}</option>
                   ${genderOpt("Male", "profile.field.gender_male")}
                   ${genderOpt("Female", "profile.field.gender_female")}
@@ -254,21 +212,20 @@ export function renderUnifiedProfileMarkup(data = {}, opts = {}) {
               </div>
               <div class="pd-profile-field">
                 <label class="pd-profile-label" data-i18n="profile.field.phone">${escapeHtml(t("profile.field.phone"))}</label>
-                <input class="pd-profile-input" type="tel" name="phone" data-profile-phone value="${escapeHtml(m.phone)}" />
+                <input class="pd-profile-input${lockedCls(fieldsLocked)}" type="tel" name="phone" data-profile-phone value="${escapeHtml(m.phone)}"${disAttr(fieldsLocked)} />
               </div>
               <div class="pd-profile-field">
                 <label class="pd-profile-label" data-i18n="profile.field.position">${escapeHtml(t("profile.field.position"))}</label>
-                <input class="pd-profile-input" type="text" name="position" data-profile-position value="${escapeHtml(m.position)}" />
+                <input class="pd-profile-input${lockedCls(positionLocked)}" type="text" name="position" data-profile-position value="${escapeHtml(m.position)}"${disAttr(positionLocked)} />
               </div>
               <div class="pd-profile-field pd-profile-field--full">
                 <label class="pd-profile-label" data-i18n="profile.field.organization">${escapeHtml(t("profile.field.organization"))}</label>
                 <input${attrId(orgInputId)}
-                  class="pd-profile-input${m.isEiu ? " pd-field-locked" : ""}"
+                  class="pd-profile-input${lockedCls(orgLocked)}"
                   type="text"
                   name="organization"
                   data-profile-org
-                  value="${escapeHtml(m.organization)}"
-                  ${m.isEiu ? "disabled" : ""}
+                  value="${escapeHtml(m.organization)}"${disAttr(orgLocked)}
                   autocomplete="off"
                   data-i18n-placeholder="profile.field.org_placeholder"
                   placeholder="${escapeHtml(t("profile.field.org_placeholder"))}"
@@ -277,14 +234,7 @@ export function renderUnifiedProfileMarkup(data = {}, opts = {}) {
               </div>
               ${academicOrDeptHtml}
             </div>
-            <div class="pd-profile-actions">
-              <button${attrId(cancelBtnId)} type="button" class="pd-btn pd-btn-outline" data-profile-cancel>
-                <span data-i18n="profile.btn.cancel">${escapeHtml(t("profile.btn.cancel"))}</span>
-              </button>
-              <button${attrId(saveBtnId)} type="submit" class="pd-btn pd-btn-secondary" data-profile-save>
-                <span data-i18n="profile.btn.save_changes">${escapeHtml(t("profile.btn.save_changes"))}</span>
-              </button>
-            </div>
+            ${actionsHtml}
           </form>
         </section>
 
@@ -310,13 +260,15 @@ export function mountUnifiedProfileView(containerEl, options = {}) {
     enableEiuAcademicFields = false,
     requireOrgSelection = false,
     hidePinSection = false,
-    showRbacSection = true,
+    startInEditMode = false,
+    forceEditMode = false,
     noticeHtml = "",
     titleKey = "profile.title",
     useThisNameBtnId = "",
     formId = "",
     orgInputId = "",
     orgHiddenId = "",
+    editBtnId = "",
     saveBtnId = "",
     cancelBtnId = "",
     initialData = null,
@@ -332,6 +284,8 @@ export function mountUnifiedProfileView(containerEl, options = {}) {
   } = options;
 
   let currentData = initialData ? { ...initialData } : null;
+  let isForcedEdit = Boolean(forceEditMode);
+  let isEditing = Boolean(startInEditMode || forceEditMode);
   let orgHandle = null;
   let isSaving = false;
   let isSavingPin = false;
@@ -363,31 +317,33 @@ export function mountUnifiedProfileView(containerEl, options = {}) {
   function renderView() {
     if (destroyed || !currentData) return;
     teardownCombo();
-    const lang = getLang();
-    const model = buildUnifiedProfileModel(currentData, { enableEiuAcademicFields, lang });
+    const model = buildUnifiedProfileModel(currentData, { enableEiuAcademicFields });
     containerEl.innerHTML = renderUnifiedProfileMarkup(currentData, {
       enableEiuAcademicFields,
-      lang,
       hidePinSection,
-      showRbacSection,
+      isEditing,
+      forceEditMode: isForcedEdit,
       noticeHtml,
       titleKey,
       formId,
       orgInputId,
       orgHiddenId,
+      editBtnId,
       saveBtnId,
       cancelBtnId
     });
 
-    orgHandle = wireProfileOrgCombobox(containerEl, {
-      apiClient,
-      model,
-      orgSearchEndpoint,
-      orgRegisterEndpoint,
-      useThisNameBtnId,
-      onOrgDisambiguation,
-      onOrgError
-    });
+    if (isEditing && !model.isEiu) {
+      orgHandle = wireProfileOrgCombobox(containerEl, {
+        apiClient,
+        model,
+        orgSearchEndpoint,
+        orgRegisterEndpoint,
+        useThisNameBtnId,
+        onOrgDisambiguation,
+        onOrgError
+      });
+    }
 
     if (model.showEiuAcademicSlot) {
       wireEiuAcademicSlot(containerEl, {
@@ -396,20 +352,31 @@ export function mountUnifiedProfileView(containerEl, options = {}) {
         programsEndpoint,
         traineeType: model.traineeType,
         selectedSchool: model.school,
-        selectedDept: model.department
+        selectedDept: model.department,
+        disabled: !isEditing
       });
     }
+
+    const editBtn = containerEl.querySelector("[data-profile-edit]");
+    editBtn?.addEventListener("click", () => {
+      isEditing = true;
+      renderView();
+      containerEl.querySelector("[data-profile-full-name]")?.focus?.();
+    });
+
+    const cancelBtn = containerEl.querySelector("[data-profile-cancel]");
+    cancelBtn?.addEventListener("click", () => {
+      isEditing = isForcedEdit;
+      renderView();
+    });
 
     const formEl = containerEl.querySelector("[data-profile-form]");
     const formAlertEl = containerEl.querySelector("[data-profile-form-alert]");
     const saveBtn = containerEl.querySelector("[data-profile-save]");
-    const cancelBtn = containerEl.querySelector("[data-profile-cancel]");
-
-    cancelBtn?.addEventListener("click", () => renderView());
 
     formEl?.addEventListener("submit", async (e) => {
       e.preventDefault();
-      if (isSaving) return;
+      if (isSaving || !isEditing) return;
 
       const rawOrg = containerEl.querySelector("[data-profile-org]")?.value?.trim() || "";
       let orgId = containerEl.querySelector("[data-profile-org-id]")?.value?.trim() || "";
@@ -466,9 +433,12 @@ export function mountUnifiedProfileView(containerEl, options = {}) {
           ? await customSaveProfile(payload, { model, currentData })
           : await apiClient.post(profileEndpoint, payload);
         currentData = { ...currentData, ...payload, isNew: false };
+        isForcedEdit = false;
+        isEditing = false;
         if (typeof customSaveProfile !== "function") {
           showToast(t("profile.msg.saved"), { type: "success" });
         }
+        renderView();
         if (typeof onProfileUpdated === "function") onProfileUpdated(currentData, res);
       } catch (err) {
         if (typeof customSaveProfile !== "function") {
@@ -476,13 +446,13 @@ export function mountUnifiedProfileView(containerEl, options = {}) {
           showInlineAlert(formAlertEl, err?.message || t("common.error_generic"), "danger");
         }
         if (typeof onError === "function") onError(err);
-      } finally {
-        isSaving = false;
         if (saveBtn) {
           saveBtn.disabled = false;
           const lbl = saveBtn.querySelector("span");
           if (lbl) lbl.textContent = t("profile.btn.save_changes");
         }
+      } finally {
+        isSaving = false;
       }
     });
 
@@ -553,11 +523,6 @@ export function mountUnifiedProfileView(containerEl, options = {}) {
       const key = el.getAttribute("data-i18n-placeholder");
       if (key) el.setAttribute("placeholder", t(key));
     });
-    const m = buildUnifiedProfileModel(currentData, { enableEiuAcademicFields, lang: getLang() });
-    const rolesEl = containerEl.querySelector("[data-profile-roles]");
-    if (rolesEl) rolesEl.innerHTML = buildRoleBadgesHtml(m.roles);
-    const scopeEl = containerEl.querySelector("[data-profile-scope]");
-    if (scopeEl) scopeEl.innerHTML = m.scopeBadgeHtml || "";
   });
 
   if (currentData && skipAutoLoad) renderView();
@@ -566,6 +531,10 @@ export function mountUnifiedProfileView(containerEl, options = {}) {
   return {
     reload,
     getData: () => (currentData ? { ...currentData } : null),
+    enterEditMode: () => {
+      isEditing = true;
+      renderView();
+    },
     setOrg: (name, id) => orgHandle?.selectOrg?.(name, id),
     getLastOrgResults: () => orgHandle?.getLastResults?.() || [],
     submitForm: () => {
