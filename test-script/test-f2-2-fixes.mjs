@@ -112,7 +112,7 @@ await test("client/index.html: <main> and </main> nesting is balanced around #vi
   const closeCount = (html.match(/<\/main>/gi) || []).length;
   assert.equal(openCount, 1);
   assert.equal(closeCount, 1);
-  assert.match(html, /<\/div>\s*<\/div>\s*<\/div>\s*<\/div>\s*<\/main>/);
+  assert.match(html, /<div id="viewPersonal" class="view-pane"><\/div>\s*<\/main>/);
 });
 
 console.log(`\nResult: ${passed} passed, 0 failed.`);

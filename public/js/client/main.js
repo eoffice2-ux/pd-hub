@@ -1,6 +1,6 @@
 /**
  * public/js/client/main.js
- * Thin bootstrap, view/tab navigation, onLangChange, and data-action router.
+ * Thin bootstrap, 3-Tier Unified PortalShell routing (?view=), onLangChange & data-action router.
  * Zero window.* exports, zero inline handlers, zero Bootstrap JS dependencies.
  */
 
@@ -9,16 +9,18 @@ import { initScrollReveal } from "/js/shared/scroll-reveal.js";
 import { sendAccessLog } from "/js/shared/access-log.js";
 import { t, applyI18n, onLangChange } from "/js/shared/i18n.js";
 import { bindDataActions, bindDigitsOnly } from "/js/shared/ui/form-utils.js";
+import { renderPortalNav, bindPortalHistory } from "/js/shared/ui/portal-shell.js";
+import { mountUnifiedProfileView } from "/js/shared/ui/unified-profile.js";
 import { getSessionMe } from "/js/shared/auth-session.js";
 import "/js/shared/i18n-client.js";
 
 import {
   state,
+  clientApi,
   URL_TARGET_INQUIRY,
   clearSession,
   showAlert,
   showPane,
-  setActiveTab,
   updateClientPortalTitle
 } from "./state.js";
 import {
@@ -28,7 +30,6 @@ import {
   submitPin,
   submitOTP,
   processPinFirst,
-  updatePin,
   backToStep1,
   backToStepChoice,
   resendOTP
@@ -51,9 +52,15 @@ import {
   exportTraineesCsv
 } from "./trainees.js";
 
+const VALID_CLIENT_VIEWS = ["trainees", "inquiries", "corporate", "profile"];
+let shellNavHandle = null;
+let historyHandle = null;
+let profileViewHandle = null;
+
 applyI18n();
 
 onLangChange(() => {
+  applyI18n();
   if (typeof state.clientIsEiu === "boolean") {
     updateClientPortalTitle(state.clientIsEiu);
   }
@@ -62,50 +69,81 @@ onLangChange(() => {
   }
 });
 
-function showTraineesTab() {
-  setActiveTab("navTrainees");
-  showPane("viewTrainees");
-  document.title = "PD Hub Corporate | Trainees";
-  loadTraineesData();
+function activateClientView(viewId) {
+  const target = VALID_CLIENT_VIEWS.includes(viewId) ? viewId : "trainees";
+  shellNavHandle?.setActive(target);
+
+  if (target === "trainees") {
+    showPane("viewTrainees");
+    loadTraineesData();
+  } else if (target === "inquiries") {
+    showPane("viewInquiryList");
+    loadInquiryData();
+  } else if (target === "corporate") {
+    showPane("viewCorporate");
+    loadProfileData();
+  } else if (target === "profile") {
+    showPane("viewPersonal");
+    if (!profileViewHandle) {
+      const mountEl = document.getElementById("viewPersonal");
+      if (mountEl) {
+        profileViewHandle = mountUnifiedProfileView(mountEl, {
+          apiClient: clientApi,
+          enableEiuAcademicFields: false
+        });
+      }
+    }
+  }
 }
 
-function showInquiryTab() {
-  setActiveTab("navInquiry");
-  showPane("viewInquiryList");
-  document.title = "PD Hub Corporate | Inquiries";
-  loadInquiryData();
+function mountClientShell() {
+  if (!historyHandle) {
+    historyHandle = bindPortalHistory({
+      param: "view",
+      defaultView: "trainees",
+      validViews: VALID_CLIENT_VIEWS,
+      replaceInvalid: true,
+      onViewChange: (view) => activateClientView(view)
+    });
+  }
+  const initialView = historyHandle.getCurrentView();
+  const navEl = document.getElementById("clientShellNav");
+  if (navEl && !shellNavHandle) {
+    shellNavHandle = renderPortalNav(navEl, {
+      items: [
+        { id: "home", href: "/", icon: "fa-home", labelKey: "common.home" },
+        { id: "trainees", domId: "navTrainees", icon: "fa-user-graduate", labelKey: "client.nav.trainees" },
+        { id: "inquiries", domId: "navInquiry", icon: "fa-clipboard-list", labelKey: "client.nav.inquiries" },
+        { id: "corporate", domId: "navCorporate", icon: "fa-building", labelKey: "client.nav.corporate" },
+        { id: "profile", domId: "navPersonal", icon: "fa-user-circle", labelKey: "client.nav.personal" }
+      ],
+      activeId: initialView,
+      onNavigate: (view) => historyHandle?.navigate(view)
+    });
+  }
+  return initialView;
 }
 
-function showCorporateTab() {
-  setActiveTab("navCorporate");
-  showPane("viewCorporate");
-  document.title = "PD Hub Corporate | Corporate Profile";
-  loadProfileData();
-}
-
-function showPersonalTab() {
-  setActiveTab("navPersonal");
-  showPane("viewPersonal");
-  document.title = "PD Hub Corporate | Security Settings";
-  const label = document.getElementById("personalEmailLabel");
-  if (label) label.innerText = "Logged in as: " + state.loggedInEmail;
+function navigateClientView(viewId, opts) {
+  if (historyHandle) historyHandle.navigate(viewId, opts);
+  else activateClientView(viewId);
 }
 
 function onLoginSuccess() {
-  const nav = document.getElementById("mainNav");
-  if (nav) nav.style.display = "flex";
+  document.getElementById("clientShellNav")?.classList.remove("hidden");
+  const initialView = mountClientShell();
   if (URL_TARGET_INQUIRY && URL_TARGET_INQUIRY.trim() !== "") {
-    showInquiryTab();
+    navigateClientView("inquiries", { replace: true });
   } else {
-    showTraineesTab();
+    activateClientView(initialView);
   }
 }
 
 bindDataActions(document, {
-  "tab-trainees": () => showTraineesTab(),
-  "tab-inquiry": () => showInquiryTab(),
-  "tab-corporate": () => showCorporateTab(),
-  "tab-personal": () => showPersonalTab(),
+  "tab-trainees": () => navigateClientView("trainees"),
+  "tab-inquiry": () => navigateClientView("inquiries"),
+  "tab-corporate": () => navigateClientView("corporate"),
+  "tab-personal": () => navigateClientView("profile"),
   "login-step1": (el) => handleLoginStep1(el),
   "show-pin-entry": () => showPinEntry(),
   "request-otp": () => requestOTP(),
@@ -124,13 +162,12 @@ bindDataActions(document, {
   "toggle-other-lang": () => toggleOtherLanguage(),
   "toggle-other-venue": () => toggleOtherVenue(),
   "toggle-edit-profile": (el) => toggleEditMode(el.dataset.edit === "true"),
-  "update-pin": () => updatePin(),
   "process-pin-first": () => processPinFirst(onLoginSuccess)
 });
 bindDigitsOnly(document);
 
 document.getElementById("inquiryForm")?.addEventListener("submit", (e) => {
-  submitInquiryForm(e, showInquiryTab);
+  submitInquiryForm(e, () => navigateClientView("inquiries"));
 });
 document.getElementById("profileForm")?.addEventListener("submit", handleProfileFormSubmit);
 

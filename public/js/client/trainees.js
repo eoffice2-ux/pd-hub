@@ -63,7 +63,10 @@ export function renderTraineesView() {
 
   const subtitle = document.getElementById("traineesSubtitle");
   if (subtitle) {
-    const orgLabel = clientInfo.clientNameVn || clientInfo.clientId || t("client.trainees.default_org");
+    const orgLabel =
+      getLang() === "en"
+        ? (clientInfo.clientNameEn || clientInfo.clientNameVn || clientInfo.clientId || t("client.trainees.default_org"))
+        : (clientInfo.clientNameVn || clientInfo.clientNameEn || clientInfo.clientId || t("client.trainees.default_org"));
     const scopeHtml = renderScopeBadge({
       isEiu,
       clientScope: clientInfo.clientScope,

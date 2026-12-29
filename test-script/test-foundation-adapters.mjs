@@ -457,8 +457,8 @@ await test("Phase 08e: hide hex IDs, visualViewport combobox clamp, :focus-visib
   assert.ok(menuBlock.includes("position: absolute;"), ".pd-combobox-menu must use position: absolute (not fixed)");
   const actionBlock = compCss.match(/\.pd-combobox-option--action\s*\{[^}]*\}/)?.[0] || "";
   assert.ok(actionBlock.includes("flex-direction: row;"), ".pd-combobox-option--action must use flex-direction: row");
-  const profileOrgSrc = fs.readFileSync("public/js/trainee/profile-org.js", "utf8");
-  assert.ok(profileOrgSrc.includes("pd-combobox-option--action") && profileOrgSrc.includes("</i><span>"), "#useThisNameBtn must use horizontal action class and wrap text in <span>");
+  const profileFieldsSrc = fs.readFileSync("public/js/shared/ui/unified-profile-fields.js", "utf8");
+  assert.ok(profileFieldsSrc.includes("pd-combobox-option--action") && profileFieldsSrc.includes("</i><span>"), "#useThisNameBtn must use horizontal action class and wrap text in <span>");
   assert.ok(compCss.includes(".modal-header .btn-close:focus:not(:focus-visible)"), "components.css must suppress touch focus ring");
   assert.ok(compCss.includes(".modal-header .btn-close:focus-visible"), "components.css must keep keyboard :focus-visible ring");
   const subtabBlock = compCss.match(/\.pd-subtab\s*\{[^}]*\}/)?.[0] || "";

@@ -1,18 +1,20 @@
 /**
  * public/js/admin/main.js
- * Thin bootstrap, tab switching, i18n subscription & data-action router.
+ * Thin bootstrap, 3-Tier Unified PortalShell routing (?view=), i18n subscription & data-action router.
  */
 
 import { getSessionMe, isAdminUser } from "/js/shared/auth-session.js";
 import { sendAccessLog } from "/js/shared/access-log.js";
-import { escapeHtml } from "/js/shared/dom.js";
 import { t, applyI18n, onLangChange } from "/js/shared/i18n.js";
 import "/js/shared/i18n-admin.js";
 import { initScrollReveal } from "/js/shared/scroll-reveal.js";
 import { bindDataActions, bindDigitsOnly } from "/js/shared/ui/form-utils.js";
+import { renderPortalNav, bindPortalHistory } from "/js/shared/ui/portal-shell.js";
+import { mountUnifiedProfileView } from "/js/shared/ui/unified-profile.js";
 import {
   state,
   ADMIN_TOKEN_KEY,
+  adminApi,
   cap,
   copyUri,
   logoutAdmin,
@@ -73,88 +75,135 @@ import {
   sendAdminOtp,
   submitAdminPin,
   verifyAdminOtp,
-  processAdminPinFirst,
-  updateAdminPin
+  processAdminPinFirst
 } from "./pin.js";
 
+const VALID_ADMIN_VIEWS = [
+  "status",
+  "logs",
+  "pendingOrgs",
+  "roles",
+  "rbac",
+  "oauth",
+  "docs",
+  "versions",
+  "profile"
+];
+
+const NAV_GROUP_TO_VIEW = {
+  monitoring: "status",
+  pendingOrgs: "pendingOrgs",
+  access: "roles",
+  oauth: "oauth",
+  system: "docs",
+  profile: "profile"
+};
+
+function viewToNavGroup(view) {
+  if (view === "status" || view === "logs") return "monitoring";
+  if (view === "roles" || view === "rbac") return "access";
+  if (view === "docs" || view === "versions") return "system";
+  return view;
+}
+
+let shellNavHandle = null;
+let historyHandle = null;
+let profileViewHandle = null;
+
 applyI18n();
+document.title = t("admin.title");
+
+function mountAdminShell() {
+  if (!historyHandle) {
+    historyHandle = bindPortalHistory({
+      param: "view",
+      defaultView: "status",
+      validViews: VALID_ADMIN_VIEWS,
+      replaceInvalid: true,
+      onViewChange: (view) => showTab(view)
+    });
+  }
+  const initialView = historyHandle.getCurrentView();
+  const navEl = document.getElementById("adminShellNav");
+  if (navEl && !shellNavHandle) {
+    shellNavHandle = renderPortalNav(navEl, {
+      items: [
+        { id: "home", href: "/", icon: "fa-home", labelKey: "common.home" },
+        { id: "monitoring", domId: "tabGroupMonitoring", icon: "fa-chart-line", labelKey: "admin.tab.group_monitoring" },
+        { id: "pendingOrgs", domId: "tabPendingOrgs", icon: "fa-building", labelKey: "admin.tab.pending_orgs", badgeId: "pendingOrgsBadge", badgeCount: 0 },
+        { id: "access", domId: "tabGroupAccess", icon: "fa-user-shield", labelKey: "admin.tab.group_access" },
+        { id: "oauth", domId: "tabOauth", icon: "fa-key", labelKey: "admin.tab.oauth" },
+        { id: "system", domId: "tabGroupSystem", icon: "fa-layer-group", labelKey: "admin.tab.group_system" },
+        { id: "profile", domId: "tabProfile", icon: "fa-user-circle", labelKey: "common.profile" }
+      ],
+      activeId: viewToNavGroup(initialView),
+      onNavigate: (navId) => {
+        const target = NAV_GROUP_TO_VIEW[navId] || navId;
+        historyHandle?.navigate(target);
+      }
+    });
+  }
+  return initialView;
+}
 
 function openAdmin() {
   document.getElementById("loginCard")?.classList.add("hidden");
+  document.getElementById("adminShellNav")?.classList.remove("hidden");
   document.getElementById("adminApp")?.classList.remove("hidden");
-  document.getElementById("profileBtn")?.classList.remove("hidden");
+  const initialView = mountAdminShell();
   initRoleComboboxes();
   refreshPendingOrgsBadge();
+  showTab(initialView);
 }
 
 function showTab(name) {
-  document.title = "PD Hub Admin · " + cap(name);
-  if (name !== "profile") {
-    state.lastAdminTab = name;
-    const pBtn = document.getElementById("profileBtn");
-    if (pBtn) {
-      pBtn.innerHTML = `<i class="fas fa-user-cog"></i><span data-i18n="common.profile">${escapeHtml(t("common.profile"))}</span>`;
-    }
-  }
-  const groupMonitoring = name === "status" || name === "logs";
-  const groupAccess = name === "roles" || name === "rbac";
-  const groupSystem = name === "docs" || name === "versions";
-  document.getElementById("tabGroupMonitoring")?.classList.toggle("active", groupMonitoring);
-  document.getElementById("tabGroupAccess")?.classList.toggle("active", groupAccess);
-  document.getElementById("tabGroupSystem")?.classList.toggle("active", groupSystem);
+  const target = VALID_ADMIN_VIEWS.includes(name) ? name : "status";
+  document.title = `${t("admin.title")} · ${cap(target)}`;
+  if (target !== "profile") state.lastAdminTab = target;
+
+  const isProfile = target === "profile";
+  document.getElementById("adminMainCard")?.classList.toggle("hidden", isProfile);
+  shellNavHandle?.setActive(viewToNavGroup(target));
+
+  const groupMonitoring = target === "status" || target === "logs";
+  const groupAccess = target === "roles" || target === "rbac";
+  const groupSystem = target === "docs" || target === "versions";
   document.getElementById("subtabsMonitoring")?.classList.toggle("hidden", !groupMonitoring);
   document.getElementById("subtabsAccess")?.classList.toggle("hidden", !groupAccess);
   document.getElementById("subtabsSystem")?.classList.toggle("hidden", !groupSystem);
 
-  for (const n of [
-    "status",
-    "roles",
-    "oauth",
-    "docs",
-    "logs",
-    "versions",
-    "pendingOrgs",
-    "rbac",
-    "profile"
-  ]) {
-    document.getElementById("panel" + cap(n))?.classList.toggle("active", n === name);
-    document.getElementById("tab" + cap(n))?.classList.toggle("active", n === name);
+  for (const n of VALID_ADMIN_VIEWS) {
+    document.getElementById("panel" + cap(n))?.classList.toggle("active", n === target);
+    const subBtn = document.getElementById("tab" + cap(n));
+    if (subBtn && subBtn.classList.contains("pd-subtab")) {
+      subBtn.classList.toggle("active", n === target);
+    }
   }
-  if (name === "oauth") loadOAuthSettings();
-  if (name === "roles") {
+
+  if (target === "oauth") loadOAuthSettings();
+  if (target === "roles") {
     initRoleComboboxes();
     loadRoles();
   }
-  if (name === "logs") {
+  if (target === "logs") {
     document.getElementById("logsEmptyNotice")?.classList.toggle("hidden", Boolean(state.lastStatus));
   }
-  if (name === "versions") loadChangelog();
-  if (name === "pendingOrgs") loadPendingOrgs();
-  if (name === "rbac") loadRbacPolicy();
-  if (name === "docs" && !docCache[currentDoc]) {
+  if (target === "versions") loadChangelog();
+  if (target === "pendingOrgs") loadPendingOrgs();
+  if (target === "rbac") loadRbacPolicy();
+  if (target === "docs" && !docCache[currentDoc]) {
     switchDoc(
       currentDoc,
       document.querySelector(".dev-nav-item.active") || document.getElementById("btnDocOverview")
     );
   }
-  if (name === "profile") {
-    const emailEl = document.getElementById("profileEmail");
-    const roleEl = document.getElementById("profileRole");
-    if (emailEl) emailEl.innerText = localStorage.getItem("pdhub_admin_email") || "N/A";
-    if (roleEl) roleEl.innerText = localStorage.getItem("pdhub_admin_role") || "admin";
-  }
-}
-
-function toggleAdminProfile() {
-  const btn = document.getElementById("profileBtn");
-  const panel = document.getElementById("panelProfile");
-  const isProfileActive = panel?.classList.contains("active");
-  if (isProfileActive) {
-    showTab(state.lastAdminTab || "status");
-  } else {
-    showTab("profile");
-    if (btn) {
-      btn.innerHTML = `<i class="fas fa-arrow-left"></i><span data-i18n="admin.profile.back_to_admin">${escapeHtml(t("admin.profile.back_to_admin"))}</span>`;
+  if (target === "profile" && !profileViewHandle) {
+    const profileEl = document.getElementById("panelProfile");
+    if (profileEl) {
+      profileViewHandle = mountUnifiedProfileView(profileEl, {
+        apiClient: adminApi,
+        enableEiuAcademicFields: false
+      });
     }
   }
 }
@@ -171,6 +220,7 @@ configurePinCallbacks({
 // Preserve unsaved form inputs & dirty RBAC checkboxes across VI <-> EN toggles
 onLangChange(() => {
   applyI18n();
+  document.title = t("admin.title");
   if (state.lastStatus) render(state.lastStatus);
   if (state.lastStatusMeta) {
     const modeLabel = state.lastStatusMeta.deep ? t("admin.status.mode_deep") : t("admin.status.mode_quick");
@@ -181,9 +231,10 @@ onLangChange(() => {
 
 bindDataActions(document, {
   "logout-admin": () => logoutAdmin(),
-  "toggle-profile": () => toggleAdminProfile(),
   "show-tab": (el) => {
-    if (el.dataset.tab) showTab(el.dataset.tab);
+    if (!el.dataset.tab) return;
+    if (historyHandle) historyHandle.navigate(el.dataset.tab);
+    else showTab(el.dataset.tab);
   },
   "send-admin-otp": (el) => sendAdminOtp(el),
   "show-admin-pin": () => showAdminPinEntry(),
@@ -194,10 +245,8 @@ bindDataActions(document, {
   "back-choice": () => backToChoice(),
   "back-email": () => backToEmail(),
   "process-pin-first": (el) => processAdminPinFirst(el),
-  "update-admin-pin": (el) => updateAdminPin(el),
   "close-setup-pin": () => state.setupPinModalHandle?.close(),
-  "load-status": (el) =>
-    loadStatus(el.dataset.deep === "true", el.dataset.debug === "true"),
+  "load-status": (el) => loadStatus(el.dataset.deep === "true", el.dataset.debug === "true"),
   "load-changelog": (el) => loadChangelog(el.dataset.force === "true"),
   "switch-doc": (el) => {
     if (el.dataset.doc) switchDoc(el.dataset.doc, el.classList.contains("dev-nav-item") ? el : null);

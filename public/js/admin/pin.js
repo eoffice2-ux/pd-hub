@@ -1,6 +1,6 @@
 /**
  * public/js/admin/pin.js
- * Admin local OTP/PIN login (?local_login=1), #setupPinModal & change PIN (A-8, A-9).
+ * Admin local OTP/PIN login (?local_login=1) & #setupPinModal (A-9).
  */
 
 import { mountExistingModal } from "/js/shared/ui/modal-engine.js";
@@ -12,8 +12,7 @@ import {
   setReportSession,
   apiGet,
   apiPost,
-  showLogin,
-  notifyToast
+  showLogin
 } from "./state.js";
 
 let adminOtpTimer = null;
@@ -272,51 +271,6 @@ export async function processAdminPinFirst(btn) {
     finalizeAdminLogin({ role });
   } catch (err) {
     if (msgEl) msgEl.innerText = "Lỗi cài đặt PIN: " + err.message;
-  } finally {
-    if (btn) {
-      btn.disabled = false;
-      btn.innerText = old;
-    }
-  }
-}
-
-export async function updateAdminPin(btn) {
-  const pin = (document.getElementById("changePinInput")?.value || "").trim();
-  const confirmPin = (document.getElementById("confirmChangePinInput")?.value || "").trim();
-  const msgEl = document.getElementById("changePinMsg");
-  if (msgEl) {
-    msgEl.className = "empty bad";
-    msgEl.classList.remove("hidden");
-  }
-
-  if (!/^\d{4}$/.test(pin)) {
-    if (msgEl) msgEl.innerText = "Mã PIN phải gồm đúng 4 chữ số.";
-    return;
-  }
-  if (pin !== confirmPin) {
-    if (msgEl) msgEl.innerText = "Mã xác nhận PIN không khớp.";
-    return;
-  }
-
-  const old = btn ? btn.innerText : "";
-  if (btn) {
-    btn.disabled = true;
-    btn.innerText = "Saving...";
-  }
-  try {
-    await apiPost("/api/auth/set-pin", { pin });
-    if (msgEl) {
-      msgEl.className = "empty ok";
-      msgEl.innerText = "Cập nhật mã PIN thành công!";
-    }
-    notifyToast("Cập nhật mã PIN thành công!", "ok");
-    const p1 = document.getElementById("changePinInput");
-    const p2 = document.getElementById("confirmChangePinInput");
-    if (p1) p1.value = "";
-    if (p2) p2.value = "";
-  } catch (err) {
-    if (msgEl) msgEl.innerText = "Lỗi cập nhật PIN: " + err.message;
-    notifyToast("Lỗi cập nhật PIN: " + err.message, "bad");
   } finally {
     if (btn) {
       btn.disabled = false;

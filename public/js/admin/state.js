@@ -151,7 +151,7 @@ export function notifyToast(msg, type = "info") {
         : type === "ok" || type === "success"
           ? "success"
           : "info";
-  layerToast(String(msg || ""), { type: variant, duration: 3200 });
+  layerToast(String(msg || ""), { type: variant, durationMs: 3200 });
 }
 
 export function cap(s) {

@@ -5,21 +5,19 @@
  *
  * Key invariants:
  * - Zero document.getElementById, zero window.* globals, zero inline handlers.
- * - Uses DOM-anchored Layer 1 createCombobox (iOS WebKit visualViewport-safe).
- * - Automatically hides the PIN change section when isServiceAccount === true
- *   or canChangePin === false.
- * - Provides `enableEiuAcademicFields` slot for EIU School/Program dropdowns so
- *   /trainee/ can share this single component in dev-pt-09e.
+ * - Uses `<div class="pd-main-card-header">` (never `<header>`) so h1 stays deep navy.
+ * - Uses DOM-anchored Layer 1 combobox via unified-profile-fields.js.
+ * - Automatically hides the PIN section when isServiceAccount === true or canChangePin === false.
  * - Strictly pure VI / EN i18n via shared `t()` (zero slash-concatenated labels).
  */
 
 import { escapeHtml } from "../dom.js";
 import { t, getLang, onLangChange } from "../i18n.js";
 import { createApiClient } from "../api-client.js";
-import { normalizeVnText, stripOrgNoiseWordsNormalized } from "../text-normalize.js";
-import { createCombobox, renderBilingualOrgOption } from "./combobox.js";
+import { normalizeVnText } from "../text-normalize.js";
 import { renderScopeBadge } from "./scope-badge.js";
 import { showToast, showInlineAlert, clearInlineAlert } from "./toast.js";
+import { wireEiuAcademicSlot, wireProfileOrgCombobox } from "./unified-profile-fields.js";
 
 const ROLE_KEY_MAP = {
   super_user: "profile.role.super_user",
@@ -32,11 +30,7 @@ const ROLE_KEY_MAP = {
 
 function isEiuText(value) {
   const up = String(value || "").trim().toUpperCase();
-  return (
-    up === "EIU" ||
-    up.includes("EASTERN INTERNATIONAL") ||
-    up.includes("MIỀN ĐÔNG")
-  );
+  return up === "EIU" || up.includes("EASTERN INTERNATIONAL") || up.includes("MIỀN ĐÔNG");
 }
 
 function formatRoleLabel(role) {
@@ -100,10 +94,25 @@ export function buildUnifiedProfileModel(data = {}, { enableEiuAcademicFields = 
 /**
  * Pure HTML renderer for UnifiedProfileView inside canonical `.pd-main-card`.
  */
-export function renderUnifiedProfileMarkup(data = {}, { enableEiuAcademicFields = false, lang = "vi" } = {}) {
+export function renderUnifiedProfileMarkup(data = {}, opts = {}) {
+  const {
+    enableEiuAcademicFields = false,
+    lang = "vi",
+    hidePinSection = false,
+    showRbacSection = true,
+    noticeHtml = "",
+    titleKey = "profile.title",
+    formId = "",
+    orgInputId = "",
+    orgHiddenId = "",
+    saveBtnId = "",
+    cancelBtnId = ""
+  } = opts;
+
   const m = buildUnifiedProfileModel(data, { enableEiuAcademicFields, lang });
   const genderOpt = (val, key) =>
     `<option value="${escapeHtml(val)}" data-i18n="${escapeHtml(key)}"${m.gender === val ? " selected" : ""}>${escapeHtml(t(key))}</option>`;
+  const attrId = (id) => (id ? ` id="${escapeHtml(id)}"` : "");
 
   const academicOrDeptHtml = m.showEiuAcademicSlot
     ? `
@@ -127,54 +136,85 @@ export function renderUnifiedProfileMarkup(data = {}, { enableEiuAcademicFields 
       </div>
     `;
 
-  const pinSectionHtml = m.showPinSection
+  const rbacSectionHtml = showRbacSection
     ? `
-      <section class="pd-profile-section" data-profile-pin-section>
+      <section class="pd-profile-section">
         <h2 class="pd-profile-section-title">
-          <i class="fas fa-key" aria-hidden="true"></i>
-          <span data-i18n="profile.section.security">${escapeHtml(t("profile.section.security"))}</span>
+          <i class="fas fa-id-badge" aria-hidden="true"></i>
+          <span data-i18n="profile.section.account">${escapeHtml(t("profile.section.account"))}</span>
         </h2>
-        <div data-profile-pin-alert hidden></div>
-        <form data-profile-pin-form novalidate>
-          <div class="pd-profile-pin-row">
-            <div class="pd-profile-field">
-              <label class="pd-profile-label" data-i18n="profile.field.new_pin">${escapeHtml(t("profile.field.new_pin"))}</label>
-              <input
-                class="pd-profile-input"
-                type="password"
-                name="pin"
-                inputmode="numeric"
-                maxlength="4"
-                pattern="[0-9]{4}"
-                autocomplete="new-password"
-                data-profile-pin-input
-                data-i18n-placeholder="profile.field.new_pin_placeholder"
-                placeholder="${escapeHtml(t("profile.field.new_pin_placeholder"))}"
-              />
-            </div>
-            <button type="submit" class="pd-btn pd-btn-secondary" data-profile-pin-submit>
-              <i class="fas fa-shield-alt" aria-hidden="true"></i>
-              <span data-i18n="profile.btn.change_pin">${escapeHtml(t("profile.btn.change_pin"))}</span>
-            </button>
+        <div class="pd-profile-grid">
+          <div class="pd-profile-field">
+            <label class="pd-profile-label" data-i18n="profile.field.email">${escapeHtml(t("profile.field.email"))}</label>
+            <input class="pd-profile-input pd-field-locked" type="email" readonly value="${escapeHtml(m.email)}" data-profile-email />
           </div>
-        </form>
+          <div class="pd-profile-field">
+            <label class="pd-profile-label" data-i18n="profile.field.roles">${escapeHtml(t("profile.field.roles"))}</label>
+            <div class="pd-profile-roles" data-profile-roles>${buildRoleBadgesHtml(m.roles)}</div>
+            ${m.scopeBadgeHtml ? `<div data-profile-scope>${m.scopeBadgeHtml}</div>` : ""}
+          </div>
+        </div>
+        <p class="pd-profile-note" data-i18n="profile.rbac_readonly_note">${escapeHtml(t("profile.rbac_readonly_note"))}</p>
       </section>
     `
     : `
-      <section class="pd-profile-section" data-profile-pin-disabled>
-        <h2 class="pd-profile-section-title">
-          <i class="fas fa-shield-alt" aria-hidden="true"></i>
-          <span data-i18n="profile.section.security">${escapeHtml(t("profile.section.security"))}</span>
-        </h2>
-        <div class="pd-inline-alert pd-inline-alert--info" role="status" style="margin-bottom:0;" data-i18n="profile.service_account_notice">${escapeHtml(t("profile.service_account_notice"))}</div>
-      </section>
+      <div class="pd-profile-field" style="margin-bottom:4px;">
+        <label class="pd-profile-label" data-i18n="profile.field.email">${escapeHtml(t("profile.field.email"))}</label>
+        <input class="pd-profile-input pd-field-locked" type="email" readonly value="${escapeHtml(m.email)}" data-profile-email />
+      </div>
     `;
+
+  let pinSectionHtml = "";
+  if (!hidePinSection) {
+    pinSectionHtml = m.showPinSection
+      ? `
+        <section class="pd-profile-section" data-profile-pin-section>
+          <h2 class="pd-profile-section-title">
+            <i class="fas fa-key" aria-hidden="true"></i>
+            <span data-i18n="profile.section.security">${escapeHtml(t("profile.section.security"))}</span>
+          </h2>
+          <div data-profile-pin-alert hidden></div>
+          <form data-profile-pin-form novalidate>
+            <div class="pd-profile-pin-row">
+              <div class="pd-profile-field">
+                <label class="pd-profile-label" data-i18n="profile.field.new_pin">${escapeHtml(t("profile.field.new_pin"))}</label>
+                <input
+                  class="pd-profile-input"
+                  type="password"
+                  name="pin"
+                  inputmode="numeric"
+                  maxlength="4"
+                  pattern="[0-9]{4}"
+                  autocomplete="new-password"
+                  data-profile-pin-input
+                  data-i18n-placeholder="profile.field.new_pin_placeholder"
+                  placeholder="${escapeHtml(t("profile.field.new_pin_placeholder"))}"
+                />
+              </div>
+              <button type="submit" class="pd-btn pd-btn-secondary" data-profile-pin-submit>
+                <i class="fas fa-shield-alt" aria-hidden="true"></i>
+                <span data-i18n="profile.btn.change_pin">${escapeHtml(t("profile.btn.change_pin"))}</span>
+              </button>
+            </div>
+          </form>
+        </section>
+      `
+      : `
+        <section class="pd-profile-section" data-profile-pin-disabled>
+          <h2 class="pd-profile-section-title">
+            <i class="fas fa-shield-alt" aria-hidden="true"></i>
+            <span data-i18n="profile.section.security">${escapeHtml(t("profile.section.security"))}</span>
+          </h2>
+          <div class="pd-inline-alert pd-inline-alert--info" role="status" style="margin-bottom:0;" data-i18n="profile.service_account_notice">${escapeHtml(t("profile.service_account_notice"))}</div>
+        </section>
+      `;
+  }
 
   return `
     <article class="pd-main-card pd-profile-card" data-unified-profile-root>
       <div class="pd-main-card-header">
         <div class="pd-main-card-heading">
-          <h1 class="pd-main-card-title" data-i18n="profile.title">${escapeHtml(t("profile.title"))}</h1>
+          <h1 class="pd-main-card-title" data-i18n="${escapeHtml(titleKey)}">${escapeHtml(t(titleKey))}</h1>
           <p class="pd-main-card-subtitle" data-i18n="profile.subtitle">${escapeHtml(t("profile.subtitle"))}</p>
         </div>
         <div class="pd-main-card-actions">
@@ -185,25 +225,10 @@ export function renderUnifiedProfileMarkup(data = {}, { enableEiuAcademicFields 
         </div>
       </div>
 
+      ${noticeHtml || ""}
+
       <div class="pd-profile-sections">
-        <section class="pd-profile-section">
-          <h2 class="pd-profile-section-title">
-            <i class="fas fa-id-badge" aria-hidden="true"></i>
-            <span data-i18n="profile.section.account">${escapeHtml(t("profile.section.account"))}</span>
-          </h2>
-          <div class="pd-profile-grid">
-            <div class="pd-profile-field">
-              <label class="pd-profile-label" data-i18n="profile.field.email">${escapeHtml(t("profile.field.email"))}</label>
-              <input class="pd-profile-input pd-field-locked" type="email" readonly value="${escapeHtml(m.email)}" data-profile-email />
-            </div>
-            <div class="pd-profile-field">
-              <label class="pd-profile-label" data-i18n="profile.field.roles">${escapeHtml(t("profile.field.roles"))}</label>
-              <div class="pd-profile-roles" data-profile-roles>${buildRoleBadgesHtml(m.roles)}</div>
-              ${m.scopeBadgeHtml ? `<div data-profile-scope>${m.scopeBadgeHtml}</div>` : ""}
-            </div>
-          </div>
-          <p class="pd-profile-note" data-i18n="profile.rbac_readonly_note">${escapeHtml(t("profile.rbac_readonly_note"))}</p>
-        </section>
+        ${showRbacSection ? rbacSectionHtml : ""}
 
         <section class="pd-profile-section">
           <h2 class="pd-profile-section-title">
@@ -211,7 +236,8 @@ export function renderUnifiedProfileMarkup(data = {}, { enableEiuAcademicFields 
             <span data-i18n="profile.section.personal">${escapeHtml(t("profile.section.personal"))}</span>
           </h2>
           <div data-profile-form-alert hidden></div>
-          <form data-profile-form novalidate>
+          <form${attrId(formId)} data-profile-form novalidate>
+            ${showRbacSection ? "" : rbacSectionHtml}
             <div class="pd-profile-grid">
               <div class="pd-profile-field">
                 <label class="pd-profile-label" data-i18n="profile.field.full_name">${escapeHtml(t("profile.field.full_name"))}</label>
@@ -236,25 +262,26 @@ export function renderUnifiedProfileMarkup(data = {}, { enableEiuAcademicFields 
               </div>
               <div class="pd-profile-field pd-profile-field--full">
                 <label class="pd-profile-label" data-i18n="profile.field.organization">${escapeHtml(t("profile.field.organization"))}</label>
-                <input
+                <input${attrId(orgInputId)}
                   class="pd-profile-input${m.isEiu ? " pd-field-locked" : ""}"
                   type="text"
                   name="organization"
                   data-profile-org
                   value="${escapeHtml(m.organization)}"
                   ${m.isEiu ? "disabled" : ""}
+                  autocomplete="off"
                   data-i18n-placeholder="profile.field.org_placeholder"
                   placeholder="${escapeHtml(t("profile.field.org_placeholder"))}"
                 />
-                <input type="hidden" name="organizationId" data-profile-org-id value="${escapeHtml(m.organizationId)}" />
+                <input${attrId(orgHiddenId)} type="hidden" name="organizationId" data-profile-org-id value="${escapeHtml(m.organizationId)}" />
               </div>
               ${academicOrDeptHtml}
             </div>
             <div class="pd-profile-actions">
-              <button type="button" class="pd-btn pd-btn-outline" data-profile-cancel>
+              <button${attrId(cancelBtnId)} type="button" class="pd-btn pd-btn-outline" data-profile-cancel>
                 <span data-i18n="profile.btn.cancel">${escapeHtml(t("profile.btn.cancel"))}</span>
               </button>
-              <button type="submit" class="pd-btn pd-btn-secondary" data-profile-save>
+              <button${attrId(saveBtnId)} type="submit" class="pd-btn pd-btn-secondary" data-profile-save>
                 <span data-i18n="profile.btn.save_changes">${escapeHtml(t("profile.btn.save_changes"))}</span>
               </button>
             </div>
@@ -281,24 +308,38 @@ export function mountUnifiedProfileView(containerEl, options = {}) {
     schoolsEndpoint = "/api/trainee/schools",
     programsEndpoint = "/api/trainee/programs",
     enableEiuAcademicFields = false,
+    requireOrgSelection = false,
+    hidePinSection = false,
+    showRbacSection = true,
+    noticeHtml = "",
+    titleKey = "profile.title",
+    useThisNameBtnId = "",
+    formId = "",
+    orgInputId = "",
+    orgHiddenId = "",
+    saveBtnId = "",
+    cancelBtnId = "",
     initialData = null,
     skipAutoLoad = false,
+    validateProfile = null,
+    customSaveProfile = null,
+    customSavePin = null,
     onProfileUpdated = null,
     onPinUpdated = null,
     onOrgDisambiguation = null,
+    onOrgError = null,
     onError = null
   } = options;
 
   let currentData = initialData ? { ...initialData } : null;
-  let orgCombo = null;
+  let orgHandle = null;
   let isSaving = false;
   let isSavingPin = false;
   let destroyed = false;
-  let cachedSchools = [];
 
   function teardownCombo() {
-    orgCombo?.destroy?.();
-    orgCombo = null;
+    orgHandle?.destroy?.();
+    orgHandle = null;
   }
 
   function renderLoading() {
@@ -316,108 +357,7 @@ export function mountUnifiedProfileView(containerEl, options = {}) {
         <button type="button" class="pd-btn pd-btn-outline" data-profile-retry>${escapeHtml(t("profile.btn.retry"))}</button>
       </article>
     `;
-    containerEl.querySelector("[data-profile-retry]")?.addEventListener("click", () => {
-      reload();
-    });
-  }
-
-  async function loadPrograms(schoolId, selectedDeptId = "") {
-    const progSel = containerEl.querySelector("[data-profile-program]");
-    if (!progSel) return;
-    progSel.innerHTML = `<option value="" data-i18n="profile.field.eiu_program_placeholder">${escapeHtml(t("profile.field.eiu_program_placeholder"))}</option>`;
-    if (!schoolId) return;
-    try {
-      const res = await apiClient.get(`${programsEndpoint}?schoolId=${encodeURIComponent(schoolId)}`);
-      const rows = Array.isArray(res?.data) ? res.data : [];
-      rows.forEach((item) => {
-        const opt = document.createElement("option");
-        opt.value = String(item.id || "");
-        opt.textContent = String(item.program_function || item.name || item.id || "");
-        progSel.appendChild(opt);
-      });
-      if (selectedDeptId) progSel.value = selectedDeptId;
-    } catch (_) {}
-  }
-
-  async function loadSchools(selectedSchoolId = "", selectedDeptId = "") {
-    const schoolSel = containerEl.querySelector("[data-profile-school]");
-    if (!schoolSel) return;
-    try {
-      const res = await apiClient.get(schoolsEndpoint);
-      cachedSchools = Array.isArray(res?.data) ? res.data : [];
-      schoolSel.innerHTML = `<option value="" data-i18n="profile.field.eiu_school_placeholder">${escapeHtml(t("profile.field.eiu_school_placeholder"))}</option>`;
-      cachedSchools.forEach((item) => {
-        const opt = document.createElement("option");
-        opt.value = String(item.id || "");
-        opt.textContent = String(item.name || item.id || "");
-        schoolSel.appendChild(opt);
-      });
-      if (selectedSchoolId) {
-        schoolSel.value = selectedSchoolId;
-        await loadPrograms(selectedSchoolId, selectedDeptId);
-      }
-      schoolSel.addEventListener("change", () => {
-        loadPrograms(schoolSel.value, "");
-      });
-    } catch (_) {}
-  }
-
-  function wireOrgCombobox(model) {
-    const orgInput = containerEl.querySelector("[data-profile-org]");
-    const orgIdInput = containerEl.querySelector("[data-profile-org-id]");
-    if (!orgInput || !orgIdInput || model.isEiu) return;
-
-    orgCombo = createCombobox(orgInput, {
-      labelKey: "name",
-      valueKey: "id",
-      allowOtherValues: true,
-      minQueryLength: 2,
-      debounceMs: 250,
-      loadingText: t("profile.msg.org_searching"),
-      emptyText: t("profile.msg.org_empty"),
-      fetchItems: async (q) => {
-        const res = await apiClient.get(`${orgSearchEndpoint}?q=${encodeURIComponent(q)}`);
-        return {
-          items: Array.isArray(res?.data) ? res.data : [],
-          warning: res?.warning || ""
-        };
-      },
-      renderOption: (item, idx) => renderBilingualOrgOption(item, idx, { lang: getLang() }),
-      footerAction: (q, items) => {
-        const qNorm = normalizeVnText(q);
-        const qCore = stripOrgNoiseWordsNormalized(q);
-        const hasExact = items.some((it) => {
-          const vals = [it?.name, it?.name_vn, it?.nameVn, it?.name_gb, it?.nameEn, it?.id].filter(Boolean);
-          return vals.some((v) => normalizeVnText(v) === qNorm || (qCore.length >= 2 && stripOrgNoiseWordsNormalized(v) === qCore));
-        });
-        if (hasExact || q.length < 2) return "";
-        return `<li class="pd-combobox-option pd-combobox-option--action" role="option" data-footer-action="1"><i class="fas fa-plus-circle" aria-hidden="true"></i><span>${escapeHtml(t("profile.msg.use_custom_org"))} "<b>${escapeHtml(q)}</b>"</span></li>`;
-      },
-      onNoExactMatch: async (typedName) => {
-        if (!typedName) return;
-        if (typeof onOrgDisambiguation === "function") {
-          onOrgDisambiguation(typedName, orgCombo?.getLastResults?.() || []);
-          return;
-        }
-        try {
-          const res = await apiClient.post(orgRegisterEndpoint, { name: typedName });
-          if (res?.pd_id) {
-            orgIdInput.value = res.pd_id;
-            orgInput.value = res.name || typedName;
-          }
-        } catch (err) {
-          showToast(err?.message || t("common.error_generic"), { type: "danger" });
-        }
-      },
-      onSelect: (_val, item) => {
-        orgIdInput.value = String(item?.id || "");
-        orgInput.value = String(item?.name || "");
-      }
-    });
-
-    orgInput.addEventListener("input", () => {
-      orgIdInput.value = "";
-    });
+    containerEl.querySelector("[data-profile-retry]")?.addEventListener("click", () => reload());
   }
 
   function renderView() {
@@ -425,11 +365,39 @@ export function mountUnifiedProfileView(containerEl, options = {}) {
     teardownCombo();
     const lang = getLang();
     const model = buildUnifiedProfileModel(currentData, { enableEiuAcademicFields, lang });
-    containerEl.innerHTML = renderUnifiedProfileMarkup(currentData, { enableEiuAcademicFields, lang });
+    containerEl.innerHTML = renderUnifiedProfileMarkup(currentData, {
+      enableEiuAcademicFields,
+      lang,
+      hidePinSection,
+      showRbacSection,
+      noticeHtml,
+      titleKey,
+      formId,
+      orgInputId,
+      orgHiddenId,
+      saveBtnId,
+      cancelBtnId
+    });
 
-    wireOrgCombobox(model);
+    orgHandle = wireProfileOrgCombobox(containerEl, {
+      apiClient,
+      model,
+      orgSearchEndpoint,
+      orgRegisterEndpoint,
+      useThisNameBtnId,
+      onOrgDisambiguation,
+      onOrgError
+    });
+
     if (model.showEiuAcademicSlot) {
-      loadSchools(model.school, model.department);
+      wireEiuAcademicSlot(containerEl, {
+        apiClient,
+        schoolsEndpoint,
+        programsEndpoint,
+        traineeType: model.traineeType,
+        selectedSchool: model.school,
+        selectedDept: model.department
+      });
     }
 
     const formEl = containerEl.querySelector("[data-profile-form]");
@@ -442,12 +410,23 @@ export function mountUnifiedProfileView(containerEl, options = {}) {
     formEl?.addEventListener("submit", async (e) => {
       e.preventDefault();
       if (isSaving) return;
-      isSaving = true;
-      clearInlineAlert(formAlertEl);
-      if (saveBtn) {
-        saveBtn.disabled = true;
-        const lbl = saveBtn.querySelector("span");
-        if (lbl) lbl.textContent = t("profile.btn.saving");
+
+      const rawOrg = containerEl.querySelector("[data-profile-org]")?.value?.trim() || "";
+      let orgId = containerEl.querySelector("[data-profile-org-id]")?.value?.trim() || "";
+
+      if (requireOrgSelection && !model.isEiu && rawOrg && !orgId) {
+        const lastItems = orgHandle?.getLastResults?.() || [];
+        const exact = lastItems.find((it) => {
+          const rn = normalizeVnText(rawOrg);
+          return [it?.name, it?.name_vn, it?.name_gb].some((v) => v && normalizeVnText(v) === rn);
+        });
+        if (exact) {
+          orgHandle.selectOrg(exact.name, exact.id);
+          orgId = String(exact.id || "");
+        } else if (typeof onOrgDisambiguation === "function") {
+          await orgHandle.triggerDisambiguation(rawOrg);
+          return;
+        }
       }
 
       const payload = {
@@ -455,8 +434,8 @@ export function mountUnifiedProfileView(containerEl, options = {}) {
         gender: containerEl.querySelector("[data-profile-gender]")?.value || "",
         phone: containerEl.querySelector("[data-profile-phone]")?.value?.trim() || "",
         position: containerEl.querySelector("[data-profile-position]")?.value?.trim() || "",
-        organization: containerEl.querySelector("[data-profile-org]")?.value?.trim() || "",
-        organizationId: containerEl.querySelector("[data-profile-org-id]")?.value?.trim() || "",
+        organization: rawOrg,
+        organizationId: orgId,
         department: model.showEiuAcademicSlot
           ? (containerEl.querySelector("[data-profile-program]")?.value || "")
           : (containerEl.querySelector("[data-profile-department]")?.value?.trim() || "")
@@ -465,14 +444,37 @@ export function mountUnifiedProfileView(containerEl, options = {}) {
         payload.school = containerEl.querySelector("[data-profile-school]")?.value || "";
       }
 
+      if (typeof validateProfile === "function") {
+        const errs = validateProfile(payload, model);
+        if (Array.isArray(errs) && errs.length > 0) {
+          if (formAlertEl) formAlertEl.hidden = false;
+          showInlineAlert(formAlertEl, errs.join(" "), "danger");
+          return;
+        }
+      }
+
+      isSaving = true;
+      clearInlineAlert(formAlertEl);
+      if (saveBtn) {
+        saveBtn.disabled = true;
+        const lbl = saveBtn.querySelector("span");
+        if (lbl) lbl.textContent = t("profile.btn.saving");
+      }
+
       try {
-        const res = await apiClient.post(profileEndpoint, payload);
+        const res = typeof customSaveProfile === "function"
+          ? await customSaveProfile(payload, { model, currentData })
+          : await apiClient.post(profileEndpoint, payload);
         currentData = { ...currentData, ...payload, isNew: false };
-        showToast(t("profile.msg.saved"), { type: "success" });
+        if (typeof customSaveProfile !== "function") {
+          showToast(t("profile.msg.saved"), { type: "success" });
+        }
         if (typeof onProfileUpdated === "function") onProfileUpdated(currentData, res);
       } catch (err) {
-        if (formAlertEl) formAlertEl.hidden = false;
-        showInlineAlert(formAlertEl, err?.message || t("common.error_generic"), "danger");
+        if (typeof customSaveProfile !== "function") {
+          if (formAlertEl) formAlertEl.hidden = false;
+          showInlineAlert(formAlertEl, err?.message || t("common.error_generic"), "danger");
+        }
         if (typeof onError === "function") onError(err);
       } finally {
         isSaving = false;
@@ -503,16 +505,22 @@ export function mountUnifiedProfileView(containerEl, options = {}) {
       isSavingPin = true;
       if (pinBtn) pinBtn.disabled = true;
       try {
-        const res = await apiClient.post(profileEndpoint, { pin });
+        const res = typeof customSavePin === "function"
+          ? await customSavePin(pin)
+          : await apiClient.post(profileEndpoint, { pin });
         if (pinInputEl) pinInputEl.value = "";
-        showToast(t("profile.msg.pin_saved"), { type: "success" });
+        if (typeof customSavePin !== "function") {
+          showToast(t("profile.msg.pin_saved"), { type: "success" });
+        }
         if (typeof onPinUpdated === "function") onPinUpdated(res);
       } catch (err) {
         const msg = err?.code === "SERVICE_ACCOUNT_PIN_DISABLED"
           ? t("profile.service_account_notice")
           : (err?.message || t("common.error_generic"));
-        if (pinAlertEl) pinAlertEl.hidden = false;
-        showInlineAlert(pinAlertEl, msg, "danger");
+        if (typeof customSavePin !== "function") {
+          if (pinAlertEl) pinAlertEl.hidden = false;
+          showInlineAlert(pinAlertEl, msg, "danger");
+        }
         if (typeof onError === "function") onError(err);
       } finally {
         isSavingPin = false;
@@ -535,7 +543,6 @@ export function mountUnifiedProfileView(containerEl, options = {}) {
     }
   }
 
-  // Translate static labels in-place on VI/EN toggle without discarding unsaved inputs
   const offLang = onLangChange(() => {
     if (destroyed || !currentData) return;
     containerEl.querySelectorAll("[data-i18n]").forEach((el) => {
@@ -553,15 +560,19 @@ export function mountUnifiedProfileView(containerEl, options = {}) {
     if (scopeEl) scopeEl.innerHTML = m.scopeBadgeHtml || "";
   });
 
-  if (currentData && skipAutoLoad) {
-    renderView();
-  } else {
-    reload();
-  }
+  if (currentData && skipAutoLoad) renderView();
+  else reload();
 
   return {
     reload,
     getData: () => (currentData ? { ...currentData } : null),
+    setOrg: (name, id) => orgHandle?.selectOrg?.(name, id),
+    getLastOrgResults: () => orgHandle?.getLastResults?.() || [],
+    submitForm: () => {
+      const formEl = containerEl.querySelector("[data-profile-form]");
+      if (formEl && typeof formEl.requestSubmit === "function") formEl.requestSubmit();
+      else formEl?.dispatchEvent(new Event("submit", { cancelable: true, bubbles: true }));
+    },
     focusPin: () => {
       const el = containerEl.querySelector("[data-profile-pin-input]");
       if (el) {

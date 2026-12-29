@@ -237,16 +237,9 @@ button:disabled {
   border-color: #86efac;
   color: #166534;
 }
-/* Split Navigation Panel */
-.admin-nav {
-  position: sticky;
-  top: 64px;
-  z-index: var(--z-sticky-subnav, 1020);
-  background: var(--pd-bg);
-  padding: 8px 0;
-}
+/* Admin Nav Badge */
 #pendingOrgsBadge {
-  margin-left: 6px;
+  margin-left: 2px;
 }
 .tabs {
   display: flex;
@@ -421,14 +414,6 @@ pre {
 }
 
 @media (max-width: 1024px) {
-  .admin-nav {
-    overflow-x: auto;
-    flex-wrap: nowrap !important;
-  }
-  .admin-nav .tab {
-    white-space: nowrap;
-    flex-shrink: 0;
-  }
   .grid,
   .grid2 {
     grid-template-columns: 1fr;
@@ -449,9 +434,6 @@ pre {
 }
 
 @media (max-width: 768px) {
-  .admin-nav {
-    position: static;
-  }
   .admin-two-col {
     grid-template-columns: 1fr !important;
   }
@@ -462,37 +444,6 @@ pre {
   body {
     overflow-x: clip;
     max-width: 100%;
-  }
-  #adminTopNav {
-    position: sticky;
-    top: 64px;
-    z-index: var(--z-sticky-subnav, 1020);
-    margin-bottom: 12px !important;
-    padding: 6px 0;
-  }
-  #adminTopNav .container {
-    display: flex !important;
-    flex-direction: column;
-    align-items: stretch;
-    gap: 8px;
-    padding-left: 8px !important;
-    padding-right: 8px !important;
-  }
-  #adminTopNav {
-    padding-top: 16px !important;
-    margin-top: 0 !important;
-    margin-bottom: 12px !important;
-  }
-  .admin-nav {
-    overflow-x: auto;
-    flex-wrap: nowrap !important;
-    padding-bottom: 8px;
-  }
-  .admin-nav .tab {
-    white-space: nowrap;
-    flex-shrink: 0;
-    min-height: 44px !important;
-    width: auto !important;
   }
   .pd-subtabs {
     flex-wrap: nowrap;
@@ -511,7 +462,7 @@ pre {
     padding: 14px;
     border-radius: 14px;
   }
-  main button:not(.close-btn):not(.copy-btn):not(.dev-nav-item):not(.tab),
+  main button:not(.close-btn):not(.copy-btn):not(.dev-nav-item):not(.tab):not(.pd-shell-nav-item):not(.pd-subtab):not(.pd-btn),
   main a.btn {
     width: 100%;
     text-align: center;

@@ -155,7 +155,7 @@ export function notifyToast(msg, type = "success") {
 export function renderPdadminPreviewBanner() {
   if (!state.isPdadminPreviewMode) return;
   if (document.getElementById("pdadminPreviewBanner")) return;
-  const nav = document.getElementById("mainNav");
+  const nav = document.getElementById("traineeShellNav") || document.getElementById("mainNav");
   if (!nav || !nav.parentNode) return;
   const banner = document.createElement("div");
   banner.id = "pdadminPreviewBanner";

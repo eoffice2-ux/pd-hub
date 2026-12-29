@@ -1,6 +1,6 @@
 /**
  * public/js/trainee/main.js
- * Thin bootstrap, view navigation, i18n subscription & data-action router.
+ * Thin bootstrap, 3-Tier Unified PortalShell routing (?view=), i18n subscription & data-action router.
  */
 
 import { getSessionMe } from "/js/shared/auth-session.js";
@@ -9,6 +9,7 @@ import { t, applyI18n, onLangChange } from "/js/shared/i18n.js";
 import "/js/shared/i18n-trainee.js";
 import { initScrollReveal } from "/js/shared/scroll-reveal.js";
 import { bindDataActions, bindDigitsOnly } from "/js/shared/ui/form-utils.js";
+import { renderPortalNav, bindPortalHistory } from "/js/shared/ui/portal-shell.js";
 import {
   state,
   PDC_TOKEN_KEY,
@@ -27,19 +28,14 @@ import {
   handleLoginStep1,
   submitOTP,
   processPinFirst,
-  submitPin,
-  updatePin
+  submitPin
 } from "./pin.js";
 import {
-  bindProfSchoolHandler,
-  bindProfileFormSubmit,
-  fillProfile,
-  initOrgSearch,
+  mountTraineeProfileView,
+  focusTraineeProfilePin,
   selectDisambigCard,
   closeOrgDisambiguationModal,
   confirmDisambigChoice,
-  toggleProfile,
-  cancelProfileEdit,
   setProfileViewSwitcher
 } from "./profile-org.js";
 import {
@@ -68,11 +64,29 @@ import {
   updateStarUI
 } from "./feedback.js";
 
+const VALID_TRAINEE_VIEWS = ["catalog", "active", "history", "profile"];
+const VIEW_PARAM_TO_DOM = {
+  catalog: "viewCatalog",
+  active: "viewActive",
+  history: "viewHistory",
+  profile: "viewProfile"
+};
+const DOM_TO_VIEW_PARAM = {
+  viewCatalog: "catalog",
+  viewActive: "active",
+  viewHistory: "history",
+  viewProfile: "profile"
+};
+
+let shellNavHandle = null;
+let historyHandle = null;
+let currentTraineeParam = "catalog";
+
 applyI18n();
-// Preserve unsaved profile/feedback form values across VI <-> EN toggles
 onLangChange(() => {
   applyI18n();
   renderPdadminPreviewBanner();
+  if (shellNavHandle) shellNavHandle.refresh();
 });
 
 const urlParams = new URLSearchParams(window.location.search);
@@ -85,30 +99,91 @@ if (urlParams.get("oauth_error")) {
   }, 300);
 }
 
+function getTraineeNavItems() {
+  return [
+    { id: "home", labelKey: "common.home", icon: "fas fa-home", href: "/" },
+    { id: "catalog", labelKey: "trainee.nav.catalog", icon: "fas fa-book-open", domId: "navCatalog" },
+    { id: "active", labelKey: "trainee.nav.active", icon: "fas fa-calendar-check", domId: "navActive" },
+    { id: "history", labelKey: "trainee.nav.history", icon: "fas fa-history", domId: "navHistory" },
+    { id: "profile", labelKey: "trainee.nav.profile", icon: "fas fa-user-cog", domId: "navProfile" }
+  ];
+}
+
+function mountTraineeShell() {
+  const navEl = document.getElementById("traineeShellNav");
+  if (!navEl) return;
+
+  if (!historyHandle) {
+    historyHandle = bindPortalHistory({
+      param: "view",
+      defaultView: "catalog",
+      validViews: VALID_TRAINEE_VIEWS,
+      onViewChange: (view) => {
+        const domId = VIEW_PARAM_TO_DOM[view] || "viewCatalog";
+        applyTraineeView(domId, { skipHistory: true });
+      }
+    });
+  }
+
+  if (!shellNavHandle) {
+    shellNavHandle = renderPortalNav(navEl, {
+      items: getTraineeNavItems(),
+      activeId: currentTraineeParam,
+      onNavigate: (itemId) => {
+        if (state.cachedProfile?.isNew && itemId !== "profile") return;
+        const domId = VIEW_PARAM_TO_DOM[itemId] || "viewCatalog";
+        applyTraineeView(domId, { skipHistory: false });
+      }
+    });
+  }
+}
+
 function revealTraineeShell() {
   document.documentElement.classList.remove("auth-checking");
   document.getElementById("viewLogin")?.classList.remove("active");
-  const nav = document.getElementById("mainNav");
-  if (nav) nav.style.display = "flex";
+  mountTraineeShell();
+  const navEl = document.getElementById("traineeShellNav");
+  if (navEl) navEl.classList.remove("hidden");
   renderPdadminPreviewBanner();
 }
 
-function switchView(id, el, { skipLoad = false } = {}) {
+function applyTraineeView(id, { skipLoad = false, skipHistory = false } = {}) {
+  const viewParam = DOM_TO_VIEW_PARAM[id];
+  if (viewParam) {
+    currentTraineeParam = viewParam;
+    shellNavHandle?.setActive?.(viewParam);
+    if (!skipHistory) historyHandle?.navigate?.(viewParam);
+  }
+
   document.querySelectorAll(".view-pane").forEach((v) => v.classList.remove("active"));
   document.getElementById(id)?.classList.add("active");
-  if (el) {
-    document.querySelectorAll(".nav-link").forEach((n) => n.classList.remove("active"));
-    el.classList.add("active");
-  }
+
   if (id === "viewCatalog" && !skipLoad) loadCatalog();
   if (id === "viewHistory") loadHistory();
   if (id === "viewActive") loadActiveSections();
+  if (id === "viewProfile") {
+    const profileEl = document.getElementById("viewProfile");
+    if (profileEl) mountTraineeProfileView(profileEl, state.cachedProfile);
+  }
 }
+
+function switchView(id, _el, opts = {}) {
+  applyTraineeView(id, opts);
+}
+
+document.addEventListener("pd:shell:navigate", (e) => {
+  if (e.detail?.view === "profile") {
+    e.preventDefault();
+    applyTraineeView("viewProfile", { skipHistory: false });
+    setTimeout(() => focusTraineeProfilePin(), 60);
+  }
+});
 
 function initApp() {
   const urlActionParams = new URLSearchParams(window.location.search);
   const deepAction = String(urlActionParams.get("action") || "").trim().toLowerCase();
   const deepSectionId = String(urlActionParams.get("sectionId") || "").trim();
+  const deepView = String(urlActionParams.get("view") || "").trim();
 
   showLoader(true);
   callAction("getTraineeProfile", [state.userEmail], {
@@ -118,25 +193,15 @@ function initApp() {
         localStorage.setItem("pdc_name", p.fullName);
         if (window.initUserMenu) window.initUserMenu();
       }
-      fillProfile();
 
-      const pinSection = document.getElementById("pinChangeSection");
       if (p.isNew) {
         showLoader(false);
         revealTraineeShell();
-        document.getElementById("navItems")?.classList.add("d-none");
-        document.getElementById("profileNotice")?.classList.remove("d-none");
-        pinSection?.classList.add("d-none");
-        switchView("viewProfile");
-        toggleProfile(true);
+        document.getElementById("traineeShellNav")?.classList.add("hidden");
+        applyTraineeView("viewProfile", { skipHistory: true });
         callAction("preWarmOrgCache", [], { onSuccess: () => {}, onFailure: () => {} });
         return;
       }
-
-      document.getElementById("navItems")?.classList.remove("d-none");
-      document.getElementById("profileNotice")?.classList.add("d-none");
-      pinSection?.classList.remove("d-none");
-      toggleProfile(false);
 
       if (deepAction === "checkin") {
         handleUniversalCheckinAction({ deferReveal: true });
@@ -148,21 +213,15 @@ function initApp() {
       if (deepAction === "feedback" && deepSectionId) {
         showActiveSectionDetails(deepSectionId);
         setTimeout(() => viewActiveForms(deepSectionId), 250);
-      } else if (state.targetView === "profile") {
+      } else if (VALID_TRAINEE_VIEWS.includes(deepView)) {
         state.targetView = "";
-        switchView("viewProfile", document.getElementById("navProfile"));
-      } else if (state.targetView === "history") {
+        applyTraineeView(VIEW_PARAM_TO_DOM[deepView], { skipHistory: true });
+      } else if (state.targetView && VALID_TRAINEE_VIEWS.includes(state.targetView)) {
+        const nextView = state.targetView;
         state.targetView = "";
-        switchView("viewHistory", document.getElementById("navHistory"));
-      } else if (state.targetView === "active") {
-        state.targetView = "";
-        switchView("viewActive", document.getElementById("navActive"));
+        applyTraineeView(VIEW_PARAM_TO_DOM[nextView], { skipHistory: true });
       } else {
-        const activeEl = document.querySelector(".view-pane.active");
-        const activeViewId = activeEl ? activeEl.id : "viewLogin";
-        if (activeViewId === "viewLogin" || activeViewId === "viewProfile") {
-          switchView("viewCatalog", document.getElementById("navCatalog"));
-        }
+        applyTraineeView("viewCatalog", { skipHistory: true });
       }
     },
     onFailure: (err) => {
@@ -172,9 +231,8 @@ function initApp() {
         t("trainee.err.load_profile_failed") + (err.message || String(err)),
         t("common.error")
       );
-      switchView("viewLogin");
-      const nav = document.getElementById("mainNav");
-      if (nav) nav.style.display = "none";
+      applyTraineeView("viewLogin", { skipHistory: true });
+      document.getElementById("traineeShellNav")?.classList.add("hidden");
     }
   });
 }
@@ -186,8 +244,7 @@ configureCheckinCallbacks({ switchView, revealShell: revealTraineeShell });
 bindDataActions(document, {
   "switch-view": (el) => {
     const viewId = el.dataset.view;
-    const navEl = el.dataset.nav ? document.getElementById(el.dataset.nav) : el;
-    if (viewId) switchView(viewId, navEl);
+    if (viewId) switchView(viewId);
   },
   "login-step1": (el) => handleLoginStep1(el),
   "show-pin-entry": () => showPinEntry(),
@@ -198,9 +255,6 @@ bindDataActions(document, {
   "submit-otp": (el) => submitOTP(el, initApp),
   "resend-otp": () => resendOTP(),
   "process-pin-first": () => processPinFirst(initApp),
-  "update-pin": () => updatePin(),
-  "toggle-profile": (el) => toggleProfile(el.dataset.edit === "true"),
-  "cancel-profile": () => cancelProfileEdit(),
   "open-registration": (el) => openRegistrationConfirm(el.dataset.sectionId),
   "finalize-registration": (el) => finalizeRegistration(el.dataset.sectionId),
   "back-catalog": () => goBackToCatalog(),
@@ -238,8 +292,6 @@ bindDataActions(document, {
 });
 
 bindDigitsOnly(document);
-bindProfSchoolHandler();
-bindProfileFormSubmit();
 
 async function bootTraineeApp() {
   try {
@@ -253,7 +305,6 @@ async function bootTraineeApp() {
       localStorage.setItem("userEmail", state.userEmail);
       if (Array.isArray(me.roles)) localStorage.setItem("userRoles", JSON.stringify(me.roles));
       initApp();
-      initOrgSearch("profOrg");
       return;
     }
   } catch (_) {}

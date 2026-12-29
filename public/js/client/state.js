@@ -97,29 +97,19 @@ export function showAlert(msg, title) {
 }
 
 export function updateClientPortalTitle(isEiuVal) {
-  const titleEl = document.querySelector(".pd-page-title h2");
-  if (!titleEl) return;
   const key =
     isEiuVal === true
       ? "client.title_staff"
       : isEiuVal === false
         ? "client.title_industry"
         : "client.title_fallback";
-  titleEl.setAttribute("data-i18n", key);
-  titleEl.textContent = t(key);
+  document.title = t(key);
 }
 
 export function showPane(id) {
   document.querySelectorAll(".view-pane").forEach((v) => v.classList.remove("active"));
   const target = document.getElementById(id);
   if (target) target.classList.add("active");
-}
-
-export function setActiveTab(activeId) {
-  ["navTrainees", "navInquiry", "navCorporate", "navPersonal"].forEach((id) => {
-    const el = document.getElementById(id);
-    if (el) el.classList.toggle("active", id === activeId);
-  });
 }
 
 export const clientApi = createApiClient({

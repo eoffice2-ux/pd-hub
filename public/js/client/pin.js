@@ -223,26 +223,6 @@ export async function processPinFirst(onLoginSuccess) {
   }
 }
 
-export async function updatePin() {
-  const pin = document.getElementById("changePinInput")?.value.trim() || "";
-  if (!/^\d{4}$/.test(pin)) {
-    showAlert(t("common.pin_4_digits"), t("common.notice"));
-    return;
-  }
-
-  showLoader(true);
-  try {
-    await clientApi.post("/api/auth/set-pin", { pin });
-    showLoader(false);
-    showAlert(t("common.pin_updated"), t("common.success"));
-    const input = document.getElementById("changePinInput");
-    if (input) input.value = "";
-  } catch (err) {
-    showLoader(false);
-    showAlert(err.message, t("common.error"));
-  }
-}
-
 export function backToStep1() {
   document.getElementById("loginStepChoice").style.display = "none";
   document.getElementById("loginStepPIN").style.display = "none";

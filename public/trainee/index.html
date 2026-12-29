@@ -81,57 +81,8 @@
       <p class="mt-3 fw-bold text-primary" data-i18n="common.please_wait">Vui lòng chờ...</p>
     </div>
 
-    <nav id="mainNav" class="pd-local-tabs" style="display: none">
-      <div class="container pd-app-nav-inner">
-        <div class="pd-page-title me-auto d-none d-md-block">
-          <h2 data-i18n="trainee.title">Cổng Học viên</h2>
-          <span class="text-muted small" data-i18n="trainee.subtitle">Trung tâm Phát triển Chuyên môn</span>
-        </div>
-        <div id="navItems" class="navbar-nav pd-app-tabs">
-          <a class="nav-link fw-bold" href="/" style="cursor: pointer"
-            ><i class="fas fa-home me-2"></i><span data-i18n="common.home">Trang chủ</span></a
-          >
-          <a
-            id="navCatalog"
-            class="nav-link fw-bold"
-            style="cursor: pointer"
-            data-action="switch-view"
-            data-view="viewCatalog"
-            data-nav="navCatalog"
-            ><i class="fas fa-book-open me-2"></i><span data-i18n="trainee.nav.catalog">Khóa học</span></a
-          >
-          <a
-            id="navActive"
-            class="nav-link fw-bold"
-            style="cursor: pointer"
-            data-action="switch-view"
-            data-view="viewActive"
-            data-nav="navActive"
-            ><i class="fas fa-calendar-check me-2"></i><span data-i18n="trainee.nav.active">Đang học</span></a
-          >
-          <a
-            id="navHistory"
-            class="nav-link fw-bold"
-            style="cursor: pointer"
-            data-action="switch-view"
-            data-view="viewHistory"
-            data-nav="navHistory"
-            ><i class="fas fa-history me-2"></i><span data-i18n="trainee.nav.history">Lịch sử</span></a
-          >
-          <a
-            id="navProfile"
-            class="nav-link fw-bold"
-            style="cursor: pointer"
-            data-action="switch-view"
-            data-view="viewProfile"
-            data-nav="navProfile"
-            ><i class="fas fa-user-cog me-2"></i><span data-i18n="trainee.nav.profile">Hồ sơ</span></a
-          >
-        </div>
-      </div>
-    </nav>
-
     <main class="container pb-5">
+      <div id="traineeShellNav" class="hidden"></div>
       <div
         id="viewLogin"
         class="view-pane active pd-oce-hero"
@@ -389,17 +340,27 @@
       </div>
 
       <div id="viewCatalog" class="view-pane">
-        <h5 class="fw-bold mb-4" data-i18n="trainee.catalog.title">
-          Khóa học đang mở
-        </h5>
-        <div id="catalogList" class="row g-4"></div>
+        <article class="pd-main-card">
+          <div class="pd-main-card-header">
+            <div class="pd-main-card-heading">
+              <h1 class="pd-main-card-title" data-i18n="trainee.catalog.title">Khóa học đang mở</h1>
+              <p class="pd-main-card-subtitle" data-i18n="trainee.subtitle">Trung tâm Phát triển Chuyên môn</p>
+            </div>
+          </div>
+          <div id="catalogList" class="row g-4"></div>
+        </article>
       </div>
 
       <div id="viewActive" class="view-pane">
-        <h5 class="fw-bold mb-4" data-i18n="trainee.active.title">
-          Lớp học của tôi
-        </h5>
-        <div id="activeList" class="row g-4"></div>
+        <article class="pd-main-card">
+          <div class="pd-main-card-header">
+            <div class="pd-main-card-heading">
+              <h1 class="pd-main-card-title" data-i18n="trainee.active.title">Lớp học của tôi</h1>
+              <p class="pd-main-card-subtitle" data-i18n="trainee.subtitle">Trung tâm Phát triển Chuyên môn</p>
+            </div>
+          </div>
+          <div id="activeList" class="row g-4"></div>
+        </article>
       </div>
 
       <div id="viewActiveDetail" class="view-pane">
@@ -409,213 +370,19 @@
         ></div>
       </div>
 
-      <div id="viewProfile" class="view-pane">
-        <div
-          class="card p-4 mx-auto shadow-sm"
-          style="max-width: 500px; border-radius: 12px"
-        >
-          <h5 class="fw-bold mb-3 text-primary">
-            <span data-i18n="trainee.profile.title">Hồ sơ học viên</span>
-          </h5>
-          <div id="profileNotice" class="alert alert-primary border-0 shadow-sm d-none mb-3" style="background: #eef4ff; border-radius: 12px;">
-            <div class="d-flex gap-3 align-items-start">
-              <i class="fas fa-graduation-cap fa-2x text-primary flex-shrink-0 mt-1"></i>
-              <div style="font-size: 0.88rem; line-height: 1.45;">
-                <strong class="text-primary d-block mb-1">Chào mừng bạn đến với PD Hub!</strong>
-                Vui lòng hoàn tất thông tin cá nhân và đơn vị công tác để kích hoạt tài khoản và nhận chứng chỉ sau khóa học.
-                <div class="text-muted small mt-1" style="font-size: 11px;">Please complete your profile and organization to access course catalog and certificates.</div>
-              </div>
+      <div id="viewProfile" class="view-pane"></div>
+
+      <div id="viewHistory" class="view-pane">
+        <article class="pd-main-card">
+          <div class="pd-main-card-header">
+            <div class="pd-main-card-heading">
+              <h1 class="pd-main-card-title" data-i18n="trainee.history.title">Lịch sử học tập</h1>
+              <p class="pd-main-card-subtitle" data-i18n="trainee.subtitle">Trung tâm Phát triển Chuyên môn</p>
             </div>
           </div>
-          <form id="profileForm">
-            <div class="col-md-12 mb-3">
-              <label class="small fw-bold text-muted">Email Address</label>
-              <input
-                type="email"
-                id="profEmail"
-                class="form-control bg-light"
-                disabled
-              />
-            </div>
-            <label class="small fw-bold"
-              >Full Name <span class="text-danger">*</span></label
-            >
-            <input
-              type="text"
-              name="fullName"
-              class="form-control mb-1"
-              disabled
-              required
-            />
-            <small
-              class="text-muted d-block mb-2 fst-italic"
-              style="font-size: 11px"
-              >Please note that your name will appear exactly as provided on the
-              issued certificate.</small
-            >
-            <label class="small fw-bold"
-              >Gender <span class="text-danger">*</span></label
-            >
-            <select name="gender" class="form-select mb-2" disabled required>
-              <option value="">Select...</option>
-              <option value="Male">Male</option>
-              <option value="Female">Female</option>
-            </select>
-
-            <label class="small fw-bold"
-              >Phone <span class="text-danger">*</span></label
-            >
-            <input
-              type="tel"
-              name="phone"
-              class="form-control mb-2"
-              pattern="[0-9]*"
-              inputmode="numeric"
-              data-digits-only
-              disabled
-              required
-            />
-
-            <div class="d-flex justify-content-between align-items-center mb-1">
-              <label class="small fw-bold mb-0">Organization <span class="text-danger">*</span></label>
-              <span id="profOrgStatusPill" class="d-none" style="font-size: 11px; padding: 2px 8px; border-radius: 6px; font-weight: 600;"></span>
-            </div>
-            <small
-              class="text-muted d-block mb-2 fst-italic"
-              style="font-size: 11px"
-              >Vui lòng gõ và chọn tổ chức từ danh sách gợi ý / Please type and select organization from the dropdown list.</small
-            >
-            <div class="search-container mb-2">
-              <input type="hidden" id="profOrgId" name="organizationId" />
-              <input
-                type="text"
-                id="profOrg"
-                class="form-control"
-                autocomplete="off"
-                disabled
-                placeholder="Search company..."
-                required
-              />
-              <div id="profOrgResults" class="search-results shadow-sm"></div>
-            </div>
-            <div id="profOrgHint" class="text-warning-emphasis small d-none mb-3" style="font-size: 11px;">
-              <i class="fas fa-info-circle text-warning me-1"></i> Đang nhập tên tự do. Nhấn chọn từ gợi ý hoặc hệ thống sẽ hỗ trợ bạn xác nhận khi bấm Lưu.
-            </div>
-
-            <label class="small fw-bold"
-              >Position <span class="text-danger">*</span></label
-            ><input
-              type="text"
-              name="position"
-              class="form-control mb-3"
-              disabled
-              required
-            />
-
-            <!-- Field 1: Always rendered; label + control adapt by user type -->
-            <div id="field1Group" style="display: none">
-              <!-- EIU variant: School / Department dropdown -->
-              <div id="field1Eiu" style="display: none">
-                <label class="small fw-bold">
-                  School / Department <span class="text-danger">*</span>
-                </label>
-                <select
-                  id="profSchool"
-                  name="school"
-                  class="form-select mb-2"
-                  disabled
-                >
-                  <option value="">Select School / Department...</option>
-                </select>
-              </div>
-
-              <!-- Non-EIU variant: Department free text -->
-              <div id="field1NonEiu" style="display: none">
-                <label class="small fw-bold">Department</label>
-                <input
-                  type="text"
-                  id="profDeptText"
-                  name="departmentText"
-                  class="form-control mb-2"
-                  disabled
-                  placeholder="e.g. Marketing, Engineering, HR..."
-                />
-              </div>
-            </div>
-
-            <!-- Field 2: EIU only — Concentration / Major (cascading) -->
-            <div id="field2Eiu" style="display: none">
-              <label class="small fw-bold">
-                Concentration / Major
-                <span class="text-danger" id="deptAsterisk">*</span>
-              </label>
-              <select
-                id="profDepartment"
-                name="department"
-                class="form-select mb-3"
-                disabled
-              >
-                <option value="">Select Concentration / Major...</option>
-              </select>
-            </div>
-
-            <div id="profileActions">
-              <button
-                type="button"
-                id="editBtn"
-                class="btn btn-outline-primary w-100"
-                data-action="toggle-profile"
-                data-edit="true"
-              >
-                Edit Details
-              </button>
-              <div id="saveActions" class="d-none mt-2">
-                <button
-                  type="submit"
-                  id="saveBtn"
-                  class="btn btn-success w-75 me-1"
-                >
-                  Save Changes
-                </button>
-                <button
-                  type="button"
-                  id="cancelBtn"
-                  class="btn btn-light border w-20"
-                  data-action="cancel-profile"
-                >
-                  Cancel
-                </button>
-              </div>
-
-              <div id="pinChangeSection">
-                <hr />
-                <div class="mt-3">
-                  <label class="small fw-bold">Change PIN (4 Digits)</label>
-                  <div class="input-group">
-                    <input
-                      type="password"
-                      id="changePinInput"
-                      class="form-control pin-box"
-                      maxlength="4"
-                      placeholder="****"
-                      inputmode="numeric"
-                    />
-                    <button
-                      class="btn btn-outline-secondary"
-                      type="button"
-                      data-action="update-pin"
-                    >
-                      Update PIN
-                    </button>
-                  </div>
-                </div>
-              </div>
-            </div>
-          </form>
-        </div>
+          <div id="historyList"></div>
+        </article>
       </div>
-
-      <div id="viewHistory" class="view-pane"><div id="historyList"></div></div>
       <div id="viewHistoryDetail" class="view-pane">
         <div
           id="historyDetailsContainer"

@@ -10,8 +10,7 @@ import {
   callAction,
   showLoader,
   showLoading,
-  showAlert,
-  notifyToast
+  showAlert
 } from "./state.js";
 
 let otpTimerInterval = null;
@@ -280,28 +279,6 @@ export function submitPin(onAuthenticated) {
       showLoading(false);
       showAlert(
         t("trainee.err.verify_pin_failed") + (err.message || String(err)),
-        t("common.error")
-      );
-    }
-  });
-}
-
-export function updatePin() {
-  const input = document.getElementById("changePinInput");
-  const pin = input?.value || "";
-  if (pin.length !== 4 || isNaN(pin)) {
-    showAlert(t("common.pin_4_digits"), t("common.notice"));
-    return;
-  }
-
-  callAction("setTraineePin", [state.userEmail, pin], {
-    onSuccess: () => {
-      notifyToast(t("common.pin_updated"), "success");
-      if (input) input.value = "";
-    },
-    onFailure: (err) => {
-      showAlert(
-        t("trainee.err.save_pin_failed") + (err.message || String(err)),
         t("common.error")
       );
     }

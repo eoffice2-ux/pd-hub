@@ -279,6 +279,7 @@ export function updatePendingOrgsBadge(count) {
   if (!badge) return;
   const n = Number(count || 0);
   badge.innerText = String(n);
+  badge.hidden = n <= 0;
   badge.classList.toggle("hidden", n <= 0);
 }
 

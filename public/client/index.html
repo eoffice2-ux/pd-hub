@@ -79,49 +79,9 @@
       <p class="mt-3 fw-bold text-primary" data-i18n="common.please_wait">Vui lòng chờ...</p>
     </div>
 
-    <nav id="mainNav" class="pd-local-tabs" style="display: none">
-      <div class="container pd-app-nav-inner">
-        <div class="pd-page-title me-auto d-none d-md-block">
-          <h2 data-i18n="client.title">Cổng Doanh nghiệp</h2>
-          <span class="text-muted small" data-i18n="client.subtitle">Trung tâm Phát triển Chuyên môn</span>
-        </div>
-        <div id="navItems" class="navbar-nav pd-app-tabs">
-          <a class="nav-link fw-bold" href="/" style="cursor: pointer"
-            ><i class="fas fa-home me-2"></i><span data-i18n="common.home">Trang chủ</span></a
-          >
-          <a
-            class="nav-link active fw-bold"
-            id="navTrainees"
-            style="cursor: pointer"
-            data-action="tab-trainees"
-            ><i class="fas fa-user-graduate me-2"></i><span data-i18n="client.nav.trainees">Học viên</span></a
-          >
-          <a
-            class="nav-link fw-bold"
-            id="navInquiry"
-            style="cursor: pointer"
-            data-action="tab-inquiry"
-            ><i class="fas fa-clipboard-list me-2"></i><span data-i18n="client.nav.inquiries">Yêu cầu</span></a
-          >
-          <a
-            class="nav-link fw-bold"
-            id="navCorporate"
-            style="cursor: pointer"
-            data-action="tab-corporate"
-            ><i class="fas fa-building me-2"></i><span data-i18n="client.nav.corporate">Doanh nghiệp</span></a
-          >
-          <a
-            class="nav-link fw-bold"
-            id="navPersonal"
-            style="cursor: pointer"
-            data-action="tab-personal"
-            ><i class="fas fa-user-cog me-2"></i><span data-i18n="client.nav.personal">Cá nhân</span></a
-          >
-        </div>
-      </div>
-    </nav>
-
     <main class="container pb-5">
+      <div id="clientShellNav" class="hidden"></div>
+
       <div
         id="viewLogin"
         class="view-pane active pd-oce-hero"
@@ -381,24 +341,24 @@
         </div>
       </div>
 
-      <!-- VIEW TRAINEES (NEW) -->
+      <!-- VIEW TRAINEES -->
       <div id="viewTrainees" class="view-pane">
-        <div class="card p-4 mx-auto shadow-sm" style="max-width: 1200px; border-radius: 16px; border: none">
-          <div class="d-flex flex-wrap justify-content-between align-items-center border-bottom pb-3 mb-4 gap-3">
-            <div>
-              <h4 class="fw-bold text-primary mb-1">
-                <i class="fas fa-user-graduate me-2"></i>Danh Sách Học Viên & Hồ Sơ Đào Tạo
-              </h4>
-              <p class="text-muted small mb-0" id="traineesSubtitle">
-                Trainee Profiles, Course Enrollments & Attendance Progress
+        <article class="pd-main-card">
+          <div class="pd-main-card-header">
+            <div class="pd-main-card-heading">
+              <h1 class="pd-main-card-title">
+                <i class="fas fa-user-graduate me-2"></i><span data-i18n="client.trainees.title">Danh sách Học viên & Hồ sơ Đào tạo</span>
+              </h1>
+              <p class="pd-main-card-subtitle mb-0" id="traineesSubtitle">
+                Quản lý học viên, tỷ lệ điểm danh và khảo sát
               </p>
             </div>
-            <div class="d-flex gap-2 align-items-center">
-              <button class="btn btn-outline-secondary btn-sm" data-action="load-trainees">
-                <i class="fas fa-sync-alt me-1"></i> <span data-i18n="client.trainees.refresh">Làm mới</span>
+            <div class="pd-main-card-actions">
+              <button type="button" class="pd-btn pd-btn-outline pd-btn-sm" data-action="load-trainees">
+                <i class="fas fa-sync-alt"></i><span data-i18n="client.trainees.refresh">Làm mới</span>
               </button>
-              <button class="btn btn-primary btn-sm fw-bold shadow-sm" data-action="export-trainees">
-                <i class="fas fa-file-csv me-1"></i> <span data-i18n="client.trainees.export">Xuất CSV</span>
+              <button type="button" class="pd-btn pd-btn-secondary pd-btn-sm" data-action="export-trainees">
+                <i class="fas fa-file-csv"></i><span data-i18n="client.trainees.export">Xuất CSV</span>
               </button>
             </div>
           </div>
@@ -482,44 +442,40 @@
           <div id="traineesTableContainer" class="table-responsive">
             <div class="text-center p-4">
               <div class="spinner-border text-primary" role="status"></div>
-              <p class="mt-2 text-muted">Đang tải danh sách học viên...</p>
+              <p class="mt-2 text-muted" data-i18n="client.trainees.loading">Đang tải danh sách học viên...</p>
             </div>
           </div>
-        </div>
+        </article>
       </div>
 
       <div id="viewInquiryList" class="view-pane">
-        <div
-          class="card p-4 mx-auto shadow"
-          style="max-width: 900px; border-radius: 16px; border: none"
-        >
-          <h4 class="fw-bold text-primary mb-3">
-            <i class="fas fa-tasks me-2"></i>Quản lý nhu cầu đào tạo /
-            <span class="en">Training Inquiries</span>
-          </h4>
-          <p class="text-muted small mb-4">
-            Danh sách các yêu cầu đào tạo của Quý doanh nghiệp. Vui lòng chọn
-            một yêu cầu đang mở (New/In Progress) để bổ sung thông tin.
-          </p>
+        <article class="pd-main-card" style="max-width: 960px; margin: 0 auto">
+          <div class="pd-main-card-header">
+            <div class="pd-main-card-heading">
+              <h1 class="pd-main-card-title">
+                <i class="fas fa-tasks me-2"></i><span data-i18n="client.inquiry.list_title">Quản lý nhu cầu đào tạo</span>
+              </h1>
+              <p class="pd-main-card-subtitle" data-i18n="client.inquiry.list_subtitle">
+                Danh sách các yêu cầu đào tạo của doanh nghiệp. Chọn một yêu cầu đang mở để bổ sung thông tin.
+              </p>
+            </div>
+          </div>
 
           <div id="inquiryListContainer" class="list-group"></div>
-        </div>
+        </article>
       </div>
 
       <div id="viewInquiryDetail" class="view-pane">
-        <div
-          class="card p-5 mx-auto shadow"
-          style="max-width: 900px; border-radius: 16px; border: none"
-        >
-          <div
-            class="d-flex justify-content-between align-items-center border-bottom pb-3 mb-4"
-          >
-            <h4 class="fw-bold text-primary mb-0">
-              <i class="fas fa-edit me-2"></i>Chi tiết Yêu cầu / Inquiry Details
-            </h4>
-            <span id="inqStatusBadge" class="badge bg-secondary fs-6"
-              >Status</span
-            >
+        <article class="pd-main-card" style="max-width: 960px; margin: 0 auto">
+          <div class="pd-main-card-header">
+            <div class="pd-main-card-heading">
+              <h1 class="pd-main-card-title">
+                <i class="fas fa-edit me-2"></i><span data-i18n="client.inquiry.details_title">Chi tiết Yêu cầu</span>
+              </h1>
+            </div>
+            <div class="pd-main-card-actions">
+              <span id="inqStatusBadge" class="badge bg-secondary fs-6">Status</span>
+            </div>
           </div>
 
           <form id="inquiryForm">
@@ -752,33 +708,28 @@
               </button>
             </div>
           </form>
-        </div>
+        </article>
       </div>
 
       <div id="viewCorporate" class="view-pane">
-        <div
-          class="card p-5 mx-auto shadow"
-          style="max-width: 850px; border-radius: 16px; border: none"
-        >
-          <div
-            class="d-flex justify-content-between align-items-center mb-4 border-bottom pb-3"
-          >
-            <div>
-              <h4 class="fw-bold text-primary mb-0">
-                <i class="fas fa-building me-2"></i>Hồ sơ doanh nghiệp /
-                <span class="en">Corporate Profile</span>
-              </h4>
-              <small class="text-muted italic" id="profileEmailLabel"
-                >Corporate Profile Summary</small
-              >
+        <article class="pd-main-card" style="max-width: 900px; margin: 0 auto">
+          <div class="pd-main-card-header">
+            <div class="pd-main-card-heading">
+              <h1 class="pd-main-card-title">
+                <i class="fas fa-building me-2"></i><span data-i18n="client.corp.title">Hồ sơ doanh nghiệp</span>
+              </h1>
+              <p class="pd-main-card-subtitle" id="profileEmailLabel">Corporate Profile Summary</p>
             </div>
-            <button
-              id="editBtn"
-              data-action="toggle-edit-profile" data-edit="true"
-              class="btn btn-outline-primary shadow-sm"
-            >
-              <i class="fas fa-edit me-1"></i> Edit
-            </button>
+            <div class="pd-main-card-actions">
+              <button
+                type="button"
+                id="editBtn"
+                data-action="toggle-edit-profile" data-edit="true"
+                class="pd-btn pd-btn-outline pd-btn-sm"
+              >
+                <i class="fas fa-edit"></i><span data-i18n="client.corp.edit">Chỉnh sửa</span>
+              </button>
+            </div>
           </div>
 
           <div id="profileSummary">
@@ -953,64 +904,10 @@
               </button>
             </div>
           </form>
-        </div>
+        </article>
       </div>
 
-      <div id="viewPersonal" class="view-pane">
-        <div
-          class="card p-5 mx-auto shadow"
-          style="max-width: 850px; border-radius: 16px; border: none"
-        >
-          <div
-            class="d-flex justify-content-between align-items-center mb-4 border-bottom pb-3"
-          >
-            <div>
-              <h4 class="fw-bold text-primary mb-0">
-                <i class="fas fa-user-cog me-2"></i>Cấu hình cá nhân /
-                <span class="en">Personal Security</span>
-              </h4>
-              <small class="text-muted italic" id="personalEmailLabel"
-                >Manage your personal credentials</small
-              >
-            </div>
-          </div>
-
-          <div
-            class="card p-4 shadow-sm border"
-            id="pinChangeSection"
-            style="border-radius: 16px; border: none; background-color: #ffffff"
-          >
-            <h5 class="fw-bold text-primary mb-3">Change PIN</h5>
-            <p class="small text-muted">
-              Vui lòng nhập mã PIN mới gồm 4 chữ số.
-            </p>
-            <div class="row align-items-center g-3">
-              <div class="col-sm-8 col-12">
-                <input
-                  type="password"
-                  id="changePinInput"
-                  class="form-control text-center pin-box"
-                  placeholder="New 4-digit PIN"
-                  maxlength="4"
-                  style="
-                    letter-spacing: 10px;
-                    font-size: 1.2rem;
-                    background-color: #f8f9fa;
-                  "
-                />
-              </div>
-              <div class="col-sm-4 col-12">
-                <button
-                  class="btn btn-primary w-100 py-2 fw-bold"
-                  data-action="update-pin"
-                >
-                  Save PIN
-                </button>
-              </div>
-            </div>
-          </div>
-        </div>
-      </div>
+      <div id="viewPersonal" class="view-pane"></div>
     </main>
 
     <div
