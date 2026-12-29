@@ -4,6 +4,8 @@
  * #setupPinModal lifecycle, profile toggle & change PIN (R-12).
  */
 
+import { escapeHtml } from "/js/shared/dom.js";
+import { t } from "/js/shared/i18n.js";
 import { getSessionMe } from "/js/shared/auth-session.js";
 import { mountExistingModal, closeModalByElement } from "/js/shared/ui/modal-engine.js";
 import {
@@ -379,11 +381,11 @@ export function toggleReportProfile() {
   const profileVisible = !document.getElementById("reportProfile")?.classList.contains("hidden");
   if (profileVisible) {
     showPane("reportApp");
-    if (btn) btn.innerText = "Profile";
+    if (btn) btn.innerHTML = `<i class="fas fa-user-cog me-2"></i><span data-i18n="common.profile">${escapeHtml(t("common.profile"))}</span>`;
     document.title = "Báo cáo Lớp học · PD Hub";
   } else {
     showPane("reportProfile");
-    if (btn) btn.innerText = "Back to Reports";
+    if (btn) btn.innerHTML = `<i class="fas fa-arrow-left me-2"></i><span data-i18n="report.profile.back">${escapeHtml(t("report.profile.back"))}</span>`;
     document.title = "Admin Profile · PD Hub";
     const emailEl = document.getElementById("profileEmail");
     const roleEl = document.getElementById("profileRole");

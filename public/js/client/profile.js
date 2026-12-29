@@ -108,8 +108,14 @@ export async function loadProfileData() {
   }
 }
 
+let isSubmittingProfile = false;
+
 export async function handleProfileFormSubmit(event) {
   event.preventDefault();
+  if (isSubmittingProfile) return;
+  isSubmittingProfile = true;
+  const submitBtn = event.target?.querySelector?.('button[type="submit"]');
+  if (submitBtn) submitBtn.disabled = true;
   showLoader(true);
 
   const formData = new FormData(event.target);
@@ -123,6 +129,14 @@ export async function handleProfileFormSubmit(event) {
     loadProfileData();
   } catch (err) {
     showLoader(false);
-    showAlert(t("common.update_error") + err.message, t("common.system_error"));
+    const title = err?.status === 409
+      ? t("common.notice")
+      : (err?.status >= 400 && err?.status < 500)
+        ? t("client.err.error")
+        : t("common.system_error");
+    showAlert(t("common.update_error") + err.message, title);
+  } finally {
+    isSubmittingProfile = false;
+    if (submitBtn) submitBtn.disabled = false;
   }
 }

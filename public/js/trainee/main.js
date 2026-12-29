@@ -93,14 +93,14 @@ function revealTraineeShell() {
   renderPdadminPreviewBanner();
 }
 
-function switchView(id, el) {
+function switchView(id, el, { skipLoad = false } = {}) {
   document.querySelectorAll(".view-pane").forEach((v) => v.classList.remove("active"));
   document.getElementById(id)?.classList.add("active");
   if (el) {
     document.querySelectorAll(".nav-link").forEach((n) => n.classList.remove("active"));
     el.classList.add("active");
   }
-  if (id === "viewCatalog") loadCatalog();
+  if (id === "viewCatalog" && !skipLoad) loadCatalog();
   if (id === "viewHistory") loadHistory();
   if (id === "viewActive") loadActiveSections();
 }

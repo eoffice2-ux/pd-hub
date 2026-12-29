@@ -20,6 +20,7 @@ export const URL_TARGET_INQUIRY =
 
 export const state = {
   loggedInEmail: "",
+  pendingTargetInquiry: URL_TARGET_INQUIRY,
   clientIsEiu: null,
   currentInquiries: [],
   cachedTraineesPayload: null,
@@ -27,6 +28,20 @@ export const state = {
   sessionExpiredAlertShown: false,
   otpTimerInterval: null
 };
+
+export function consumeTargetInquiry() {
+  const id = String(state.pendingTargetInquiry || "").trim();
+  if (!id) return "";
+  state.pendingTargetInquiry = "";
+  try {
+    const url = new URL(window.location.href);
+    ["inquiryId", "inquiryid", "targetInquiryId", "inquiry", "id"].forEach((k) => url.searchParams.delete(k));
+    const qs = url.searchParams.toString();
+    const clean = url.pathname + (qs ? `?${qs}` : "") + url.hash;
+    window.history.replaceState({}, document.title, clean);
+  } catch (_) {}
+  return id;
+}
 
 export function getSessionToken() {
   return localStorage.getItem("pdhub_session_token") || "";

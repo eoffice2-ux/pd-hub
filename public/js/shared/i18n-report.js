@@ -93,7 +93,8 @@ registerTranslations({
     "report.fb.round": "Đợt khảo sát:",
     "report.fb.show_email": "Hiện email học viên",
     "report.fb.print": "In báo cáo",
-    "report.fb.refresh": "Tải lại khảo sát"
+    "report.fb.refresh": "Tải lại khảo sát",
+    "report.profile.back": "Quay lại Báo cáo"
   },
   en: {
     "report.title": "Classroom Management",
@@ -187,6 +188,7 @@ registerTranslations({
     "report.fb.round": "Round:",
     "report.fb.show_email": "Show email",
     "report.fb.print": "Print",
-    "report.fb.refresh": "Refresh"
+    "report.fb.refresh": "Refresh",
+    "report.profile.back": "Back to Reports"
   }
 });

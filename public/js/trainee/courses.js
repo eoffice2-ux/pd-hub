@@ -18,13 +18,14 @@ import {
 } from "./state.js";
 
 let switchViewRef = null;
+const inFlightRegistrations = new Set();
 
 export function setCoursesViewSwitcher(fn) {
   switchViewRef = fn;
 }
 
-function goView(viewId, navEl) {
-  if (typeof switchViewRef === "function") switchViewRef(viewId, navEl);
+function goView(viewId, navEl, opts) {
+  if (typeof switchViewRef === "function") switchViewRef(viewId, navEl, opts);
 }
 
 export function renderCatalog(data) {
@@ -44,6 +45,9 @@ export function renderCatalog(data) {
 
     const ovReg = ovGet(`pdc_ov_reg_${s.id}`);
     if (ovReg) {
+      if (!s.isRegistered && Number(s.maxParticipants) > 0) {
+        s.currentCount = Number(s.currentCount || 0) + 1;
+      }
       s.status = "Registered";
       s.isRegistered = true;
     }
@@ -247,6 +251,15 @@ export function rollbackRegistration(sectionId, errorMsg) {
 }
 
 export function finalizeRegistration(sectionId) {
+  if (inFlightRegistrations.has(sectionId)) return;
+  inFlightRegistrations.add(sectionId);
+  const confirmBtn = document.querySelector('[data-action="finalize-registration"]');
+  if (confirmBtn) confirmBtn.disabled = true;
+  const release = () => {
+    inFlightRegistrations.delete(sectionId);
+    if (confirmBtn) confirmBtn.disabled = false;
+  };
+
   ovSet(`pdc_ov_reg_${sectionId}`);
 
   const card = document.getElementById(`catalog-card-${sectionId}`);
@@ -277,10 +290,11 @@ export function finalizeRegistration(sectionId) {
   }
 
   notifyToast(t("trainee.msg.reg_requested"), "info");
-  goView("viewCatalog", document.getElementById("navCatalog"));
+  goView("viewCatalog", document.getElementById("navCatalog"), { skipLoad: true });
 
   callAction("handleRegistration", [{ email: state.userEmail, sectionId }], {
     onSuccess: (res) => {
+      release();
       const status = typeof res === "object" && res !== null ? res.status : res;
       const message = typeof res === "object" && res !== null ? res.message : null;
 
@@ -301,6 +315,7 @@ export function finalizeRegistration(sectionId) {
       }
     },
     onFailure: (err) => {
+      release();
       rollbackRegistration(sectionId, err.message || t("trainee.err.reg_network_failed"));
     }
   });

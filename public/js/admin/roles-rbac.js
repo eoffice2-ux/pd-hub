@@ -555,7 +555,7 @@ export async function loadRbacPolicy() {
           return `<td style="padding:10px 12px;text-align:center;"><input type="checkbox" class="rbac-toggle" data-role="${role}" data-key="${item.key}" ${checked} aria-label="${role} ${item.key}" /></td>`;
         })
         .join("");
-      return `<tr style="border-bottom:1px solid #e2e8f0;"><td style="padding:10px 12px;"><div style="font-weight:600;color:#0f172a;">${escapeHtml(t(item.i18nKey))}</div><div class="small muted"><code>${escapeHtml(item.key)}</code></div></td><td style="padding:10px 12px;text-align:center;"><span class="pill" style="background:#dcfce7;color:#166534;">${escapeHtml(t("admin.rbac.always_on"))}</span></td>${cells}</tr>`;
+      return `<tr style="border-bottom:1px solid #e2e8f0;"><td style="padding:10px 12px;"><div style="font-weight:600;color:#0f172a;" data-i18n="${escapeHtml(item.i18nKey)}">${escapeHtml(t(item.i18nKey))}</div><div class="small muted"><code>${escapeHtml(item.key)}</code></div></td><td style="padding:10px 12px;text-align:center;"><span class="pill" style="background:#dcfce7;color:#166534;" data-i18n="admin.rbac.always_on">${escapeHtml(t("admin.rbac.always_on"))}</span></td>${cells}</tr>`;
     }).join("");
   } catch (err) {
     if (msg) {

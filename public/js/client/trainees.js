@@ -185,7 +185,7 @@ export function filterTraineesTable() {
     if (schoolFilter && item.schoolName !== schoolFilter) return false;
     if (attendanceFilter === "enrolled" && item.totalCourses === 0) return false;
     if (attendanceFilter === "perfect" && (item.attendance.pct === null || item.attendance.pct < 100)) return false;
-    if (attendanceFilter === "incomplete" && item.totalCourses > 0 && item.attendance.pct === 100) return false;
+    if (attendanceFilter === "incomplete" && (item.totalCourses === 0 || item.attendance.pct === 100)) return false;
     if (search) {
       const fields = [item.fullName, item.email, item.phone, item.position, item.schoolName, item.departmentName];
       return fields.some((f) => String(f || "").toLowerCase().includes(search));

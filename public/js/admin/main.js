@@ -156,13 +156,10 @@ configurePinCallbacks({
   }
 });
 
-// Preserve unsaved form inputs across VI <-> EN toggles
+// Preserve unsaved form inputs & dirty RBAC checkboxes across VI <-> EN toggles
 onLangChange(() => {
   applyI18n();
   if (state.lastStatus) render(state.lastStatus);
-  if (document.getElementById("panelRbac")?.classList.contains("active")) {
-    loadRbacPolicy();
-  }
 });
 
 bindDataActions(document, {

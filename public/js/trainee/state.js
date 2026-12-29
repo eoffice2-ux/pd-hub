@@ -149,7 +149,7 @@ export function showAlert(msg, title) {
 
 export function notifyToast(msg, type = "success") {
   const variant = type === "error" ? "danger" : type === "warning" ? "warning" : type === "info" ? "info" : "success";
-  layerToast(String(msg || ""), { type: variant, duration: 3000 });
+  layerToast(String(msg || ""), { type: variant, durationMs: 3000 });
 }
 
 export function renderPdadminPreviewBanner() {
@@ -161,7 +161,7 @@ export function renderPdadminPreviewBanner() {
   banner.id = "pdadminPreviewBanner";
   banner.className =
     "alert alert-info py-2 px-3 small mb-3 border-info d-flex align-items-center gap-2";
-  banner.innerHTML = `<i class="fas fa-eye"></i><span>${escapeHtml(t("trainee.pdadmin_banner"))}</span>`;
+  banner.innerHTML = `<i class="fas fa-eye"></i><span data-i18n="trainee.pdadmin_banner">${escapeHtml(t("trainee.pdadmin_banner"))}</span>`;
   nav.parentNode.insertBefore(banner, nav.nextSibling);
 }
 
@@ -196,7 +196,11 @@ export const traineeApi = createApiClient({
   },
   mapError: (err) => {
     if (err?.code === "PDADMIN_PREVIEW_READONLY") {
-      return new Error(t("trainee.err.pdadmin_readonly"));
+      const mapped = new Error(t("trainee.err.pdadmin_readonly"));
+      mapped.code = err.code;
+      mapped.status = err.status;
+      mapped.payload = err.payload;
+      return mapped;
     }
     const payloadMsg = err?.payload?.message || err?.payload?.error;
     if (payloadMsg && payloadMsg !== err.message) {

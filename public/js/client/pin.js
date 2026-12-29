@@ -8,7 +8,6 @@ import { mountExistingModal, closeTopModal } from "/js/shared/ui/modal-engine.js
 import {
   state,
   clientApi,
-  getSessionToken,
   setSession,
   showLoader,
   showAlert
@@ -211,10 +210,6 @@ export async function processPinFirst(onLoginSuccess) {
     showAlert(t("common.pin_4_digits"), t("common.notice"));
     return;
   }
-  if (!getSessionToken()) {
-    showAlert(t("common.session_expired"), t("common.error"));
-    return;
-  }
 
   showLoader(true);
   try {
@@ -232,10 +227,6 @@ export async function updatePin() {
   const pin = document.getElementById("changePinInput")?.value.trim() || "";
   if (!/^\d{4}$/.test(pin)) {
     showAlert(t("common.pin_4_digits"), t("common.notice"));
-    return;
-  }
-  if (!getSessionToken()) {
-    showAlert(t("common.session_expired"), t("common.error"));
     return;
   }
 

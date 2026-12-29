@@ -516,6 +516,10 @@ pre {
     width: 100%;
     text-align: center;
   }
+  main button.primary,
+  button.primary {
+    min-height: 44px;
+  }
   table button,
   td button,
   .close-btn,

@@ -2012,6 +2012,254 @@ async function runPhase08bTier2(browser) {
   return passed;
 }
 
+async function runPhase08cTier2(browser) {
+  console.log(`\n=== Tier 2 Phase 08c Portal UX Hardening (${BASE_URL}) ===`);
+  let passed = 0;
+
+  async function runCase(name, opts, fn) {
+    const ctx = await browser.newContext(opts);
+    const page = await ctx.newPage();
+    try {
+      await fn(page);
+      passed++;
+      console.log(`✅ ${name}`);
+    } finally {
+      await ctx.close();
+    }
+  }
+
+  const clientMe = { authenticated: true, email: "client.08c@acme.vn", roles: ["client"], permissions: {}, clientContext: { isEiu: false } };
+  const mockInq = [{
+    "inquiry id": "INQ-1",
+    "topic interest": "AI Workshop",
+    "bd incharge": "PD Team",
+    "inquiry status": "IN PROGRESS",
+    "main objectives of training": "Learn practical AI workflows",
+    "targeted trainee profile": "Engineers and leads",
+    "targeted trainee qty": "25",
+    "language perfer": "English",
+    "online_offline": "Offline",
+    "venue": "Eastern International University",
+    "desired training timeline": "Q1 2027, weekends",
+    "estimated duration": "2 days",
+    "client representative name": "Nguyen Van B",
+    "client representative email": "client.08c@acme.vn",
+    "client representative postition": "Director",
+    "client representative phone number": "0901234567"
+  }];
+  const mockProf = {
+    "client name vn": "Cong ty ACME",
+    "client name en": "ACME Corp",
+    "client address vn": "Binh Duong",
+    "client address en": "Binh Duong",
+    "tax code": "1234567890",
+    "client phone number": "0274123456",
+    "representative name vn": "Nguyen Van B",
+    "representative name en": "Nguyen Van B",
+    "representative position vn": "Giam doc",
+    "representative position en": "Director",
+    "client updater email": "client.08c@acme.vn"
+  };
+
+  // 08c-1: Cookie-only client session submits PIN update without localStorage token
+  await runCase("08c-1: Client cookie-only session submits POST /api/auth/set-pin (200)", { viewport: { width: 1440, height: 900 } }, async (page) => {
+    let pinPosted = 0;
+    await page.route("**/api/**", async (route) => {
+      const u = new URL(route.request().url());
+      if (u.pathname === "/api/auth/me") return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(clientMe) });
+      if (u.pathname === "/api/client/trainees") return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ success: true, data: { clientInfo: { isEiu: false }, summary: {}, trainees: [] } }) });
+      if (u.pathname === "/api/auth/set-pin") {
+        pinPosted++;
+        return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ success: true }) });
+      }
+      return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ success: true, data: [] }) });
+    });
+    await page.goto(`${BASE_URL}/client/`, { waitUntil: "networkidle" });
+    await page.evaluate(() => localStorage.removeItem("pdhub_session_token"));
+    await page.click("#navPersonal");
+    await page.fill("#changePinInput", "5678");
+    await page.click('[data-action="update-pin"]');
+    await page.waitForSelector("#customAlertModal.show");
+    assert.equal(pinPosted, 1, "Cookie-only client must submit POST /api/auth/set-pin");
+    assert.equal(await page.inputValue("#changePinInput"), "");
+  });
+
+  // 08c-2: /client/?inquiry=INQ-1 deep-link escape (clears query param, Cancel & tab return to list)
+  await runCase("08c-2: Client ?inquiry=INQ-1 deep-link clears URL and exits cleanly to list", { viewport: { width: 1440, height: 900 } }, async (page) => {
+    await page.route("**/api/**", async (route) => {
+      const u = new URL(route.request().url());
+      if (u.pathname === "/api/auth/me") return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(clientMe) });
+      if (u.pathname === "/api/client/inquiries") return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ success: true, data: mockInq }) });
+      if (u.pathname === "/api/client/inquiry/update") return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ success: true }) });
+      return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ success: true, data: [] }) });
+    });
+    await page.goto(`${BASE_URL}/client/?inquiry=INQ-1`, { waitUntil: "networkidle" });
+    await page.waitForSelector("#viewInquiryDetail.active");
+    const searchAfterOpen = await page.evaluate(() => window.location.search);
+    assert.equal(searchAfterOpen.includes("inquiry="), false, "?inquiry= must be cleared after initial consume");
+    await page.click('#viewInquiryDetail button[data-action="tab-inquiry"]');
+    await page.waitForSelector("#viewInquiryList.active");
+    const detailStillActive = await page.evaluate(() => document.getElementById("viewInquiryDetail")?.classList.contains("active"));
+    assert.equal(detailStillActive, false, "Cancel must return to #viewInquiryList, not re-open INQ-1");
+  });
+
+  // 08c-3: Client double-submit lock on Profile & Inquiry
+  await runCase("08c-3: Client double-click fires strictly 1 POST on Profile & Inquiry", { viewport: { width: 1440, height: 900 } }, async (page) => {
+    let profPosts = 0;
+    let inqPosts = 0;
+    await page.route("**/api/**", async (route) => {
+      const u = new URL(route.request().url());
+      if (u.pathname === "/api/auth/me") return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(clientMe) });
+      if (u.pathname === "/api/client/profile") return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ success: true, data: mockProf }) });
+      if (u.pathname === "/api/client/inquiries") return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ success: true, data: mockInq }) });
+      if (u.pathname === "/api/client/profile/update") {
+        profPosts++;
+        await new Promise((r) => setTimeout(r, 250));
+        return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ success: true }) });
+      }
+      if (u.pathname === "/api/client/inquiry/update") {
+        inqPosts++;
+        await new Promise((r) => setTimeout(r, 250));
+        return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ success: true }) });
+      }
+      return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ success: true, data: [] }) });
+    });
+    await page.goto(`${BASE_URL}/client/`, { waitUntil: "networkidle" });
+    await page.click("#navCorporate");
+    await page.waitForSelector("#editBtn");
+    await page.click("#editBtn");
+    await page.check("#agreementCheckbox");
+    await page.evaluate(() => {
+      const btn = document.querySelector('#profileForm button[type="submit"]');
+      btn.click();
+      btn.click();
+    });
+    await page.waitForSelector("#customAlertModal.show");
+    assert.equal(profPosts, 1, `Expected 1 profile POST on double-click, got ${profPosts}`);
+    await page.keyboard.press("Escape");
+    await page.waitForTimeout(80);
+
+    await page.click("#navInquiry");
+    await page.waitForSelector('[data-action="open-inquiry"]');
+    await page.click('[data-action="open-inquiry"]');
+    await page.waitForSelector("#viewInquiryDetail.active");
+    await page.evaluate(() => {
+      const btn = document.querySelector('#inquiryForm button[type="submit"]');
+      btn.click();
+      btn.click();
+    });
+    await page.waitForSelector("#customAlertModal.show");
+    assert.equal(inqPosts, 1, `Expected 1 inquiry POST on double-click, got ${inqPosts}`);
+  });
+
+  // 08c-4: Trainee double-click lock + optimistic capacity preserved (not clobbered) + Section Full rollback
+  await runCase("08c-4: Trainee double-click lock + optimistic capacity preserved", { viewport: { width: 1440, height: 900 } }, async (page) => {
+    let regPosts = 0;
+    let regOutcome = { status: "Success", message: "OK" };
+    await page.route("**/api/**", async (route) => {
+      const u = new URL(route.request().url());
+      if (u.pathname === "/api/auth/me") return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ authenticated: true, email: "tr08c@gmail.com", roles: ["trainee"], permissions: {} }) });
+      if (u.pathname === "/api/trainee/profile") return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ success: true, data: { fullName: "QA", organization: "ACME", organizationId: "O1", isNew: false } }) });
+      if (u.pathname === "/api/trainee/sections") return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ success: true, data: [{ id: "SEC-08C", name: "Opt Course", date: "28/12/2026", venue: "EIU", status: "Open for registration", maxParticipants: 10, currentCount: 5, isRegistered: false }] }) });
+      if (u.pathname === "/api/trainee/section/details") return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ success: true, data: { sectionId: "SEC-08C", nameEn: "Opt Course", date: "28/12/2026", venue: "EIU", status: "Open for registration" } }) });
+      if (u.pathname === "/api/trainee/register") {
+        regPosts++;
+        await new Promise((r) => setTimeout(r, 250));
+        return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ success: true, ...regOutcome }) });
+      }
+      return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ success: true, data: [] }) });
+    });
+    await page.goto(`${BASE_URL}/trainee/`, { waitUntil: "networkidle" });
+    await page.click('[data-action="open-registration"]');
+    await page.waitForSelector('[data-action="finalize-registration"]');
+    await page.evaluate(() => {
+      const btn = document.querySelector('[data-action="finalize-registration"]');
+      btn.click();
+      btn.click();
+    });
+    await page.waitForSelector("#viewCatalog.active");
+    assert.equal((await page.textContent("#catalog-capacity-text-SEC-08C"))?.trim(), "6 / 10", "Optimistic capacity must jump to 6 / 10 immediately");
+    await page.waitForTimeout(350);
+    assert.equal(regPosts, 1, `Expected 1 registration POST on double-click, got ${regPosts}`);
+    assert.equal((await page.textContent("#catalog-capacity-text-SEC-08C"))?.trim(), "6 / 10", "Capacity must stay 6 / 10 after 200 Success");
+  });
+
+  // 08c-5: Trainee PDADMIN_PREVIEW_READONLY .code preserved + banner VI<->EN + disambig X close
+  await runCase("08c-5: Trainee pdadmin preview readonly alert, banner i18n, disambig X button", { viewport: { width: 1440, height: 900 } }, async (page) => {
+    await page.route("**/api/**", async (route) => {
+      const u = new URL(route.request().url());
+      if (u.pathname === "/api/auth/me") return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ authenticated: true, email: "pd.preview@gmail.com", roles: ["pdadmin"], permissions: {} }) });
+      if (u.pathname === "/api/trainee/profile") return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ success: true, data: { fullName: "PD Preview", phone: "0901234567", gender: "Female", organization: "ACME", organizationId: "O1", position: "Staff", traineeType: "Industry", department: "PD", isNew: false } }) });
+      if (u.pathname === "/api/trainee/profile/update") return route.fulfill({ status: 403, contentType: "application/json", body: JSON.stringify({ success: false, code: "PDADMIN_PREVIEW_READONLY", error: "Readonly" }) });
+      return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ success: true, data: [] }) });
+    });
+    await page.goto(`${BASE_URL}/trainee/?view=profile`, { waitUntil: "networkidle" });
+    await page.waitForSelector("#pdadminPreviewBanner span[data-i18n]");
+    const viBanner = await page.textContent("#pdadminPreviewBanner span");
+    await page.click('#pdLangToggle [data-lang="en"]');
+    const enBanner = await page.textContent("#pdadminPreviewBanner span");
+    assert.notEqual(viBanner, enBanner, "PDAdmin preview banner must re-translate on VI -> EN");
+
+    await page.click("#editBtn");
+    await page.click("#saveBtn");
+    await page.waitForSelector("#customAlertModal.show");
+    const alertTitle = (await page.textContent("#customAlertTitle"))?.trim();
+    assert.equal(alertTitle, "Notice", `Expected Notice title for PDADMIN_PREVIEW_READONLY, got ${alertTitle}`);
+    await page.keyboard.press("Escape");
+
+    const hasCloseX = await page.evaluate(() => Boolean(document.querySelector("#orgDisambiguationModal .btn-close")));
+    assert.equal(hasCloseX, true, "#orgDisambiguationModal must have a header X close button");
+  });
+
+  // 08c-6: Admin VI<->EN preserves dirty RBAC checkboxes & #message + 3 primary CTAs >=44px on 375x812
+  await runCase("08c-6: Admin VI<->EN preserves RBAC & #message + 3 primary CTAs >=44px", { viewport: { width: 375, height: 812 } }, async (page) => {
+    const superMe = { authenticated: true, email: "superadmin.uat@eiu.edu.vn", roles: ["super_user", "admin"], canAccessAdmin: true, permissions: {} };
+    await page.route("**/api/**", async (route) => {
+      const u = new URL(route.request().url());
+      if (u.pathname === "/api/auth/me") return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(superMe) });
+      if (u.pathname === "/api/admin/status") return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ success: true, data: { checkedAt: "2026-12-28T18:30:00Z", summary: { ok: true } } }) });
+      if (u.pathname === "/api/admin/rbac") return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ success: true, data: { policy: { pdadmin: { classroom_view_export: true }, report_viewer: { classroom_view_export: true }, client: { classroom_view_export: false } } } }) });
+      return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ success: true, data: [] }) });
+    });
+    await page.goto(`${BASE_URL}/admin/`, { waitUntil: "networkidle" });
+    await page.waitForSelector("#message");
+    const msgBefore = (await page.textContent("#message"))?.trim();
+    await page.click("#tabRbac");
+    await page.waitForSelector(".rbac-toggle");
+    const firstToggle = page.locator(".rbac-toggle").first();
+    const initialChecked = await firstToggle.isChecked();
+    await firstToggle.click();
+    await page.click('#pdLangToggle [data-lang="en"]');
+    await page.click('#pdLangToggle [data-lang="vi"]');
+    assert.equal(await firstToggle.isChecked(), !initialChecked, "VI<->EN must preserve unsaved RBAC checkbox state");
+    assert.equal((await page.textContent("#message"))?.trim(), msgBefore, "VI<->EN must not overwrite dynamic #message");
+
+    // Check 3 primary CTAs styled & >= 44px on mobile 375x812
+    await page.click("#tabRoles");
+    const assignBtn = await page.evaluate(() => {
+      const el = document.querySelector('[data-action="assign-roles"]');
+      return { hasPrimary: el?.classList.contains("primary"), h: Math.round(el?.getBoundingClientRect().height || 0), bg: el ? getComputedStyle(el).backgroundColor : "" };
+    });
+    assert.ok(assignBtn.hasPrimary && assignBtn.h >= 44, `assign-roles invalid: ${JSON.stringify(assignBtn)}`);
+
+    await page.click("#tabOauth");
+    const oauthBtn = await page.evaluate(() => {
+      const el = document.querySelector('[data-action="save-oauth"]');
+      return { hasPrimary: el?.classList.contains("primary"), h: Math.round(el?.getBoundingClientRect().height || 0), bg: el ? getComputedStyle(el).backgroundColor : "" };
+    });
+    assert.ok(oauthBtn.hasPrimary && oauthBtn.h >= 44, `save-oauth invalid: ${JSON.stringify(oauthBtn)}`);
+
+    await page.click("#profileBtn");
+    const pinBtn = await page.evaluate(() => {
+      const el = document.querySelector('[data-action="update-admin-pin"]');
+      return { hasPrimary: el?.classList.contains("primary"), h: Math.round(el?.getBoundingClientRect().height || 0), bg: el ? getComputedStyle(el).backgroundColor : "" };
+    });
+    assert.ok(pinBtn.hasPrimary && pinBtn.h >= 44, `update-admin-pin invalid: ${JSON.stringify(pinBtn)}`);
+  });
+
+  return passed;
+}
+
 async function main() {
   const browser = await launchBrowser();
   try {
@@ -2021,7 +2269,8 @@ async function main() {
     const adminPassed = await runAdminTier2(browser);
     const reportPassed = await runReportTier2(browser);
     const p08bPassed = await runPhase08bTier2(browser);
-    console.log(`\nTier 2 Result: ${homePassed + clientPassed + traineePassed + adminPassed + reportPassed + p08bPassed} passed, 0 failed (0 real DB writes).`);
+    const p08cPassed = await runPhase08cTier2(browser);
+    console.log(`\nTier 2 Result: ${homePassed + clientPassed + traineePassed + adminPassed + reportPassed + p08bPassed + p08cPassed} passed, 0 failed (0 real DB writes).`);
   } finally {
     await browser.close();
   }

@@ -137,6 +137,7 @@ export function showLogin(text, cls) {
 export function showMessage(text, cls) {
   const el = document.getElementById("message");
   if (!el) return;
+  el.removeAttribute("data-i18n");
   el.className = "empty " + (cls || "");
   el.innerText = text;
 }

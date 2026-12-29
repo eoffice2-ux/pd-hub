@@ -7,12 +7,14 @@ import { escapeHtml } from "/js/shared/dom.js";
 import { t } from "/js/shared/i18n.js";
 import {
   state,
-  URL_TARGET_INQUIRY,
+  consumeTargetInquiry,
   clientApi,
   showLoader,
   showAlert,
   showPane
 } from "./state.js";
+
+let isSubmittingInquiry = false;
 
 export function renderInquiryList(inquiries) {
   const container = document.getElementById("inquiryListContainer");
@@ -69,9 +71,10 @@ export async function loadInquiryData() {
     state.currentInquiries = inquiries;
     renderInquiryList(inquiries);
 
-    if (URL_TARGET_INQUIRY && URL_TARGET_INQUIRY.trim() !== "") {
+    const targetId = consumeTargetInquiry();
+    if (targetId) {
       const target = inquiries.find(
-        (i) => String(i["inquiry id"]).trim() === URL_TARGET_INQUIRY.trim()
+        (i) => String(i["inquiry id"]).trim() === targetId
       );
       if (target) openInquiryDetail(target["inquiry id"]);
     }
@@ -154,6 +157,10 @@ export function openInquiryDetail(id) {
 
 export async function submitInquiryForm(event, onSuccess) {
   event.preventDefault();
+  if (isSubmittingInquiry) return;
+  isSubmittingInquiry = true;
+  const submitBtn = event.target?.querySelector?.('button[type="submit"]');
+  if (submitBtn) submitBtn.disabled = true;
   showLoader(true);
 
   const formData = new FormData(event.target);
@@ -181,6 +188,9 @@ export async function submitInquiryForm(event, onSuccess) {
     showLoader(false);
     // Keep user on form with unsaved edits intact on 400/409
     showAlert(err.message, t("client.err.error"));
+  } finally {
+    isSubmittingInquiry = false;
+    if (submitBtn) submitBtn.disabled = false;
   }
 }
 

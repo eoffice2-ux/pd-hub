@@ -195,26 +195,6 @@ async function bootClientApp() {
     }
   } catch (_) {}
 
-  localStorage.removeItem("pdhub_session_token");
-  const savedEmail = localStorage.getItem("pdhub_session_email");
-  const savedTime = localStorage.getItem("pdhub_session_time");
-  const savedToken = localStorage.getItem("pdhub_session_token");
-  const savedExpiresAt = localStorage.getItem("pdhub_session_expires_at");
-
-  if (savedEmail && savedTime && savedToken) {
-    const diffHours = (Date.now() - parseInt(savedTime, 10)) / (1000 * 60 * 60);
-    const isTokenExpired = savedExpiresAt && new Date(savedExpiresAt).getTime() <= Date.now();
-    if (diffHours < 8 && !isTokenExpired) {
-      state.loggedInEmail = savedEmail;
-      const emailInput = document.getElementById("emailInput");
-      if (emailInput) emailInput.value = savedEmail;
-      document.documentElement.classList.remove("auth-checking");
-      onLoginSuccess();
-      return;
-    }
-    clearSession();
-  }
-
   window.location.replace("/?next=" + encodeURIComponent(window.location.pathname + window.location.search));
 }
 
