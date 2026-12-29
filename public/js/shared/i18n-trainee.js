@@ -94,7 +94,8 @@ registerTranslations({
     "trainee.msg.reg_confirmed": "Đăng ký thành công!",
     "trainee.msg.already_registered": "Bạn đã đăng ký lớp này trước đó.",
     "trainee.msg.checkin_success": "Điểm danh thành công!",
-    "trainee.msg.feedback_success": "Gửi khảo sát thành công!"
+    "trainee.msg.feedback_success": "Gửi khảo sát thành công!",
+    "trainee.empty.no_courses": "Chưa có khóa học nào đang mở đăng ký."
   },
   en: {
     "trainee.title": "Trainee Portal",
@@ -189,6 +190,7 @@ registerTranslations({
     "trainee.msg.reg_confirmed": "Registration confirmed!",
     "trainee.msg.already_registered": "Already registered.",
     "trainee.msg.checkin_success": "Check-in successful!",
-    "trainee.msg.feedback_success": "Feedback submitted successfully!"
+    "trainee.msg.feedback_success": "Feedback submitted successfully!",
+    "trainee.empty.no_courses": "No courses available at this time."
   }
 });

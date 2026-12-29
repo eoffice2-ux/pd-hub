@@ -66,6 +66,7 @@ const SHARED_DICT = {
     "switcher.report": "Quản lý Lớp học",
     "switcher.admin": "Quản trị Hệ thống",
     "switcher.profile": "Hồ sơ cá nhân",
+    "switcher.security_pin": "Đổi mã PIN / Bảo mật",
     "switcher.history": "Lịch sử học tập",
     "switcher.logout": "Đăng xuất"
   },
@@ -128,6 +129,7 @@ const SHARED_DICT = {
     "switcher.report": "Classroom Management",
     "switcher.admin": "Admin Panel",
     "switcher.profile": "Profile",
+    "switcher.security_pin": "Change PIN / Security",
     "switcher.history": "History",
     "switcher.logout": "Logout"
   }

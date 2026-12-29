@@ -1,7 +1,7 @@
 import { jsonResponse, requireAdminOrDebug, requireAdminSession } from "../../_lib/security.js";
 import { getUserRole } from "../../_lib/user-roles.js";
 import { listPendingOrgs, updatePendingOrg, listAllUsedTraineeOrgs, batchReassignTraineesOrganization } from "../../_lib/repos/pending-org-repo.js";
-import { queryPostgres } from "../../_lib/postgres.js";
+import { searchOrganizationsPsql } from "../../_lib/repos/organization-repo.js";
 import { appendAppLog } from "../../_lib/app-logs.js";
 
 async function verifyAdminAuth(request, env) {
@@ -29,23 +29,16 @@ export async function onRequestGet(context) {
   const view = String(url.searchParams.get("view") || "").toLowerCase().trim();
   const searchOce = String(url.searchParams.get("search_oce") || "").trim();
 
-  // Search official companies in oce_industry_list for autocomplete
+  // Search official companies in oce_industry_list for autocomplete (shared bilingual accent-insensitive)
   if (searchOce) {
     try {
-      const q = `%${searchOce.toLowerCase()}%`;
-      const res = await queryPostgres(env, `
-        SELECT 
-          "company_id"::text AS company_id,
-          "company_name_VN"::text AS company_name_vn,
-          "company_name_GB"::text AS company_name_en
-        FROM public.oce_industry_list
-        WHERE "company_id"::text ILIKE $1
-           OR "company_name_VN"::text ILIKE $1
-           OR "company_name_GB"::text ILIKE $1
-        ORDER BY "company_name_VN" ASC
-        LIMIT 25
-      `, [q]);
-      return jsonResponse({ success: true, count: res.rows?.length || 0, data: res.rows || [] });
+      const items = await searchOrganizationsPsql(env, searchOce, { limit: 25 });
+      const data = items.map((r) => ({
+        company_id: r.id,
+        company_name_vn: r.name_vn || "",
+        company_name_en: r.name_gb || ""
+      }));
+      return jsonResponse({ success: true, count: data.length, data });
     } catch (err) {
       return jsonResponse({ success: false, error: err.message || String(err) }, 500);
     }

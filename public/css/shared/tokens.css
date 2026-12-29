@@ -130,4 +130,10 @@
   --pd-gold: var(--color-gold);
   --pd-border: var(--border-default);
   --pd-muted: var(--text-muted);
+
+  /* === Bootstrap 5 Primary Theme Mapping (Zero !important) === */
+  --bs-primary: #003087;
+  --bs-primary-rgb: 0, 48, 135;
+  --bs-link-color: #003087;
+  --bs-link-hover-color: #001a4e;
 }

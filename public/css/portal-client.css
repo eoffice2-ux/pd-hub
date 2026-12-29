@@ -215,11 +215,16 @@ small.italic {
     transform: none;
   }
   .modal-dialog {
-    margin: 0.75rem;
+    margin: auto;
   }
-  table {
+  main table:not(.modal table) {
     display: block;
     overflow-x: auto;
+    white-space: nowrap;
+  }
+  .modal .table-responsive table {
+    display: table;
+    width: 100%;
     white-space: nowrap;
   }
 }

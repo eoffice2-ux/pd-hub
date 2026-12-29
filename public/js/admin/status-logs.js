@@ -82,7 +82,7 @@ function component(title, obj) {
 export async function loadStatus(deep, useDebug) {
   state.lastStatusIsDeep = Boolean(deep);
   try {
-    showMessage("Loading admin status...", "");
+    showMessage(t("admin.status.loading_msg"), "");
     const headers = {};
     if (useDebug) {
       const token = (document.getElementById("debugToken")?.value || "").trim();
@@ -94,12 +94,15 @@ export async function loadStatus(deep, useDebug) {
     state.lastStatus = json;
     render(json);
     const timeLabel = formatTime(json.generatedAt || new Date().toISOString()) + " ICT";
-    showMessage("Status loaded at " + timeLabel + (deep ? " (Deep check)" : " (Quick check)"), "ok");
+    state.lastStatusMeta = { time: timeLabel, deep: Boolean(deep) };
+    const modeLabel = deep ? t("admin.status.mode_deep") : t("admin.status.mode_quick");
+    showMessage(t("admin.status.loaded_msg", { time: timeLabel, mode: modeLabel }), "ok");
     document.getElementById("logsEmptyNotice")?.classList.add("hidden");
     if (useDebug && typeof openAdminRef === "function") openAdminRef();
   } catch (err) {
     if (useDebug && err?.status === 401) clearAdminDebugToken();
-    showMessage("Unable to load admin status: " + err.message, "bad");
+    state.lastStatusMeta = null;
+    showMessage(t("admin.status.load_error", { error: err.message }), "bad");
   }
 }
 

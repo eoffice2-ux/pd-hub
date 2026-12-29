@@ -7,7 +7,27 @@
  */
 
 import { escapeHtml } from "../dom.js";
+import { normalizeVnText } from "../text-normalize.js";
 import { getTopModalZIndex } from "./modal-engine.js";
+
+/**
+ * Shared bilingual organization combobox option renderer.
+ * Displays primary name in active UI language + muted secondary language when distinct.
+ */
+export function renderBilingualOrgOption(item, idx, { lang = "vi", showId = false, badgeHtml = "" } = {}) {
+  const vn = String(item?.name_vn || item?.nameVn || item?.company_name_vn || "").trim();
+  const en = String(item?.name_gb || item?.nameEn || item?.name_en || item?.company_name_en || "").trim();
+  const fallback = String(item?.label || item?.name || item?.company_name || "").trim();
+  const id = String(item?.id || item?.company_id || item?.cid || "").trim();
+  const primary = lang === "en" ? (en || vn || fallback || id) : (vn || en || fallback || id);
+  const alt = lang === "en" ? vn : en;
+  const showAlt = Boolean(alt && normalizeVnText(alt) !== normalizeVnText(primary));
+  const idTag = showId && id ? ` <span class="pd-combobox-option-sub">(${escapeHtml(id)})</span>` : "";
+  return `<li class="pd-combobox-option pd-combobox-option--bilingual" role="option" data-idx="${idx}" aria-selected="false">
+    <div class="pd-combobox-option-main"><span>${escapeHtml(primary)}${idTag}</span>${badgeHtml || ""}</div>
+    ${showAlt ? `<div class="pd-combobox-option-sub-lang">${escapeHtml(alt)}</div>` : ""}
+  </li>`;
+}
 
 let comboSeq = 0;
 
@@ -130,8 +150,9 @@ export function createCombobox(inputEl, options = {}) {
       const footerHtml = footerAction(q, currentOptions);
       if (footerHtml) parts.push(footerHtml);
     } else if (q && typeof onNoExactMatch === "function") {
+      const qNorm = normalizeVnText(q);
       const hasExact = currentOptions.some(
-        (it) => String(it?.[labelKey] ?? "").trim().toLowerCase() === q.toLowerCase()
+        (it) => normalizeVnText(it?.[labelKey] ?? "") === qNorm
       );
       if (!hasExact) {
         parts.push(`<li class="pd-combobox-option" role="option" data-footer-action="1">${escapeHtml(q)}</li>`);

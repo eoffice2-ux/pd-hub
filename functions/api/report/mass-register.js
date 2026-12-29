@@ -5,6 +5,7 @@ import { getTraineeProfilePsql, updateTraineeProfileFromUiPsql } from "../../_li
 import { getRegistrationPsql, registerTraineeForSectionPsql } from "../../_lib/repos/registration-repo.js";
 import { sendRegistrationConfirmation } from "../../_lib/registration-mailer.js";
 import { appendAppLog } from "../../_lib/app-logs.js";
+import { normalizeVnText } from "../../_lib/text-normalize.js";
 
 const MAX_BATCH_ROWS = 100;
 
@@ -13,9 +14,9 @@ async function loadOrganizationOptions(env) {
     const res = await queryPostgres(
       env,
       `SELECT
-         "client id"::text AS id,
-         COALESCE(NULLIF(TRIM("client name vn"), ''), NULLIF(TRIM("client name en"), ''), "client id"::text) AS name_vn,
-         COALESCE(NULLIF(TRIM("client name en"), ''), '') AS name_en
+         "company_id"::text AS id,
+         COALESCE(NULLIF(TRIM("company_name_VN"::text), ''), NULLIF(TRIM("company_name_GB"::text), ''), "company_id"::text) AS name_vn,
+         COALESCE(NULLIF(TRIM("company_name_GB"::text), ''), '') AS name_en
        FROM public.oce_industry_list
        ORDER BY name_vn ASC
        LIMIT 1000`,
@@ -50,13 +51,13 @@ function matchOrgFromList(orgOptions, rawOrg, rawOrgId, email) {
     const byId = orgOptions.find((o) => o.id.toLowerCase() === idClean);
     if (byId) return byId;
   }
-  const textClean = String(rawOrg || "").trim().toLowerCase();
-  if (textClean) {
+  const textNorm = normalizeVnText(rawOrg || "");
+  if (textNorm) {
     const exact = orgOptions.find(
       (o) =>
-        o.id.toLowerCase() === textClean ||
-        o.name.toLowerCase() === textClean ||
-        (o.nameEn && o.nameEn.toLowerCase() === textClean)
+        normalizeVnText(o.id) === textNorm ||
+        normalizeVnText(o.name) === textNorm ||
+        (o.nameEn && normalizeVnText(o.nameEn) === textNorm)
     );
     if (exact) return exact;
   }

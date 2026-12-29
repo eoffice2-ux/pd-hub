@@ -22,6 +22,8 @@ import { onRequestPost as logEmailViewPost } from "../functions/api/report/log-e
 import { onRequestPost as registerPendingPost } from "../functions/api/trainee/organizations/register-pending.js";
 import { onRequestPost as traineePinSetPost } from "../functions/api/trainee/pin/set.js";
 import { onRequestPost as adminRbacPost } from "../functions/api/admin/rbac.js";
+import { VN_ACCENTED_FROM, VN_ACCENTED_TO, normalizeVnText as beNormalizeVnText, tokenizeSearchQuery, sqlNormalizeVn } from "../functions/_lib/text-normalize.js";
+import { normalizeVnText as feNormalizeVnText, stripOrgNoiseWordsNormalized } from "../public/js/shared/text-normalize.js";
 
 let passed = 0;
 async function test(name, fn) {
@@ -357,6 +359,57 @@ await test("Phase 08b: self-hosted logo PNG, zero postimg/eager sheetjs, combobo
   assert.ok(!traineeMain.includes('fetch("/api/auth/me"'), "trainee/main.js must use getSessionMe()");
   const switcherSrc = fs.readFileSync("public/portal-switcher.js", "utf8");
   assert.ok(switcherSrc.includes("preserveSessionCache: true"), "portal-switcher.js must preserve unauth cache during boot");
+});
+
+await test("Phase 08d: bilingual text-normalize parity, NFC sqlNormalizeVn, mass-register cols & --bs-primary tokens", () => {
+  // 1. Exact 1:1 translate() character parity
+  assert.equal(VN_ACCENTED_FROM.length, VN_ACCENTED_TO.length, "VN translate strings must have exact 1:1 length parity");
+  assert.ok(VN_ACCENTED_FROM.length >= 67);
+
+  // 2. NFC & NFD Vietnamese normalization + FE/BE 1:1 parity
+  const samples = [
+    ["Đại học Quốc tế Miền Đông", "dai hoc quoc te mien dong"],
+    ["Đại học Quốc tế Miền Đông".normalize("NFD"), "dai hoc quoc te mien dong"],
+    ["Đắk Lắk — Công ty Cổ phần", "dak lak cong ty co phan"],
+    ["Eastern International University", "eastern international university"]
+  ];
+  for (const [input, expected] of samples) {
+    assert.equal(beNormalizeVnText(input), expected, `BE normalize failed for ${input}`);
+    assert.equal(feNormalizeVnText(input), expected, `FE normalize failed for ${input}`);
+  }
+  assert.equal(
+    stripOrgNoiseWordsNormalized("Trường Đại học Quốc tế Miền Đông"),
+    stripOrgNoiseWordsNormalized("dai hoc quoc te mien dong")
+  );
+  assert.deepEqual(tokenizeSearchQuery("Công ty TNHH Đại học Quốc tế Miền Đông"), ["dai", "hoc", "quoc", "te", "mien", "dong"]);
+
+  // 3. sqlNormalizeVn wraps normalize(..., NFC)
+  const sqlExpr = sqlNormalizeVn('p."name"');
+  assert.ok(sqlExpr.includes("normalize(lower(COALESCE(") && sqlExpr.includes("NFC"), "sqlNormalizeVn must wrap normalize(..., NFC)");
+  assert.ok(sqlExpr.includes("translate("), "sqlNormalizeVn must use pure translate()");
+
+  // 4. mass-register.js fixed oce_industry_list column names
+  const mrSrc = fs.readFileSync("functions/api/report/mass-register.js", "utf8");
+  const orgLoaderMatch = mrSrc.match(/async function loadOrganizationOptions[\s\S]*?catch \(err\)/);
+  assert.ok(orgLoaderMatch, "loadOrganizationOptions must exist in mass-register.js");
+  const orgLoaderSql = orgLoaderMatch[0];
+  assert.ok(orgLoaderSql.includes('"company_id"'), "loadOrganizationOptions must query company_id");
+  assert.ok(orgLoaderSql.includes('"company_name_VN"') && orgLoaderSql.includes('"company_name_GB"'), "loadOrganizationOptions must query company_name_VN/GB");
+  assert.ok(!orgLoaderSql.includes('"client id"') && !orgLoaderSql.includes('"client name vn"') && !orgLoaderSql.includes('"client name en"'), "loadOrganizationOptions must not query non-existent oce_industry_list client columns");
+
+  // 5. tokens.css maps --bs-primary to OCE Navy without !important
+  const tokensCss = fs.readFileSync("public/css/shared/tokens.css", "utf8");
+  const tokensNoComments = tokensCss.replace(/\/\*[\s\S]*?\*\//g, "");
+  assert.ok(tokensNoComments.includes("--bs-primary: #003087;"), "tokens.css must define --bs-primary: #003087");
+  assert.ok(tokensNoComments.includes("--bs-primary-rgb: 0, 48, 135;"), "tokens.css must define --bs-primary-rgb");
+  assert.ok(!tokensNoComments.includes("!important"), "tokens.css rules must not use !important");
+
+  // 6. components.css uses align-items: flex-start for mounted Bootstrap modals (no portal override)
+  const compCss = fs.readFileSync("public/css/shared/components.css", "utf8");
+  assert.ok(compCss.includes("align-items: flex-start;"), "components.css must use align-items: flex-start on .modal.pd-modal--open");
+  const rptCss = fs.readFileSync("public/css/portal-report.css", "utf8");
+  const rptModalMatch = rptCss.match(/\.pd-modal-backdrop\s*>\s*\.modal\.pd-modal--open\s*\{[^}]*\}/);
+  assert.ok(!rptModalMatch || !rptModalMatch[0].includes("align-items: center"), "portal-report.css must not override modal alignment back to center");
 });
 
 console.log(`\nResult: ${passed} passed, 0 failed.`);

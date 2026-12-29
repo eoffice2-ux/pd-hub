@@ -1,12 +1,13 @@
 import { jsonResponse, requireTraineeSession } from "../../../_lib/security.js";
 import { getTableSource } from "../../../_lib/data-source.js";
 import { searchOrganizationsPsql, searchPendingOrgsPsql, stripOrgNoiseWords } from "../../../_lib/repos/organization-repo.js";
+import { normalizeVnText } from "../../../_lib/text-normalize.js";
 
 const MOCK_ORGS = [
-  { id: "EIU", name: "Eastern International University" },
-  { id: "ORG-DEMO-001", name: "Vietnam Singapore Industrial Park Joint Venture Company Limited" },
-  { id: "ORG-DEMO-002", name: "Demo Manufacturing Company" },
-  { id: "ORG-DEMO-003", name: "Demo Logistics Vietnam" }
+  { id: "EIU", name: "Eastern International University", name_gb: "Eastern International University", name_vn: "Trường Đại học Quốc tế Miền Đông" },
+  { id: "ORG-DEMO-001", name: "Vietnam Singapore Industrial Park Joint Venture Company Limited", name_gb: "Vietnam Singapore Industrial Park Joint Venture Company Limited", name_vn: "Công ty TNHH Liên doanh Khu công nghiệp Việt Nam - Singapore" },
+  { id: "ORG-DEMO-002", name: "Demo Manufacturing Company", name_gb: "Demo Manufacturing Company", name_vn: "Công ty Sản xuất Demo" },
+  { id: "ORG-DEMO-003", name: "Demo Logistics Vietnam", name_gb: "Demo Logistics Vietnam", name_vn: "Công ty Logistics Demo Việt Nam" }
 ];
 
 export async function onRequestGet(context) {
@@ -61,10 +62,10 @@ async function searchOrganizationsFromPostgres(env, query) {
 }
 
 function searchMockOrganizations(query) {
-  const clean = String(query || "").toLowerCase();
-  const token = stripOrgNoiseWords(query).toLowerCase();
+  const clean = normalizeVnText(query);
+  const token = stripOrgNoiseWords(query);
   return MOCK_ORGS.filter((item) => {
-    const itemName = item.name.toLowerCase();
-    return itemName.includes(clean) || (token.length >= 2 && itemName.includes(token));
+    const blob = normalizeVnText(`${item.id} ${item.name} ${item.name_gb || ""} ${item.name_vn || ""}`);
+    return (clean.length >= 2 && blob.includes(clean)) || (token.length >= 2 && blob.includes(token));
   }).slice(0, 15);
 }

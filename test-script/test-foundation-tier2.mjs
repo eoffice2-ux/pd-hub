@@ -968,6 +968,7 @@ async function runAdminTier2(browser) {
     });
 
     await page.goto(`${BASE_URL}/admin/`, { waitUntil: "networkidle" });
+    await page.click("#tabGroupAccess");
     await page.click("#tabRoles");
     await page.fill("#roleEmail", "new.user@eiu.edu.vn");
     await page.click('#pdLangToggle [data-lang="en"]');
@@ -999,6 +1000,7 @@ async function runAdminTier2(browser) {
     });
 
     await page.goto(`${BASE_URL}/admin/`, { waitUntil: "networkidle" });
+    await page.click("#tabGroupAccess");
     await page.click("#tabRoles");
     await page.waitForSelector('[data-action="edit-user-role"]');
     await page.click('[data-action="edit-user-role"]');
@@ -1030,6 +1032,7 @@ async function runAdminTier2(browser) {
     });
 
     await page.goto(`${BASE_URL}/admin/`, { waitUntil: "networkidle" });
+    await page.click("#tabGroupAccess");
     await page.click("#tabRoles");
     await page.waitForSelector('[data-action="remove-user-role"]');
     await page.click('[data-action="remove-user-role"]');
@@ -1058,6 +1061,7 @@ async function runAdminTier2(browser) {
     });
 
     await page.goto(`${BASE_URL}/admin/`, { waitUntil: "networkidle" });
+    await page.click("#tabGroupAccess");
     await page.click("#tabRbac");
     await page.waitForSelector(".rbac-toggle");
 
@@ -2224,6 +2228,7 @@ async function runPhase08cTier2(browser) {
     await page.goto(`${BASE_URL}/admin/`, { waitUntil: "networkidle" });
     await page.waitForSelector("#message");
     const msgBefore = (await page.textContent("#message"))?.trim();
+    await page.click("#tabGroupAccess");
     await page.click("#tabRbac");
     await page.waitForSelector(".rbac-toggle");
     const firstToggle = page.locator(".rbac-toggle").first();
@@ -2260,6 +2265,271 @@ async function runPhase08cTier2(browser) {
   return passed;
 }
 
+async function runPhase08dTier2(browser) {
+  console.log(`\n=== Tier 2 Phase 08d UAT UX, IA & Bilingual Org Search (${BASE_URL}) ===`);
+  let passed = 0;
+
+  async function runCase(name, opts, fn) {
+    const ctx = await browser.newContext(opts);
+    const page = await ctx.newPage();
+    try {
+      await fn(page);
+      passed++;
+      console.log(`✅ ${name}`);
+    } finally {
+      await ctx.close();
+    }
+  }
+
+  const superMe = {
+    authenticated: true,
+    email: "superadmin.uat@eiu.edu.vn",
+    roles: ["super_user", "admin", "pdadmin", "report_viewer", "client", "trainee"],
+    canAccessAdmin: true,
+    permissions: {
+      classroom_view_export: true,
+      classroom_profile_register: true,
+      classroom_checkin_reminder: true,
+      assign_business_roles: true
+    }
+  };
+
+  // 08d-1: Admin 5-group IA + badge + localized status banner + heading padding + Switcher PIN shortcut
+  await runCase("08d-1: Admin 5-group IA, #pendingOrgsBadge, VI/EN status banner & Switcher PIN", { viewport: { width: 375, height: 812 } }, async (page) => {
+    await page.route("**/api/**", async (route) => {
+      const u = new URL(route.request().url());
+      if (u.pathname === "/api/auth/me") return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(superMe) });
+      if (u.pathname === "/api/admin/status") return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ success: true, generatedAt: "2026-12-28T18:30:00Z", summary: { overall: "ok" }, components: {} }) });
+      if (u.pathname === "/api/admin/pending-orgs") {
+        return route.fulfill({
+          status: 200,
+          contentType: "application/json",
+          body: JSON.stringify({
+            success: true,
+            data: [
+              { pd_id: "pd_1", name: "Co 1", status: "pending", resolved_status: "Unverified", trainee_count: 1, trainees: [] },
+              { pd_id: "pd_2", name: "Co 2", status: "pending", resolved_status: "Unverified", trainee_count: 0, trainees: [] }
+            ]
+          })
+        });
+      }
+      return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ success: true, data: [] }) });
+    });
+    await page.goto(`${BASE_URL}/admin/`, { waitUntil: "networkidle" });
+    await page.waitForSelector("#pendingOrgsBadge:not(.hidden)");
+    const info = await page.evaluate(() => ({
+      hasLegacyNav: Boolean(document.getElementById("adminNavActions")),
+      topTabs: document.querySelectorAll(".admin-nav > button.tab").length,
+      badge: document.getElementById("pendingOrgsBadge")?.textContent?.trim(),
+      padTop: parseFloat(getComputedStyle(document.getElementById("adminTopNav")).paddingTop || "0"),
+      msgVi: document.getElementById("message")?.textContent?.trim()
+    }));
+    assert.equal(info.hasLegacyNav, false, "Legacy #adminNavActions bar must be removed");
+    assert.equal(info.topTabs, 5, `Expected 5 top-level Admin groups, got ${info.topTabs}`);
+    assert.equal(info.badge, "2", `Expected #pendingOrgsBadge=2, got ${info.badge}`);
+    assert.ok(info.padTop >= 12, `Expected #adminTopNav paddingTop >= 12px, got ${info.padTop}`);
+    assert.ok(info.msgVi?.includes("Đã tải trạng thái lúc") && info.msgVi?.includes("29/12/2026"), `Expected VI status banner with GMT+7 time, got ${info.msgVi}`);
+
+    // Switch VI -> EN translates status banner while preserving timestamp
+    await page.click('#pdLangToggle [data-lang="en"]');
+    const msgEn = (await page.textContent("#message"))?.trim();
+    assert.ok(msgEn?.includes("Status loaded at") && msgEn?.includes("29/12/2026"), `Expected EN status banner with GMT+7 time, got ${msgEn}`);
+
+    // Switcher Change PIN / Security opens #panelProfile in-place without reload
+    const navBefore = await page.evaluate(() => performance.timeOrigin);
+    await page.click("#portalSwitcherBtn");
+    await page.waitForSelector("#psSecurityPinBtn");
+    await page.click("#psSecurityPinBtn");
+    await page.waitForSelector("#panelProfile.active");
+    assert.equal(await page.evaluate(() => performance.timeOrigin), navBefore, "Switcher PIN must open #panelProfile in-place without reload");
+  });
+
+  // 08d-2: Report utility toolbar + iOS date labels + mixed-language fixes + Trainee empty VI
+  await runCase("08d-2: Report utility toolbar, iOS date labels, VI labels & Trainee empty VI", { viewport: { width: 375, height: 812 } }, async (page) => {
+    await page.route("**/api/**", async (route) => {
+      const u = new URL(route.request().url());
+      if (u.pathname === "/api/auth/me") return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(superMe) });
+      if (u.pathname === "/api/report/report-data") return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ success: true, data: [], permissions: superMe.permissions }) });
+      if (u.pathname === "/api/trainee/profile") return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ success: true, data: { fullName: "QA", organization: "EIU", organizationId: "EIU", isNew: false } }) });
+      if (u.pathname === "/api/trainee/sections") return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ success: true, data: [] }) });
+      return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ success: true, data: [] }) });
+    });
+
+    await page.goto(`${BASE_URL}/report`, { waitUntil: "networkidle" });
+    await page.waitForSelector(".pd-utility-toolbar");
+    const r = await page.evaluate(() => {
+      const utilBtns = [...document.querySelectorAll(".pd-utility-toolbar button")].filter((b) => !b.classList.contains("hidden"));
+      return {
+        btnHeights: utilBtns.map((b) => ({ id: b.id, h: Math.round(b.getBoundingClientRect().height), ws: getComputedStyle(b).whiteSpace })),
+        profileOutside: !document.querySelector(".pd-utility-toolbar")?.contains(document.getElementById("profileBtn")),
+        lblFrom: document.querySelector('label[for="filterDateFrom"]')?.textContent?.trim(),
+        lblTo: document.querySelector('label[for="filterDateTo"]')?.textContent?.trim(),
+        filterAll: document.getElementById("btnFilterAll")?.textContent?.trim(),
+        filterOpen: document.getElementById("btnFilterOpen")?.textContent?.trim(),
+        filterClosed: document.getElementById("btnFilterClosed")?.textContent?.trim(),
+        clearTxt: document.getElementById("btnClearReportFilters")?.textContent?.trim()
+      };
+    });
+    assert.ok(r.profileOutside, "#profileBtn must be separated from .pd-utility-toolbar");
+    assert.ok(r.btnHeights.length >= 2, "Expected visible utility toolbar buttons");
+    for (const b of r.btnHeights) {
+      assert.equal(b.ws, "nowrap", `${b.id} must have white-space: nowrap`);
+      assert.ok(b.h >= 44 && b.h <= 50, `${b.id} height=${b.h} should stay single-line 44..50px`);
+    }
+    assert.equal(r.lblFrom, "Từ ngày");
+    assert.equal(r.lblTo, "Đến ngày");
+    assert.equal(r.filterAll, "Tất cả");
+    assert.equal(r.filterOpen, "Đang mở");
+    assert.equal(r.filterClosed, "Đã đóng");
+    assert.ok(r.clearTxt?.includes("Xóa lọc"));
+
+    // Trainee empty catalog localized in VI
+    await page.goto(`${BASE_URL}/trainee/`, { waitUntil: "networkidle" });
+    await page.waitForSelector("#catalogList [data-i18n='trainee.empty.no_courses']");
+    const emptyVi = (await page.textContent("#catalogList"))?.trim();
+    assert.ok(emptyVi?.includes("Chưa có khóa học"), `Expected VI empty state, got ${emptyVi}`);
+  });
+
+  // 08d-3: Client & Report mobile 375x812 modal fit (8 courses) + #003087 brand navy
+  await runCase("08d-3: Mobile 375x812 modal fit (8 courses) + #003087 brand navy", { viewport: { width: 375, height: 812 } }, async (page) => {
+    const courses = Array.from({ length: 8 }, (_, i) => ({
+      courseId: `C${i + 1}`,
+      courseName: `Executive Leadership Program Module ${i + 1}`,
+      sectionId: `S${i + 1}`,
+      sectionName: `Batch ${i + 1} - Binh Duong`,
+      learningStart: "2026-12-28T18:30:00Z",
+      learningEnd: "2026-12-29T18:30:00Z",
+      checkedSlots: 2,
+      totalSlots: 2,
+      attendancePct: 100,
+      totalSurveys: 1,
+      submittedSurveys: 1,
+      certificateLink: ""
+    }));
+    await page.route("**/api/**", async (route) => {
+      const u = new URL(route.request().url());
+      if (u.pathname === "/api/auth/me") return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(superMe) });
+      if (u.pathname === "/api/client/trainees") {
+        return route.fulfill({
+          status: 200,
+          contentType: "application/json",
+          body: JSON.stringify({
+            success: true,
+            data: {
+              clientInfo: { clientId: "ACME", isEiu: false },
+              summary: { totalTrainees: 1, totalEnrollments: 8, overallAttendancePct: 100, overallSurveyPct: 100 },
+              trainees: [{ fullName: "Nguyen Van A", email: "nva@acme.vn", phone: "0901234567", position: "Manager", type: "Industry", totalCourses: 8, attendance: { checkedSlots: 16, totalSlots: 16, pct: 100 }, surveys: { submitted: 8, required: 8 }, courses }]
+            }
+          })
+        });
+      }
+      if (u.pathname === "/api/report/report-data") {
+        return route.fulfill({
+          status: 200,
+          contentType: "application/json",
+          body: JSON.stringify({
+            success: true,
+            permissions: superMe.permissions,
+            data: [{ sectionId: "SEC-08D", courseName: "Leadership", sectionName: "Batch 1", status: "Open", learningStart: "2026-12-28T01:00:00Z", totalRegistrations: 1, registrations: [{ email: "a@eiu.edu.vn", fullName: "Nguyen Van A", registeredAt: "2026-12-28T01:00:00Z" }], checkins: [], forms: [] }]
+          })
+        });
+      }
+      return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ success: true, data: [] }) });
+    });
+
+    // Client #traineeProfileModal with 8 courses
+    await page.goto(`${BASE_URL}/client/`, { waitUntil: "networkidle" });
+    await page.waitForSelector('[data-action="view-trainee"]');
+    await page.click('[data-action="view-trainee"]');
+    await page.waitForSelector("#traineeProfileModal.show");
+    const cm = await page.evaluate(() => {
+      const dlg = document.querySelector("#traineeProfileModal .modal-dialog").getBoundingClientRect();
+      const hdr = document.querySelector("#traineeProfileModal .modal-header");
+      const closeBtn = document.querySelector("#traineeProfileModal .btn-close");
+      const cb = closeBtn.getBoundingClientRect();
+      const tblWrap = document.querySelector("#traineeProfileModal .table-responsive");
+      const hit = document.elementFromPoint(cb.left + cb.width / 2, cb.top + cb.height / 2);
+      return {
+        dialogRight: Math.round(dlg.right),
+        closeRight: Math.round(cb.right),
+        closeTop: Math.round(cb.top),
+        closeClickable: closeBtn === hit || closeBtn.contains(hit),
+        hdrBg: getComputedStyle(hdr).backgroundColor,
+        tableScrolls: tblWrap ? tblWrap.scrollWidth > tblWrap.clientWidth : false
+      };
+    });
+    assert.ok(cm.dialogRight <= 375, `Client modal right=${cm.dialogRight} > 375`);
+    assert.ok(cm.closeRight <= 375 && cm.closeTop >= 0, `Client close btn offscreen: right=${cm.closeRight} top=${cm.closeTop}`);
+    assert.equal(cm.closeClickable, true, "Client modal close X button must be clickable");
+    assert.equal(cm.hdrBg, "rgb(0, 48, 135)", `Expected OCE Navy rgb(0, 48, 135), got ${cm.hdrBg}`);
+    assert.equal(cm.tableScrolls, true, "8-course table must scroll internally inside .table-responsive");
+
+    // Report #classDetailModal mobile fit
+    await page.goto(`${BASE_URL}/report`, { waitUntil: "networkidle" });
+    await page.waitForSelector("#cardsGrid .class-card");
+    await page.click('#cardsGrid .class-card[data-section-id="SEC-08D"]');
+    await page.waitForSelector("#classDetailModal.show");
+    const rm = await page.evaluate(() => {
+      const modal = document.getElementById("classDetailModal");
+      const dlg = modal.querySelector(".modal-dialog").getBoundingClientRect();
+      const closeBtn = modal.querySelector(".btn-close");
+      const cb = closeBtn.getBoundingClientRect();
+      const hit = document.elementFromPoint(cb.left + cb.width / 2, cb.top + cb.height / 2);
+      return {
+        dialogRight: Math.round(dlg.right),
+        closeRight: Math.round(cb.right),
+        closeTop: Math.round(cb.top),
+        alignItems: getComputedStyle(modal).alignItems,
+        closeClickable: closeBtn === hit || closeBtn.contains(hit)
+      };
+    });
+    assert.ok(rm.dialogRight <= 375, `Report modal right=${rm.dialogRight} > 375`);
+    assert.ok(rm.closeRight <= 375 && rm.closeTop >= 0, `Report close btn offscreen: right=${rm.closeRight} top=${rm.closeTop}`);
+    assert.ok(["flex-start", "flow-start"].includes(rm.alignItems), `Expected Report modal alignItems flex-start/flow-start, got ${rm.alignItems}`);
+    assert.equal(rm.closeClickable, true, "Report modal close X button must be clickable");
+  });
+
+  // 08d-4: Bilingual accent-insensitive org search + duplicate suppression
+  await runCase("08d-4: Bilingual accent-insensitive org search suppresses duplicate #useThisNameBtn", { viewport: { width: 1440, height: 900 } }, async (page) => {
+    await page.route("**/api/**", async (route) => {
+      const u = new URL(route.request().url());
+      if (u.pathname === "/api/auth/me") return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ authenticated: true, email: "tr08d@gmail.com", roles: ["trainee"], permissions: {} }) });
+      if (u.pathname === "/api/trainee/profile") return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ success: true, data: { fullName: "QA", organization: "", organizationId: "", traineeType: "Industry", isNew: false } }) });
+      if (u.pathname === "/api/trainee/organizations/search") {
+        return route.fulfill({
+          status: 200,
+          contentType: "application/json",
+          body: JSON.stringify({
+            success: true,
+            data: [{ id: "EIU", name: "Eastern International University", name_gb: "Eastern International University", name_vn: "Trường Đại học Quốc tế Miền Đông", source: "official" }]
+          })
+        });
+      }
+      return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ success: true, data: [] }) });
+    });
+
+    await page.goto(`${BASE_URL}/trainee/?view=profile`, { waitUntil: "networkidle" });
+    await page.click("#editBtn");
+    await page.fill("#profOrg", "dai hoc quoc te mien dong");
+    await page.waitForSelector(".pd-combobox-menu:not([hidden]) .pd-combobox-option--bilingual");
+    const viCheck = await page.evaluate(() => ({
+      text: document.querySelector(".pd-combobox-menu:not([hidden])")?.textContent || "",
+      subLang: document.querySelector(".pd-combobox-option-sub-lang")?.textContent?.trim() || "",
+      hasUseBtn: Boolean(document.getElementById("useThisNameBtn"))
+    }));
+    assert.ok(viCheck.text.includes("Trường Đại học Quốc tế Miền Đông"), `Expected VN name, got ${viCheck.text}`);
+    assert.ok(viCheck.subLang.includes("Eastern International University"), `Expected bilingual secondary line, got ${viCheck.subLang}`);
+    assert.equal(viCheck.hasUseBtn, false, "Accent-insensitive match must suppress duplicate #useThisNameBtn");
+
+    await page.fill("#profOrg", "eastern international");
+    await page.waitForSelector(".pd-combobox-menu:not([hidden]) .pd-combobox-option--bilingual");
+    const enSub = await page.textContent(".pd-combobox-option-sub-lang");
+    assert.ok(enSub?.includes("Eastern International University"), `Expected bilingual line on EN query, got ${enSub}`);
+  });
+
+  return passed;
+}
+
 async function main() {
   const browser = await launchBrowser();
   try {
@@ -2270,7 +2540,8 @@ async function main() {
     const reportPassed = await runReportTier2(browser);
     const p08bPassed = await runPhase08bTier2(browser);
     const p08cPassed = await runPhase08cTier2(browser);
-    console.log(`\nTier 2 Result: ${homePassed + clientPassed + traineePassed + adminPassed + reportPassed + p08bPassed + p08cPassed} passed, 0 failed (0 real DB writes).`);
+    const p08dPassed = await runPhase08dTier2(browser);
+    console.log(`\nTier 2 Result: ${homePassed + clientPassed + traineePassed + adminPassed + reportPassed + p08bPassed + p08cPassed + p08dPassed} passed, 0 failed (0 real DB writes).`);
   } finally {
     await browser.close();
   }

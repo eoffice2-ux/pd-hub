@@ -5,7 +5,7 @@
  */
 
 import { escapeHtml } from "/js/shared/dom.js";
-import { createCombobox } from "/js/shared/ui/combobox.js";
+import { createCombobox, renderBilingualOrgOption } from "/js/shared/ui/combobox.js";
 import { mountExistingModal, closeModalByElement } from "/js/shared/ui/modal-engine.js";
 import {
   reportState,
@@ -135,12 +135,14 @@ export function initStaffOrgCombobox() {
       const json = await reportGet(`/api/trainee/organizations/search?q=${encodeURIComponent(q)}`);
       const items = (Array.isArray(json?.data) ? json.data : []).slice(0, 12).map((o) => ({
         id: String(o.id || "").trim(),
-        label: String(o.nameVn || o.name || o.nameEn || o.id || "").trim()
+        name_vn: o.name_vn || o.nameVn || "",
+        name_gb: o.name_gb || o.nameEn || "",
+        label: String(o.nameVn || o.name_vn || o.name || o.nameEn || o.name_gb || o.id || "").trim()
       }));
       return { items };
     },
     renderOption: (o, idx) =>
-      `<li class="pd-combobox-option" role="option" data-idx="${idx}" aria-selected="false">${escapeHtml(o.label)} <span class="text-muted">(${escapeHtml(o.id)})</span></li>`,
+      renderBilingualOrgOption(o, idx, { lang: document.documentElement.lang === "en" ? "en" : "vi", showId: true }),
     onSelect: (_val, item) => selectStaffOrg(item.label, item.id)
   });
 }

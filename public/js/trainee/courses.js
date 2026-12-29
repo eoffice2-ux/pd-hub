@@ -116,7 +116,7 @@ export function renderCatalog(data) {
   });
 
   listEl.innerHTML =
-    h || '<div class="col-12 text-center text-muted py-4">No courses available at this time.</div>';
+    h || `<div class="col-12 text-center text-muted py-4" data-i18n="trainee.empty.no_courses">${escapeHtml(t("trainee.empty.no_courses"))}</div>`;
 
   if (state.autoOpenSectionId !== "") {
     const targetSection = (Array.isArray(data) ? data : []).find(

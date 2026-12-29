@@ -5,7 +5,7 @@
  */
 
 import { escapeHtml } from "/js/shared/dom.js";
-import { createCombobox } from "/js/shared/ui/combobox.js";
+import { createCombobox, renderBilingualOrgOption } from "/js/shared/ui/combobox.js";
 import { mountExistingModal } from "/js/shared/ui/modal-engine.js";
 import { state, apiGet, apiPost, showMessage, notifyToast } from "./state.js";
 import { metric, formatTime } from "./status-logs.js";
@@ -170,6 +170,7 @@ export async function loadPendingOrgs() {
     const total = rows.length;
     const oceUpdated = rows.filter((r) => r.resolved_status === "OCE List Updated").length;
     const unverified = rows.filter((r) => r.resolved_status === "Unverified").length;
+    updatePendingOrgsBadge(unverified);
     const verified = rows.filter((r) => r.resolved_status === "Verified").length;
     const removed = rows.filter((r) => r.resolved_status === "Removed").length;
     const totalTraineesUsingPending = rows.reduce((sum, r) => sum + (r.trainee_count || 0), 0);
@@ -273,6 +274,25 @@ export function clearSelectedTargetCompany() {
   targetCompanyCombo?.close();
 }
 
+export function updatePendingOrgsBadge(count) {
+  const badge = document.getElementById("pendingOrgsBadge");
+  if (!badge) return;
+  const n = Number(count || 0);
+  badge.innerText = String(n);
+  badge.classList.toggle("hidden", n <= 0);
+}
+
+export async function refreshPendingOrgsBadge() {
+  try {
+    const json = await apiGet("/api/admin/pending-orgs?sort=created_at&order=desc");
+    const rows = Array.isArray(json?.data) ? json.data : [];
+    const pendingCount = rows.filter(
+      (r) => r.resolved_status === "Unverified" || String(r.status || "").toLowerCase() === "pending"
+    ).length;
+    updatePendingOrgsBadge(pendingCount);
+  } catch (_) {}
+}
+
 function initTargetCompanyCombobox() {
   const input = document.getElementById("targetCompanySearchInput");
   if (!input || targetCompanyCombo) return;
@@ -295,12 +315,7 @@ function initTargetCompanyCombobox() {
       }));
       return { items };
     },
-    renderOption: (c, idx) =>
-      `<li class="pd-combobox-option" role="option" data-idx="${idx}" aria-selected="false">
-        <div style="font-weight:600;color:#003087;">[${escapeHtml(c.company_id)}] ${escapeHtml(c.company_name_vn)}</div>
-        ${c.company_name_en ? `<div style="font-size:11px;color:#64748b;">${escapeHtml(c.company_name_en)}</div>` : ""}
-        ${c.tax_code ? `<div style="font-size:11px;color:#94a3b8;">Tax code: ${escapeHtml(c.tax_code)}</div>` : ""}
-      </li>`,
+    renderOption: (c, idx) => renderBilingualOrgOption(c, idx, { lang: document.documentElement.lang === "en" ? "en" : "vi", showId: true }),
     onSelect: (_val, c) => selectTargetCompany(c.company_id, c.label)
   });
 }

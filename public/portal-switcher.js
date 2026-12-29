@@ -376,6 +376,7 @@ function renderUserMenu(authData) {
 
     const accountHtml = `
       <li><a class="ps-item" href="/trainee/?view=profile"><i class="fas fa-id-card"></i><span>${escapeHtml(tr("switcher.profile", "Hồ sơ cá nhân"))}</span></a></li>
+      <li><button type="button" id="psSecurityPinBtn" class="ps-item"><i class="fas fa-key"></i><span>${escapeHtml(tr("switcher.security_pin", "Đổi mã PIN / Bảo mật"))}</span></button></li>
       <li><a class="ps-item" href="/trainee/?view=history"><i class="fas fa-history"></i><span>${escapeHtml(tr("switcher.history", "Lịch sử học tập"))}</span></a></li>
       <li><button type="button" id="psLogoutBtn" class="ps-item ps-logout"><i class="fas fa-sign-out-alt"></i><span>${escapeHtml(tr("switcher.logout", "Đăng xuất"))}</span></button></li>
     `;
@@ -402,6 +403,44 @@ function renderUserMenu(authData) {
     const btn = wrapper.querySelector("#portalSwitcherBtn");
     const menu = wrapper.querySelector("#portalSwitcherMenu");
     const logoutBtn = wrapper.querySelector("#psLogoutBtn");
+    const securityPinBtn = wrapper.querySelector("#psSecurityPinBtn");
+
+    securityPinBtn?.addEventListener("click", function () {
+      menu.classList.remove("show");
+      btn.setAttribute("aria-expanded", "false");
+      const p = window.location.pathname || "/";
+      if (p.startsWith("/admin")) {
+        const panel = document.getElementById("panelProfile");
+        if (panel && !panel.classList.contains("active")) {
+          document.getElementById("profileBtn")?.click();
+        }
+        setTimeout(() => document.getElementById("changePinInput")?.focus(), 80);
+        return;
+      }
+      if (p.startsWith("/report")) {
+        const panel = document.getElementById("reportProfile");
+        if (panel && panel.classList.contains("hidden")) {
+          document.getElementById("profileBtn")?.click();
+        }
+        setTimeout(() => document.getElementById("changePinInput")?.focus(), 80);
+        return;
+      }
+      if (p.startsWith("/client")) {
+        document.getElementById("navPersonal")?.click();
+        setTimeout(() => document.getElementById("changePinInput")?.focus(), 80);
+        return;
+      }
+      if (p.startsWith("/trainee")) {
+        document.getElementById("navProfile")?.click();
+        setTimeout(() => {
+          const pinInput = document.getElementById("changePinInput");
+          pinInput?.scrollIntoView({ behavior: "smooth", block: "center" });
+          pinInput?.focus();
+        }, 120);
+        return;
+      }
+      window.location.href = "/trainee/?view=profile";
+    });
 
     btn.addEventListener("click", function (e) {
       e.stopPropagation();

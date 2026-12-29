@@ -7,7 +7,7 @@
 import { formatVnDateTime } from "/js/shared/date-format.js";
 import { escapeHtml } from "/js/shared/dom.js";
 import { t } from "/js/shared/i18n.js";
-import { createCombobox } from "/js/shared/ui/combobox.js";
+import { createCombobox, renderBilingualOrgOption } from "/js/shared/ui/combobox.js";
 import { mountExistingModal } from "/js/shared/ui/modal-engine.js";
 import { state, apiGet, apiPost, apiDelete, notifyToast } from "./state.js";
 
@@ -150,13 +150,15 @@ function initOrgCombobox(inputId, prefix) {
       const res = await apiGet(`/api/admin/pending-orgs?search_oce=${encodeURIComponent(q)}`);
       const items = (res.data || []).map((c) => ({
         company_id: c.company_id,
+        company_name_vn: c.company_name_vn || "",
+        company_name_en: c.company_name_en || "",
         company_name: c.company_name_vn || c.company_name_en || c.company_id,
         label: c.company_name_vn || c.company_name_en || c.company_id
       }));
       return { items };
     },
     renderOption: (item, idx) =>
-      `<li class="pd-combobox-option" role="option" data-idx="${idx}" aria-selected="false"><b>${escapeHtml(item.company_name)}</b></li>`,
+      renderBilingualOrgOption(item, idx, { lang: document.documentElement.lang === "en" ? "en" : "vi", showId: true }),
     onSelect: (_val, item) => {
       setCompanySelection(prefix, item.company_id, item.company_name);
     }

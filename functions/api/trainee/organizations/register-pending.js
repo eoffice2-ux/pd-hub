@@ -2,6 +2,7 @@ import { isPdadminPreviewOnly, jsonResponse, pdadminPreviewReadonlyResponse, req
 import { queryPostgres } from "../../../_lib/postgres.js";
 import { getTablePsqlName, quoteIdentifierPath } from "../../../_lib/data-source.js";
 import { appendAppLog } from "../../../_lib/app-logs.js";
+import { normalizeVnText, sqlNormalizeVn } from "../../../_lib/text-normalize.js";
 
 function shortUtf8Hash(str) {
   let hash = 2166136261;
@@ -52,11 +53,34 @@ export async function onRequestPost(context) {
       CREATE TABLE IF NOT EXISTS ${tableName} (
         "pd_id"        VARCHAR(255) PRIMARY KEY,
         "name"         TEXT NOT NULL,
+        "name_en"      TEXT,
         "submitted_by" VARCHAR(255),
         "created_at"   TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
         "status"       VARCHAR(50) DEFAULT 'pending'
       )
     `);
+
+    // Accent-insensitive duplicate check before inserting a new pending organization
+    const normName = normalizeVnText(name);
+    if (normName.length >= 2) {
+      const dupRes = await queryPostgres(env, `
+        SELECT "pd_id"::text AS pd_id, "name"::text AS name
+        FROM ${tableName} p
+        WHERE lower(p."status") != 'removed'
+          AND (${sqlNormalizeVn('p."name"')} = $1 OR ${sqlNormalizeVn('p."name_en"')} = $1)
+        ORDER BY CASE WHEN lower(p."status") = 'verified' THEN 0 ELSE 1 END, p."created_at" ASC
+        LIMIT 1
+      `, [normName]);
+      if (dupRes.rows && dupRes.rows.length > 0) {
+        const existing = dupRes.rows[0];
+        return jsonResponse({
+          success: true,
+          pd_id: existing.pd_id,
+          name: existing.name,
+          existing: true
+        });
+      }
+    }
 
     await queryPostgres(env, `
       INSERT INTO ${tableName} ("pd_id", "name", "submitted_by", "created_at", "status")

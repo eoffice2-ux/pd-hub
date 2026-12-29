@@ -5,7 +5,8 @@
 
 import { escapeHtml } from "/js/shared/dom.js";
 import { t } from "/js/shared/i18n.js";
-import { createCombobox } from "/js/shared/ui/combobox.js";
+import { normalizeVnText, stripOrgNoiseWordsNormalized } from "/js/shared/text-normalize.js";
+import { createCombobox, renderBilingualOrgOption } from "/js/shared/ui/combobox.js";
 import { mountExistingModal } from "/js/shared/ui/modal-engine.js";
 import {
   state,
@@ -260,23 +261,21 @@ export function initOrgSearch(inputID = "profOrg") {
       return { items, warning: state.lastOrgSearchWarning || "" };
     },
     renderOption: (item, idx) => {
-      if (!item?.name) return "";
-      let badge = "";
+      if (!item?.name && !item?.name_vn && !item?.name_gb) return "";
+      let badgeHtml = "";
       if (item.source === "pending") {
-        if (item.resolved_status === "Verified") {
-          badge = `<span class="badge bg-success ms-2" style="font-size:10px; font-weight:600;">PD</span>`;
-        } else if (item.resolved_status !== "OCE List Updated") {
-          badge = `<span class="badge bg-warning text-dark ms-2" style="font-size:10px; font-weight:600;">PD</span>`;
-        }
+        if (item.resolved_status === "Verified") badgeHtml = `<span class="badge bg-success ms-2" style="font-size:10px; font-weight:600;">PD</span>`;
+        else if (item.resolved_status !== "OCE List Updated") badgeHtml = `<span class="badge bg-warning text-dark ms-2" style="font-size:10px; font-weight:600;">PD</span>`;
       }
-      return `<li class="pd-combobox-option d-flex justify-content-between align-items-center" role="option" data-idx="${idx}" aria-selected="false">
-        <span>${escapeHtml(item.name)}</span>${badge}
-      </li>`;
+      return renderBilingualOrgOption(item, idx, { lang: document.documentElement.lang === "en" ? "en" : "vi", badgeHtml });
     },
     footerAction: (q, items) => {
-      const hasExact = items.some(
-        (it) => String(it.name || "").trim().toLowerCase() === q.toLowerCase()
-      );
+      const qNorm = normalizeVnText(q);
+      const qCore = stripOrgNoiseWordsNormalized(q);
+      const hasExact = items.some((it) => {
+        const vals = [it?.name, it?.name_vn, it?.nameVn, it?.name_gb, it?.nameEn, it?.id].filter(Boolean);
+        return vals.some((v) => normalizeVnText(v) === qNorm || (qCore.length >= 2 && stripOrgNoiseWordsNormalized(v) === qCore));
+      });
       if (hasExact || q.length < 2) return "";
       return `<li class="pd-combobox-option text-primary fw-semibold" role="option" id="useThisNameBtn" data-action="register-custom-org" data-org-name="${escapeHtml(q)}" style="border-top:1px solid #eee; margin-top:4px; padding-top:8px;">
         <i class="fas fa-plus-circle me-1"></i> ${escapeHtml(t("trainee.disambig.use_name"))} "<b>${escapeHtml(q)}</b>"

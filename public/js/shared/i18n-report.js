@@ -94,7 +94,19 @@ registerTranslations({
     "report.fb.show_email": "Hiện email học viên",
     "report.fb.print": "In báo cáo",
     "report.fb.refresh": "Tải lại khảo sát",
-    "report.profile.back": "Quay lại Báo cáo"
+    "report.profile.back": "Quay lại Báo cáo",
+    "report.filter.all": "Tất cả",
+    "report.filter.open": "Đang mở",
+    "report.filter.closed": "Đã đóng",
+    "report.filter.clear": "Xóa lọc",
+    "report.filter.search_ph": "Tên, ID lớp, ngày...",
+    "report.filter.date_from": "Từ ngày",
+    "report.filter.date_to": "Đến ngày",
+    "report.sort.newest": "Ngày mới nhất",
+    "report.sort.oldest": "Ngày cũ nhất",
+    "report.sort.name_asc": "Tên khóa (A-Z)",
+    "report.sort.reg_desc": "Học viên nhiều nhất",
+    "report.sort.checkin_desc": "Tỉ lệ điểm danh"
   },
   en: {
     "report.title": "Classroom Management",
@@ -189,6 +201,18 @@ registerTranslations({
     "report.fb.show_email": "Show email",
     "report.fb.print": "Print",
     "report.fb.refresh": "Refresh",
-    "report.profile.back": "Back to Reports"
+    "report.profile.back": "Back to Reports",
+    "report.filter.all": "All",
+    "report.filter.open": "Open",
+    "report.filter.closed": "Closed",
+    "report.filter.clear": "Clear",
+    "report.filter.search_ph": "Course name, ID, date...",
+    "report.filter.date_from": "From date",
+    "report.filter.date_to": "To date",
+    "report.sort.newest": "Newest date",
+    "report.sort.oldest": "Oldest date",
+    "report.sort.name_asc": "Course name (A-Z)",
+    "report.sort.reg_desc": "Most registered",
+    "report.sort.checkin_desc": "Check-in rate"
   }
 });

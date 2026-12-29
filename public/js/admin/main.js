@@ -52,6 +52,7 @@ import {
   setPendingOrgsSort,
   debounceTraineeUsedOrgSearch,
   loadPendingOrgs,
+  refreshPendingOrgsBadge,
   openBatchReassignModal,
   closeBatchReassignModal,
   toggleSelectAllReassignTrainees,
@@ -83,6 +84,7 @@ function openAdmin() {
   document.getElementById("adminApp")?.classList.remove("hidden");
   document.getElementById("profileBtn")?.classList.remove("hidden");
   initRoleComboboxes();
+  refreshPendingOrgsBadge();
 }
 
 function showTab(name) {
@@ -91,9 +93,19 @@ function showTab(name) {
     state.lastAdminTab = name;
     const pBtn = document.getElementById("profileBtn");
     if (pBtn) {
-      pBtn.innerHTML = `<i class="fas fa-user-cog me-2"></i><span data-i18n="common.profile">${escapeHtml(t("common.profile"))}</span>`;
+      pBtn.innerHTML = `<i class="fas fa-user-cog"></i><span data-i18n="common.profile">${escapeHtml(t("common.profile"))}</span>`;
     }
   }
+  const groupMonitoring = name === "status" || name === "logs";
+  const groupAccess = name === "roles" || name === "rbac";
+  const groupSystem = name === "docs" || name === "versions";
+  document.getElementById("tabGroupMonitoring")?.classList.toggle("active", groupMonitoring);
+  document.getElementById("tabGroupAccess")?.classList.toggle("active", groupAccess);
+  document.getElementById("tabGroupSystem")?.classList.toggle("active", groupSystem);
+  document.getElementById("subtabsMonitoring")?.classList.toggle("hidden", !groupMonitoring);
+  document.getElementById("subtabsAccess")?.classList.toggle("hidden", !groupAccess);
+  document.getElementById("subtabsSystem")?.classList.toggle("hidden", !groupSystem);
+
   for (const n of [
     "status",
     "roles",
@@ -142,7 +154,7 @@ function toggleAdminProfile() {
   } else {
     showTab("profile");
     if (btn) {
-      btn.innerHTML = `<i class="fas fa-arrow-left me-2"></i><span data-i18n="admin.profile.back_to_admin">${escapeHtml(t("admin.profile.back_to_admin"))}</span>`;
+      btn.innerHTML = `<i class="fas fa-arrow-left"></i><span data-i18n="admin.profile.back_to_admin">${escapeHtml(t("admin.profile.back_to_admin"))}</span>`;
     }
   }
 }
@@ -160,6 +172,11 @@ configurePinCallbacks({
 onLangChange(() => {
   applyI18n();
   if (state.lastStatus) render(state.lastStatus);
+  if (state.lastStatusMeta) {
+    const modeLabel = state.lastStatusMeta.deep ? t("admin.status.mode_deep") : t("admin.status.mode_quick");
+    const msgEl = document.getElementById("message");
+    if (msgEl) msgEl.innerText = t("admin.status.loaded_msg", { time: state.lastStatusMeta.time, mode: modeLabel });
+  }
 });
 
 bindDataActions(document, {

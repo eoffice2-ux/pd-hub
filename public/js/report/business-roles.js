@@ -4,7 +4,7 @@
  */
 
 import { escapeHtml } from "/js/shared/dom.js";
-import { createCombobox } from "/js/shared/ui/combobox.js";
+import { createCombobox, renderBilingualOrgOption } from "/js/shared/ui/combobox.js";
 import { mountExistingModal } from "/js/shared/ui/modal-engine.js";
 import {
   notifyToast,
@@ -207,12 +207,14 @@ export function initBizOrgCombobox() {
       const json = await reportGet(`/api/trainee/organizations/search?q=${encodeURIComponent(q)}`);
       const items = (Array.isArray(json?.data) ? json.data : []).slice(0, 10).map((org) => ({
         cid: String(org.id || org.companyId || ""),
-        label: String(org.name || org.companyName || "")
+        name_vn: org.name_vn || org.nameVn || "",
+        name_gb: org.name_gb || org.nameEn || "",
+        label: String(org.name || org.companyName || org.name_vn || org.name_gb || "")
       }));
       return { items };
     },
     renderOption: (org, idx) =>
-      `<li class="pd-combobox-option" role="option" data-idx="${idx}" aria-selected="false">${escapeHtml(org.label)}</li>`,
+      renderBilingualOrgOption(org, idx, { lang: document.documentElement.lang === "en" ? "en" : "vi" }),
     onSelect: (_val, org) => {
       input.value = org.label;
       input.dataset.companyId = org.cid;
