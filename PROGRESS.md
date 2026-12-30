@@ -1,19 +1,17 @@
 # Project Progress
-- **Goal:** Phase 9 sequential UI/UX Hardening & Unified Profile (`dev-pt-09a` → `09f`) on `dev/foundation` (`main == 9013f37` untouched).
-- **Last Updated:** 2026-12-30 09:12
+- **Goal:** Complete Phase 9 (`dev-pt-09a` → `09f`) Unified Portal Shell, Profile Parity, Contract Tests & Governance on `dev/foundation` before Production promotion.
+- **Last Updated:** 2026-12-30 09:53
 
 ## Completed
-- [x] M0–M11.4.3 (`main` == `origin/main` == `9013f37`, isolated Production baseline)
-- [x] Waves 0–7 (`dev-pt-00` → `dev-pt-07` @ `7ccfc9e`): Layer 1 harmonization, 5 portals (`<=600L`), All-Zeros `0/0`, Tier 2 `32/32`
-- [x] Phase 8a–8e (`6ae4382` → `1ced5e7`): Security P0s, perf/shell, portal UX, Admin 5-group IA, bilingual org search, iOS combobox polish
-- [x] Phase 9a–9e (`f7a5bec` → `d19dd3c`): Combobox No-Overlap, `ScopeBadge`, KPI isolation (`307/148/9`), `portal-shell.js`, 4-portal 3-Tier Shell
-- [x] Phase 9e Hotfix & Hotfix-2 (`f929c10`, `1e90bd9`): JS/CSS `max-age=0`, Profile View/Edit, Trainee `isNew`, Role Matrix cards/table, `Staff` pill & mobile modal cards
-- [x] Phase 9e Hotfix-3 (`156b047`, tag `dev-pt-09e-hotfix-3`, Preview `40854de8`): `03_restore_eoffice2_student_type.sql` (`v_active_trainees=0`), 4-portal EIU dropdown parity (no raw `T0001`), `ALL_SCOPES` lookups, 3-opt Gender, digits-only phone, `/trainee/` `VI↔EN` & `fas` fix, modal `Khảo Sát` col `12%→15%`, Tier 1 `13/13`, Tier 2 `69/69`, 6 UAT PNGs + QA PASS
+- [x] Waves 0–7 Foundation Harmonization (`dev-pt-00` → `dev-pt-07-pre-pd-release-gate`)
+- [x] Phase 8 Pre-Human-UAT Hardening (`dev-pt-08a` → `dev-pt-08e`)
+- [x] Phase 9a–9e Shell, DB KPI Isolation, 4-Portal Profile Parity & iPhone UAT fixes (`dev-pt-09a` → `dev-pt-09e-hotfix-3`)
+- [x] Phase 9f Contract Suites, Static Gates, i18n/Gender Lock & 8 `UI/UX & Profile Invariants` (`dev-pt-09f-contract-tests-governance` @ `94672c3`, Preview `https://884fabac.pd-onestop.pages.dev`, Tier 1 `14/14` Adapters, Tier 2 `74/74`, QA `PASS`)
 
 ## In Progress / Stopped At
-- [ ] Milestone `dev-pt-09f-contract-tests-governance` held pending user approval.
-- **Context/Blockers:** Preview alias `https://dev.pd-onestop.pages.dev` (`40854de8`). `main == origin/main == 9013f37` untouched.
+- [ ] Awaiting explicit user approval to promote `dev/foundation` to Production (`main`).
+- **Context/Blockers:** `main == origin/main == 9013f37` untouched; `0` DDL/SQL writes in `09f`; `0` failures.
 
 ## Next Steps
-1. On approval, execute `dev-pt-09f-contract-tests-governance` (Tier 2 contracts, `_headers` cache gate, static bans, `UI/UX Invariants`).
-2. Final Human UAT & Production promotion decision (only after `09f` PASS).
+1. Review Final Phase 9 Gate Check Report (`dev-pt-09f-contract-tests-governance`).
+2. On explicit approval, execute Production promotion (`main`) and post-promotion smoke check.

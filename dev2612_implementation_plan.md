@@ -3,7 +3,7 @@
 > **Codebase:** `3. Cloudflare PDHub/step 44 - Production Stable`  
 > **Base Commit:** `main` @ `9013f37` (`origin/main`) — **unmodified / isolated Production baseline**.  
 > **Scope:** Harmonize all 5 existing portals (`/`, `/trainee/`, `/client/`, `/report/`, `/admin/`) onto Layer 1 Shared Core **with vertical internal modularization** **BEFORE** building `/pd/`.  
-> **Status:** **Waves 0–7, Phase 8 (`08a`–`08e`) & `09a` VERIFIED** — Running sequential Phase 9 (`dev-pt-09a` → `09f`) on `dev/foundation` before Production promotion (`main == 9013f37` untouched).  
+> **Status:** **Waves 0–7, Phase 8 (`08a`–`08e`) & Phase 9 (`09a`–`09f`) COMPLETE & VERIFIED** — Ready for user approval to promote `dev/foundation` to Production (`main == 9013f37` untouched).  
 > **Companions:** [`docs/PORTAL_FEATURE_TEST_SPEC.md`](./docs/PORTAL_FEATURE_TEST_SPEC.md) | [`docs/DEV_CHECKPOINTS.md`](./docs/DEV_CHECKPOINTS.md) | [`docs/ARCHITECTURE_BOUNDARIES.md`](./docs/ARCHITECTURE_BOUNDARIES.md) | [`docs/UI_DESIGN_SYSTEM.md`](./docs/UI_DESIGN_SYSTEM.md)
 
 ---
@@ -162,7 +162,7 @@ Follows the 5-Agent Parallel Pre-Human-UAT Audit on `dev/foundation` @ `da8e627`
 | **`dev-pt-09c-shared-shell-primitives`** | Layer 1 `ui/portal-shell.js` (`Home`-first, `Profile`-last, `?view=`/`popstate`), `ui/unified-profile.js` (with EIU slot; strictly localized VI/EN — ban slash-concatenated bilingual strings & untranslated EN labels in VI), `.pd-shell-nav-wrap` mobile scroll fade, `portal-switcher.js` alignment, track `sql_migrations/*.sql` | `[x]` Verified (`55/55` Tier 2, `12/12` Adapters, Auditor PASS) |
 | **`dev-pt-09d-report-shell-page-first`** | `/report` → 3-Tier Unified Shell + Page-First (`#viewReportRoles`, `#viewReportWifi`, `#viewReportProfile`), removed `#profileBtn`/`.pd-utility-toolbar`, `?view=` History + RBAC guard, pure VI/EN, + `dev-pt-09d-hotfix-visual-polish` (all 6 UAT visual fixes) | `[x]` Verified (`57/57` Tier 2, UAT Screenshot PASS, Auditor PASS) |
 | **`dev-pt-09e-admin-client-trainee-shell`** | `/admin/`, `/client/`, `/trainee/` → 3-Tier Unified Shell + `UnifiedProfileView` + `dev-pt-09e-hotfix` (JS/CSS `max-age=0`, Admin `1280px` horizontal buttons, removed RBAC card, default View Mode + Edit, new-user onboarding nav/Back/Student `position` lock) | `[x]` Verified (`63/63` Tier 2, UAT Screenshot PASS, Auditor PASS) |
-| **`dev-pt-09f-contract-tests-governance`** | 5 Tier 2 UI/UX & Data Contracts (incl. `C-I18N` ban on slash-concatenated bilingual labels & untranslated EN labels like `Gender`/`Phone`/`Organization`/`Save Changes`/`Change PIN`/`Logged in as:` in VI) + `GEMINI.md` / `PROJECT_STANDARDS.md` `UI/UX Invariants` governance update | `[ ]` Pending |
+| **`dev-pt-09f-contract-tests-governance`** | 5 Tier 2 UI/UX & Data Contracts (`C-SHELL`, `C-I18N`, `C-HYGIENE`, `C-MOBILE-COMBO`, `C-PROFILE-KPI`), 6 static gates, 6-dict pure VI/EN & 3-option Gender lock, 4 minor cleanups, `GEMINI.md` / `PROJECT_STANDARDS.md` 8 `UI/UX & Profile Invariants` | `[x]` Verified (`74/74` Tier 2, `14/14` Adapters, QA PASS) |
 
 ### 7.2 Milestone `dev-pt-09a-combobox-badge-i18n-fixes` Checklist
 - [x] `public/js/shared/ui/combobox.js`: `computeMenuPosition()` strict No-Overlap math + mobile focus scroll + `repositionTimer` cleanup.
@@ -172,8 +172,8 @@ Follows the 5-Agent Parallel Pre-Human-UAT Audit on `dev/foundation` @ `da8e627`
 - [x] `public/js/shared/i18n-admin.js` + `public/admin/index.html` (`"Quản Trị PD Hub"`), `public/js/shared/i18n-report.js` + `public/report.html` (`"Wi-Fi Whitelist"`), plus short-nav keys.
 - [x] `test-script/test-foundation-adapters.mjs` (`10/10`) & `test-script/test-foundation-tier2.mjs` (`09a-1..3`, `52/52`).
 
-### 7.3 Session Handoff Snapshot (Ready for `dev-pt-09f-contract-tests-governance`)
-- **Verified Baseline:** `dev/foundation` tag **`dev-pt-09e-hotfix-3`** @ **`156b047`** (immutable Preview `https://40854de8.pd-onestop.pages.dev`, alias `https://dev.pd-onestop.pages.dev`).
-- **Production Isolation:** `main == origin/main == 9013f37` untouched; shared PostgreSQL `centralhub` had **1 intentional 1-row migration** (`sql_migrations/03_restore_eoffice2_student_type.sql`: `eoffice2@eiu.edu.vn` → `"trainee type" = 'Student'`, `account_type = 'service_account'`, `v_active_trainees` count = `0`) and `0` writes during Tier 2 QA.
-- **Health & Invariants:** Tier 1 `npm run verify:foundation` exit `0` (`58/58` ESM, `8/8` F1, `8/8` F2.2, `39/39` OAuth, `13/13` Adapters, All-Zeros `0/0`), Tier 2 **`69 passed, 0 failed (0 real DB writes)`**, `unified-profile.js` `557L`, `roles-rbac.js` `514L`, `role-matrix-view.js` `198L`, `client/trainees.js` `445L`.
-- **Remaining Milestone (`dev-pt-09f-contract-tests-governance`):** Held pending approval. Will add the Tier 2 UI/UX & Data Contracts (`C-SHELL`, `C-I18N`, `C-HYGIENE`, `C-MOBILE-COMBO`, `C-PROFILE-KPI`, `C-PROFILE-PARITY`, `C-I18N-RUNTIME`, `C-TABLE-CONTAINMENT`), `_headers` cache gate, `#profileBtn`/`<header class="pd-main-card-header">` static bans, and `GEMINI.md` / `docs/PROJECT_STANDARDS.md` `UI/UX Invariants`.
+### 7.3 Session Handoff Snapshot (Phase 9 Complete — Awaiting Production Promotion Approval)
+- **Verified Baseline:** `dev/foundation` tag **`dev-pt-09f-contract-tests-governance`** @ **`94672c3`** (immutable Preview `https://884fabac.pd-onestop.pages.dev`, alias `https://dev.pd-onestop.pages.dev`).
+- **Production Isolation:** `main == origin/main == 9013f37` untouched; **`0` DDL / `0` SQL writes** in `09f` (`03_restore_eoffice2_student_type.sql` in `09e-hotfix-3` was the last intentional 1-row update; `0` writes during Tier 2 QA).
+- **Health & Invariants:** Tier 1 `npm run verify:foundation` exit `0` (`58/58` ESM, Phase 09f static gates `0` violations, `8/8` F1, `8/8` F2.2, `39/39` OAuth, `14/14` Adapters, All-Zeros `0/0`), Tier 2 **`74 passed, 0 failed (0 real DB writes)`**, max JS file `573` lines (`<= 600`), Independent QA Verifier **`PASS`**.
+- **Next Action:** **STOP** — awaiting explicit user approval to promote `dev/foundation` to Production (`main`).
