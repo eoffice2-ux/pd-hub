@@ -3,7 +3,7 @@
 > **Codebase:** `3. Cloudflare PDHub/step 44 - Production Stable`  
 > **Base Commit:** `main` @ `9013f37` (`origin/main`) — **unmodified / isolated Production baseline**.  
 > **Scope:** Harmonize all 5 existing portals (`/`, `/trainee/`, `/client/`, `/report/`, `/admin/`) onto Layer 1 Shared Core **with vertical internal modularization** **BEFORE** building `/pd/`.  
-> **Status:** **Waves 0–7, Phase 8 (`08a`–`08e`) & Phase 9 (`09a`–`09f`) COMPLETE & VERIFIED** — Ready for user approval to promote `dev/foundation` to Production (`main == 9013f37` untouched).  
+> **Status:** **Waves 0–7, Phase 8 (`08a`–`08e`) & Phase 9 (`09a`–`09h`) COMPLETE & VERIFIED** — Awaiting manual UAT on Preview (`https://dev.pd-onestop.pages.dev`) before promoting `dev/foundation` to Production (`main == 9013f37` untouched).  
 > **Companions:** [`docs/PORTAL_FEATURE_TEST_SPEC.md`](./docs/PORTAL_FEATURE_TEST_SPEC.md) | [`docs/DEV_CHECKPOINTS.md`](./docs/DEV_CHECKPOINTS.md) | [`docs/ARCHITECTURE_BOUNDARIES.md`](./docs/ARCHITECTURE_BOUNDARIES.md) | [`docs/UI_DESIGN_SYSTEM.md`](./docs/UI_DESIGN_SYSTEM.md)
 
 ---
@@ -164,6 +164,7 @@ Follows the 5-Agent Parallel Pre-Human-UAT Audit on `dev/foundation` @ `da8e627`
 | **`dev-pt-09e-admin-client-trainee-shell`** | `/admin/`, `/client/`, `/trainee/` → 3-Tier Unified Shell + `UnifiedProfileView` + `dev-pt-09e-hotfix` (JS/CSS `max-age=0`, Admin `1280px` horizontal buttons, removed RBAC card, default View Mode + Edit, new-user onboarding nav/Back/Student `position` lock) | `[x]` Verified (`63/63` Tier 2, UAT Screenshot PASS, Auditor PASS) |
 | **`dev-pt-09f-contract-tests-governance`** | 5 Tier 2 UI/UX & Data Contracts (`C-SHELL`, `C-I18N`, `C-HYGIENE`, `C-MOBILE-COMBO`, `C-PROFILE-KPI`), 6 static gates, 6-dict pure VI/EN & 3-option Gender lock, 4 minor cleanups, `GEMINI.md` / `PROJECT_STANDARDS.md` 8 `UI/UX & Profile Invariants` | `[x]` Verified (`74/74` Tier 2, `14/14` Adapters, QA PASS) |
 | **`dev-pt-09g-deploy-force-refresh`** | `scripts/stamp-version.mjs`, `public/version.json` + HTML `?v=` + `deploy:dev`/`deploy:prod`, `/version.json` `no-store`, `version-guard.js` (`246L`, 4 triggers, 60s loop guard, busy `#pdVersionBanner`), `C-VERSION-GUARD` | `[x]` Verified (`75/75` Tier 2, `15/15` Adapters, 4 UAT PNGs, QA PASS) |
+| **`dev-pt-09h-pd-verified-orgs-and-spa-save`** | Unified `OCE + PD-only (verified)` org search + read-path name resolution + `batchReassignTraineesOrganization` self-merge `400` / emptied→`'removed'`, `.pd-org-source-badge`, Layer 1 ref-counted `loading-overlay.js` (`91L`) + awaited in-place SPA refresh across all 5 portals, `version-guard.js` post-save race lock, `C-PD-VERIFIED-ORG` & `C-SPA-SAVE-LOADING` | `[x]` Verified (`77/77` Tier 2, `16/16` Adapters, 6 UAT PNGs, QA PASS) |
 
 ### 7.2 Milestone `dev-pt-09a-combobox-badge-i18n-fixes` Checklist
 - [x] `public/js/shared/ui/combobox.js`: `computeMenuPosition()` strict No-Overlap math + mobile focus scroll + `repositionTimer` cleanup.
@@ -173,8 +174,8 @@ Follows the 5-Agent Parallel Pre-Human-UAT Audit on `dev/foundation` @ `da8e627`
 - [x] `public/js/shared/i18n-admin.js` + `public/admin/index.html` (`"Quản Trị PD Hub"`), `public/js/shared/i18n-report.js` + `public/report.html` (`"Wi-Fi Whitelist"`), plus short-nav keys.
 - [x] `test-script/test-foundation-adapters.mjs` (`10/10`) & `test-script/test-foundation-tier2.mjs` (`09a-1..3`, `52/52`).
 
-### 7.3 Session Handoff Snapshot (Phase 9a–9g Complete — Awaiting Manual UAT & Production Promotion)
-- **Verified Baseline:** `dev/foundation` tag **`dev-pt-09g-deploy-force-refresh`** @ **`5bc1df4`** (build `20261230-043115-d73b2b4`, immutable Preview `https://45162f04.pd-onestop.pages.dev`, alias `https://dev.pd-onestop.pages.dev`).
-- **Production Isolation:** `main == origin/main == 9013f37` untouched; **`0` DDL / `0` SQL writes** in `09f`/`09g`; `deploy:prod` never executed.
-- **Health & Invariants:** Tier 1 `npm run verify:foundation` exit `0` (`59/59` ESM, Phase 09f & 09g static gates `0` violations, `8/8` F1, `8/8` F2.2, `39/39` OAuth, `15/15` Adapters, All-Zeros `0/0`), Tier 2 **`75 passed, 0 failed (0 real DB writes)`**, `version-guard.js` `246L`, 4 visual UAT banner PNGs + Independent QA Verifier **`PASS`**.
-- **Next Action:** **STOP** — awaiting user manual UAT on `https://dev.pd-onestop.pages.dev` before promoting `dev/foundation` to Production (`main`).
+### 7.3 Session Handoff Snapshot (Phase 9a–9h Complete — Awaiting Manual UAT & Production Promotion)
+- **Verified Baseline:** `dev/foundation` tag **`dev-pt-09h-pd-verified-orgs-and-spa-save`** @ **`6cac50b`** (build `20261230-050713-5349f9a`, immutable Preview `https://184cdbcc.pd-onestop.pages.dev`, Deployment ID `184cdbcc`, alias `https://dev.pd-onestop.pages.dev`).
+- **Production Isolation:** `main == origin/main == 9013f37` untouched; **`0` DDL / `0` SQL writes** in `09f`/`09g`/`09h`; `deploy:prod` never executed.
+- **Health & Invariants:** Tier 1 `npm run verify:foundation` exit `0` (`60/60` ESM, Phase `09f`/`09g`/`09h` static gates `0` violations, `8/8` F1, `8/8` F2.2, `39/39` OAuth, `16/16` Adapters, All-Zeros `0/0`, max JS `573L`), Tier 2 **`77 passed, 0 failed (0 real DB writes)`**, `loading-overlay.js` `91L`, `version-guard.js` `245L`, 6 visual UAT PNGs + Independent QA Verifier **`PASS`**.
+- **Next Action:** **STOP** — awaiting user manual UAT on `https://dev.pd-onestop.pages.dev` (incl. merging the 2 Phoenix Talent rows & cleaning up legacy `pd_s_m_l`/`pd_bih` via `/admin/` UI) before promoting `dev/foundation` to Production (`main`).
