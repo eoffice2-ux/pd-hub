@@ -133,9 +133,10 @@ export async function onRequestPost(context) {
         request
       });
 
+      const removedNote = result.markedRemoved ? " Source organization marked as Removed." : "";
       return jsonResponse({
         success: true,
-        message: `Successfully reassigned ${result.updatedCount} trainee(s) to ${result.targetCompanyName} (${result.targetCompanyId}).`,
+        message: `Successfully reassigned ${result.updatedCount} trainee(s) to ${result.targetCompanyName} (${result.targetCompanyId}).${removedNote}`,
         data: result
       });
     }

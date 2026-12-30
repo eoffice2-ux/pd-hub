@@ -200,13 +200,18 @@ export async function loadPendingOrgs({ silent = false } = {}) {
 
     const bodyRows = rows
       .map((r, i) => {
+        const traineesCount = r.trainee_count || 0;
         const statusBadge = renderPendingOrgStatus(r.resolved_status);
+        const reassignAttrs =
+          traineesCount > 0
+            ? `data-action="open-batch-reassign" data-index="${i}" data-source="pending" title="Reassign all trainees to official company"`
+            : `disabled aria-disabled="true" title="No trainees linked to reassign"`;
         const actionHtml =
           r.resolved_status === "OCE List Updated"
             ? `<span class="badge bg-light text-muted" title="Linked to OCE list"><i class="fas fa-lock me-1"></i>Locked</span>`
             : `<div style="display:flex;gap:4px;">
-                <button type="button" class="primary" style="padding:3px 8px;font-size:11px;border-radius:4px;" data-action="open-batch-reassign" data-index="${i}" data-source="pending" title="Reassign all trainees to official company">
-                  <i class="fas fa-exchange-alt me-1"></i>Reassign (${r.trainee_count || 0})
+                <button type="button" class="primary" style="padding:3px 8px;font-size:11px;border-radius:4px;" ${reassignAttrs}>
+                  <i class="fas fa-exchange-alt me-1"></i>Reassign (${traineesCount})
                 </button>
                 <button type="button" class="light btn-edit-pending-org" style="padding:3px 8px;font-size:11px;border-radius:4px;"
                   data-action="edit-pending-org"
@@ -218,18 +223,21 @@ export async function loadPendingOrgs({ silent = false } = {}) {
                 </button>
               </div>`;
 
-        const traineesCount = r.trainee_count || 0;
         const traineesList = r.trainees || [];
         const previewNames =
           traineesList.slice(0, 2).map((item) => escapeHtml(item.fullName)).join(", ") +
           (traineesCount > 2 ? ` +${traineesCount - 2}` : "");
+        const countBadgeAttrs =
+          traineesCount > 0
+            ? `style="cursor:pointer;" data-action="open-batch-reassign" data-index="${i}" data-source="pending"`
+            : "";
 
         return `<tr>
           <td><b>${i + 1}</b>&nbsp; ${escapeHtml(r.name)}</td>
           <td>${escapeHtml(r.name_en || "-")}</td>
           <td><code class="small">${escapeHtml(r.pd_id)}</code></td>
           <td>
-            <span class="badge ${traineesCount > 0 ? "bg-primary" : "bg-secondary"}" style="cursor:pointer;" data-action="open-batch-reassign" data-index="${i}" data-source="pending">👥 ${traineesCount} trainee(s)</span>
+            <span class="badge ${traineesCount > 0 ? "bg-primary" : "bg-secondary"}" ${countBadgeAttrs}>👥 ${traineesCount} trainee(s)</span>
             <span class="muted small" style="margin-left:6px;font-size:11px;">${previewNames}</span>
           </td>
           <td class="muted small">${escapeHtml(r.submitted_by || "-")}</td>
@@ -330,7 +338,7 @@ function initTargetCompanyCombobox() {
 export function openBatchReassignModal(index, sourceView) {
   const rowData =
     sourceView === "pending" ? state.cachedPendingOrgsRows[index] : state.cachedUsedTraineeOrgs[index];
-  if (!rowData) return;
+  if (!rowData || !Array.isArray(rowData.trainees) || rowData.trainees.length === 0) return;
 
   state.activeReassignContext =
     sourceView === "pending"
@@ -445,6 +453,7 @@ export async function executeBatchReassignment() {
         pendingPdId: state.activeReassignContext.pendingPdId
       });
       await refreshCurrentPendingView({ silent: true });
+      if (state.currentPendingView !== "pending") await refreshPendingOrgsBadge();
       return out;
     }, { message: t("common.saving"), buttonEl: btn });
     closeBatchReassignModal();

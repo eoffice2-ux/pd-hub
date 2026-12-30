@@ -4649,8 +4649,13 @@ async function runPhase09gVersionGuardTier2(browser) {
       if (u.pathname === "/api/profile") return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ success: true, data: { email: superMe.email, fullName: "QA Staff", phone: "0901234567", gender: "Male", organization: "EIU", organizationId: "EIU", position: "Lead", traineeType: "Staff", accountType: "person", isServiceAccount: false, canChangePin: true } }) });
       return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ success: true, data: [] }) });
     });
+    let serveFake = true;
     await page.route("**/version.json*", async (route) => {
-      return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ version: fakeVer, builtAt: "2026-12-30T00:00:00.000Z" }) });
+      return route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({ version: serveFake ? fakeVer : vJson.version, builtAt: "2026-12-30T00:00:00.000Z" })
+      });
     });
 
     await page.goto(`${BASE_URL}/report?view=wifi`, { waitUntil: "networkidle" });
@@ -4666,10 +4671,18 @@ async function runPhase09gVersionGuardTier2(browser) {
     // 3. Busy non-destructive banner (375x812 & 1440x900, VI & EN)
     await page.setViewportSize({ width: 375, height: 812 });
     await page.evaluate(() => sessionStorage.clear());
+    serveFake = false;
     const docBeforeBusy = docUrls.length;
     await page.goto(`${BASE_URL}/report?view=profile`, { waitUntil: "networkidle" });
     await page.waitForSelector("[data-profile-edit]");
     await page.click("[data-profile-edit]");
+    await page.waitForSelector("[data-profile-save]:not(.hidden)");
+    serveFake = true;
+    await page.evaluate(() => {
+      const ev = new Event("pageshow");
+      Object.defineProperty(ev, "persisted", { value: true });
+      window.dispatchEvent(ev);
+    });
     await page.waitForSelector("#pdVersionBanner:not([hidden])", { timeout: 10000 });
     await page.waitForTimeout(400);
     assert.equal(docUrls.length, docBeforeBusy + 1, "Busy Edit Mode must NOT auto-reload");
@@ -4761,7 +4774,22 @@ async function runPhase09hPdOrgsAndSpaSaveTier2(browser) {
       }
       if (u.pathname === "/api/admin/pending-orgs" && route.request().method() === "POST") {
         seenPost = JSON.parse(route.request().postData() || "{}");
-        return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ success: true, message: "Merged OK", data: { updatedCount: 1, markedRemoved: true } }) });
+        mockPending[0] = {
+          ...mockPending[0],
+          status: "removed",
+          resolved_status: "Removed",
+          trainee_count: 0,
+          trainees: []
+        };
+        return route.fulfill({
+          status: 200,
+          contentType: "application/json",
+          body: JSON.stringify({
+            success: true,
+            message: "Merged OK",
+            data: { updatedCount: 1, remainingCount: 0, markedRemoved: true, markedStatus: "removed" }
+          })
+        });
       }
       return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ success: true, data: [] }) });
     });
@@ -4789,6 +4817,28 @@ async function runPhase09hPdOrgsAndSpaSaveTier2(browser) {
     await page.click("#btnExecuteBatchReassign");
     await page.waitForFunction(() => !document.getElementById("batchReassignOrgModal")?.classList.contains("show"));
     assert.equal(seenPost?.targetCompanyId, "pd_phoenix_talent_center");
+
+    // In-place refresh must show Removed status, hide #pendingOrgsBadge, and disable Reassign (0)
+    await page.waitForFunction(() => document.querySelector("#pendingOrgsTable")?.textContent?.includes("Reassign (0)"));
+    const afterMerge = await page.evaluate(() => {
+      const btn = Array.from(document.querySelectorAll("#pendingOrgsTable button")).find((b) =>
+        (b.textContent || "").includes("Reassign (0)")
+      );
+      const badge = document.getElementById("pendingOrgsBadge");
+      const statusTxt = document.querySelector("#pendingOrgsTable tbody tr")?.textContent || "";
+      return {
+        statusHasRemoved: statusTxt.includes("Removed"),
+        badgeHidden: Boolean(!badge || badge.hidden || badge.classList.contains("hidden")),
+        btnFound: Boolean(btn),
+        btnDisabled: Boolean(btn?.disabled),
+        btnAriaDisabled: btn?.getAttribute("aria-disabled") || ""
+      };
+    });
+    assert.equal(afterMerge.statusHasRemoved, true, "Emptied duplicate row must update in-place to Removed");
+    assert.equal(afterMerge.badgeHidden, true, "#pendingOrgsBadge must hide when no pending rows remain");
+    assert.equal(afterMerge.btnFound, true, "Reassign (0) button should remain visible");
+    assert.equal(afterMerge.btnDisabled, true, "Reassign (0) button must be disabled");
+    assert.equal(afterMerge.btnAriaDisabled, "true", "Reassign (0) button must have aria-disabled='true'");
   });
 
   // C-SPA-SAVE-LOADING: Zero full-page reloads on Save, #pdGlobalLoader shows & unwinds on 200/500, feedback Enter safe

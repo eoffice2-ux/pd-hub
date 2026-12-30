@@ -982,4 +982,138 @@ await test("Phase 09h: unified OCE+PD-verified merge/dedup, self-merge guard & r
   assert.equal(depth, 0);
 });
 
+await test("Phase 09h-hotfix: batchReassignTraineesOrganization auto-removes emptied pd_* duplicate", async () => {
+  const { batchReassignTraineesOrganization } = await import("../functions/_lib/repos/pending-org-repo.js");
+
+  function makeFakeDb({ trainees, pendingOrgs, oceOrgs = [] }) {
+    const queries = [];
+    const exec = async (sql, params = []) => {
+      queries.push({ sql, params });
+      const norm = sql.replace(/\s+/g, " ").trim();
+      if (norm.includes("FROM public.oce_industry_list")) {
+        const hit = oceOrgs.find((o) => o.company_id.toLowerCase() === String(params[0] || "").trim().toLowerCase());
+        return { rows: hit ? [hit] : [], rowCount: hit ? 1 : 0 };
+      }
+      if (norm.includes("FROM public.pdc_pending_organizations") && norm.startsWith("SELECT")) {
+        const hit = pendingOrgs.find(
+          (p) => p.pd_id.toLowerCase() === String(params[0] || "").trim().toLowerCase() && p.status.toLowerCase() === "verified"
+        );
+        return { rows: hit ? [{ company_name_vn: hit.name, company_name_en: hit.name_en }] : [], rowCount: hit ? 1 : 0 };
+      }
+      if (norm.startsWith('UPDATE public."pdc_trainee general profile"')) {
+        const [targetId, targetName, emailsOrSrc] = params;
+        const matched = [];
+        for (const t of trainees) {
+          if (norm.includes("ANY($3::text[])")) {
+            if (emailsOrSrc.includes(t.email.toLowerCase().trim())) matched.push(t);
+          } else if (t.orgId.toLowerCase() === String(emailsOrSrc || "").toLowerCase().trim()) {
+            matched.push(t);
+          }
+        }
+        for (const t of matched) {
+          t.orgId = targetId;
+          t.orgName = targetName;
+        }
+        return {
+          rows: matched.map((t) => ({ "trainee id": t.id, "trainee email": t.email, "trainee full name": t.fullName })),
+          rowCount: matched.length
+        };
+      }
+      if (norm.startsWith("SELECT COUNT(*)::int AS cnt")) {
+        const pdId = String(params[0] || "").trim().toLowerCase();
+        const srcName = String(params[1] || "").trim().toLowerCase();
+        const hasNullIdGuard = /NULLIF\(TRIM\(COALESCE\("trainee organization id"::text,\s*''\)\),\s*''\)\s+IS\s+NULL/i.test(norm);
+        const cnt = trainees.filter((t) => {
+          if ((t.accountType || "person") !== "person") return false;
+          const oid = String(t.orgId || "").trim().toLowerCase();
+          const oname = String(t.orgName || "").trim().toLowerCase();
+          if (oid === pdId) return true;
+          if (srcName && oname === srcName) {
+            return hasNullIdGuard ? oid === "" : true;
+          }
+          return false;
+        }).length;
+        return { rows: [{ cnt }], rowCount: 1 };
+      }
+      if (norm.startsWith("UPDATE public.pdc_pending_organizations SET \"status\" = 'removed'")) {
+        const pdId = String(params[0] || "").trim().toLowerCase();
+        const hit = pendingOrgs.find((p) => p.pd_id.toLowerCase() === pdId);
+        if (hit) hit.status = "removed";
+        return { rows: hit ? [hit] : [], rowCount: hit ? 1 : 0 };
+      }
+      throw new Error("Unexpected SQL in fake DB: " + norm);
+    };
+    return {
+      queries,
+      db: {
+        queryPostgres: (_env, sql, params) => exec(sql, params),
+        withPostgresTransaction: async (_env, cb) => cb({ query: exec })
+      }
+    };
+  }
+
+  // Case A: Phoenix Talent same-name PD -> PD merge empties source and marks it 'removed'
+  const caseA = makeFakeDb({
+    trainees: [
+      { id: "TR1", email: "hugh23295@gmail.com", fullName: "NGUYEN VAN HIEU", orgId: "pd_trung_tam_ngoai_ngu_phoenix_talent", orgName: "Trung tâm ngoại ngữ Phoenix Talent", accountType: "person" },
+      { id: "TR2", email: "phuong@example.com", fullName: "Bùi Thị Phượng", orgId: "pd_phoenix_talent_center", orgName: "Trung tâm Ngoại ngữ Phoenix Talent", accountType: "person" }
+    ],
+    pendingOrgs: [
+      { pd_id: "pd_trung_tam_ngoai_ngu_phoenix_talent", name: "Trung tâm ngoại ngữ Phoenix Talent", name_en: "", status: "pending" },
+      { pd_id: "pd_phoenix_talent_center", name: "Trung tâm Ngoại ngữ Phoenix Talent", name_en: "Phoenix Talent Language Center", status: "verified" }
+    ]
+  });
+  const resA = await batchReassignTraineesOrganization({}, {
+    sourceOrgId: "pd_trung_tam_ngoai_ngu_phoenix_talent",
+    sourceOrgName: "Trung tâm ngoại ngữ Phoenix Talent",
+    traineeEmails: ["hugh23295@gmail.com"],
+    targetCompanyId: "pd_phoenix_talent_center",
+    targetCompanyName: "Trung tâm Ngoại ngữ Phoenix Talent",
+    pendingPdId: "pd_trung_tam_ngoai_ngu_phoenix_talent"
+  }, caseA.db);
+  assert.equal(resA.updatedCount, 1);
+  assert.equal(resA.remainingCount, 0);
+  assert.equal(resA.markedRemoved, true);
+  assert.equal(resA.markedStatus, "removed");
+  const removeQueryA = caseA.queries.find((q) => q.sql.includes("UPDATE public.pdc_pending_organizations SET \"status\" = 'removed'"));
+  assert.ok(removeQueryA, "Must execute UPDATE pdc_pending_organizations SET status = 'removed'");
+  assert.deepEqual(removeQueryA.params, ["pd_trung_tam_ngoai_ngu_phoenix_talent"]);
+
+  // Case B: Partial merge (remaining = 1) must NOT mark source as removed
+  const caseB = makeFakeDb({
+    trainees: [
+      { id: "TR1", email: "a@example.com", fullName: "A", orgId: "pd_dup", orgName: "Dup Co", accountType: "person" },
+      { id: "TR2", email: "b@example.com", fullName: "B", orgId: "pd_dup", orgName: "Dup Co", accountType: "person" }
+    ],
+    pendingOrgs: [
+      { pd_id: "pd_dup", name: "Dup Co", name_en: "", status: "pending" },
+      { pd_id: "pd_target", name: "Target Co", name_en: "", status: "verified" }
+    ]
+  });
+  const resB = await batchReassignTraineesOrganization({}, {
+    sourceOrgId: "pd_dup",
+    sourceOrgName: "Dup Co",
+    traineeEmails: ["a@example.com"],
+    targetCompanyId: "pd_target",
+    targetCompanyName: "Target Co",
+    pendingPdId: "pd_dup"
+  }, caseB.db);
+  assert.equal(resB.remainingCount, 1);
+  assert.equal(resB.markedRemoved, false);
+  assert.equal(resB.markedStatus, "");
+  assert.equal(caseB.queries.some((q) => q.sql.includes("SET \"status\" = 'removed'")), false);
+
+  // Case C: Self-merge blocked with HTTP 400
+  await assert.rejects(
+    batchReassignTraineesOrganization({}, {
+      sourceOrgId: "pd_phoenix_talent_center",
+      sourceOrgName: "Phoenix Talent",
+      traineeEmails: ["a@example.com"],
+      targetCompanyId: "pd_phoenix_talent_center",
+      targetCompanyName: "Phoenix Talent"
+    }, caseB.db),
+    (err) => err.status === 400 && /Cannot reassign an organization to itself/.test(err.message)
+  );
+});
+
 console.log(`\nResult: ${passed} passed, 0 failed.`);

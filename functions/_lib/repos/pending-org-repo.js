@@ -161,7 +161,9 @@ export async function batchReassignTraineesOrganization(env, {
   pendingPdId = "",
   markPendingVerified = true,
   adminEmail = "admin"
-}) {
+}, db = null) {
+  const dbQuery = db?.queryPostgres || queryPostgres;
+  const dbTransaction = db?.withPostgresTransaction || withPostgresTransaction;
   const cleanTargetId = String(targetCompanyId || "").trim();
   let finalTargetName = String(targetCompanyName || "").trim();
 
@@ -180,7 +182,7 @@ export async function batchReassignTraineesOrganization(env, {
   }
 
   // Validate target company against oce_industry_list OR verified PD-only orgs
-  const oceRes = await queryPostgres(env, `
+  const oceRes = await dbQuery(env, `
     SELECT "company_name_VN" AS company_name_vn, "company_name_GB" AS company_name_en
     FROM public.oce_industry_list
     WHERE LOWER(TRIM("company_id"::text)) = LOWER(TRIM($1)) LIMIT 1
@@ -190,7 +192,7 @@ export async function batchReassignTraineesOrganization(env, {
       finalTargetName = oceRes.rows[0].company_name_vn || oceRes.rows[0].company_name_en || cleanTargetId;
     }
   } else {
-    const pdRes = await queryPostgres(env, `
+    const pdRes = await dbQuery(env, `
       SELECT "name" AS company_name_vn, "name_en" AS company_name_en
       FROM public.pdc_pending_organizations
       WHERE LOWER(TRIM("pd_id"::text)) = LOWER(TRIM($1))
@@ -245,25 +247,35 @@ export async function batchReassignTraineesOrganization(env, {
     throw new Error("Must provide sourceOrgId, sourceOrgName, or traineeEmails.");
   }
 
-  const { updatedRows, markedRemoved } = await withPostgresTransaction(env, async (client) => {
+  const { updatedRows, markedRemoved, remainingCount } = await dbTransaction(env, async (client) => {
     const updateRes = await client.query(updateSql, updateParams);
     const rows = updateRes.rows || [];
 
-    const pdIdToUpdate = pendingPdId || sourceOrgId;
+    const pdIdToUpdate = String(pendingPdId || sourceOrgId || "").trim();
     let removed = false;
+    let remaining = null;
     if (
       markPendingVerified &&
       pdIdToUpdate &&
-      String(pdIdToUpdate).startsWith("pd_") &&
-      cleanTargetId.toLowerCase() !== String(pdIdToUpdate).trim().toLowerCase()
+      pdIdToUpdate.toLowerCase().startsWith("pd_") &&
+      cleanTargetId.toLowerCase() !== pdIdToUpdate.toLowerCase()
     ) {
       const remRes = await client.query(
-        `SELECT COUNT(*)::int AS cnt FROM public."pdc_trainee general profile"
-         WHERE LOWER(TRIM("trainee organization id")) = LOWER(TRIM($1))
-            OR ($2 <> '' AND LOWER(TRIM("trainee organization new")) = LOWER(TRIM($2)))`,
+        `SELECT COUNT(*)::int AS cnt
+         FROM public."pdc_trainee general profile"
+         WHERE COALESCE("account_type", 'person') = 'person'
+           AND (
+             LOWER(TRIM(COALESCE("trainee organization id"::text, ''))) = LOWER(TRIM($1))
+             OR (
+               $2 <> ''
+               AND NULLIF(TRIM(COALESCE("trainee organization id"::text, '')), '') IS NULL
+               AND LOWER(TRIM(COALESCE("trainee organization new"::text, ''))) = LOWER(TRIM($2))
+             )
+           )`,
         [pdIdToUpdate, String(sourceOrgName || "").trim()]
       );
-      if (Number(remRes.rows?.[0]?.cnt || 0) === 0) {
+      remaining = Number(remRes.rows?.[0]?.cnt || 0);
+      if (remaining === 0) {
         await client.query(
           `UPDATE public.pdc_pending_organizations SET "status" = 'removed' WHERE LOWER(TRIM("pd_id")) = LOWER(TRIM($1))`,
           [pdIdToUpdate]
@@ -271,12 +283,13 @@ export async function batchReassignTraineesOrganization(env, {
         removed = true;
       }
     }
-    return { updatedRows: rows, markedRemoved: removed };
+    return { updatedRows: rows, markedRemoved: removed, remainingCount: remaining };
   });
 
   return {
     ok: true,
     updatedCount: updatedRows.length,
+    remainingCount,
     markedRemoved,
     markedStatus: markedRemoved ? "removed" : "",
     updatedTrainees: updatedRows.map(r => ({ email: r["trainee email"], fullName: r["trainee full name"] })),
