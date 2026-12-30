@@ -1,7 +1,9 @@
-import { jsonResponse, requireTraineeSession } from "../../../_lib/security.js";
+import { jsonResponse, requireSessionScope } from "../../../_lib/security.js";
 import { getTableSource } from "../../../_lib/data-source.js";
 import { searchOrganizationsPsql, searchPendingOrgsPsql, stripOrgNoiseWords } from "../../../_lib/repos/organization-repo.js";
 import { normalizeVnText } from "../../../_lib/text-normalize.js";
+
+const ALL_SCOPES = ["trainee", "client", "report_viewer", "pdadmin", "admin", "super_user", "all"];
 
 const MOCK_ORGS = [
   { id: "EIU", name: "Eastern International University", name_gb: "Eastern International University", name_vn: "Trường Đại học Quốc tế Miền Đông" },
@@ -12,7 +14,7 @@ const MOCK_ORGS = [
 
 export async function onRequestGet(context) {
   const env = context.env || {};
-  const auth = await requireTraineeSession(context.request, env);
+  const auth = await requireSessionScope(context.request, env, ALL_SCOPES);
   if (!auth.ok) return auth.response;
 
   const url = new URL(context.request.url);

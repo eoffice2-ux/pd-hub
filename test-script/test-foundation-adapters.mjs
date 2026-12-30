@@ -748,4 +748,34 @@ await test("Phase 09c: PortalShell ordering/history, UnifiedProfileView service_
   }
 });
 
+await test("Phase 09e-hotfix-3: 3-option gender, digits-only phone, ALL_SCOPES lookup routes & service_account DB type preservation", async () => {
+  const { renderUnifiedProfileMarkup } = await import("../public/js/shared/ui/unified-profile.js");
+  const html = renderUnifiedProfileMarkup(
+    { email: "eoffice2@eiu.edu.vn", accountType: "service_account", isServiceAccount: true, canChangePin: false, traineeType: "Student", position: "Student", school: "T0002", department: "T0001" },
+    { enableEiuAcademicFields: true, isEditing: true }
+  );
+  assert.ok(!html.includes('value="Other"'), "Gender dropdown must only contain '', Male, Female (9013f37 parity)");
+  assert.ok(html.includes('value="Male"') && html.includes('value="Female"'), "Gender dropdown must include Male and Female");
+  assert.match(html, /name="phone"[^>]*data-digits-only/, "Phone input must enforce data-digits-only");
+  assert.match(html, /name="position"[^>]*disabled/, "Student position must stay disabled even for service_account");
+  assert.ok(!html.includes("data-profile-pin-form") && html.includes("data-profile-pin-disabled"), "service_account must hide PIN form");
+
+  for (const route of [
+    "functions/api/trainee/schools.js",
+    "functions/api/trainee/programs.js",
+    "functions/api/trainee/organizations/search.js"
+  ]) {
+    const src = fs.readFileSync(route, "utf8");
+    assert.ok(src.includes("requireSessionScope") && src.includes("ALL_SCOPES"), `${route} must allow ALL_SCOPES authenticated sessions`);
+  }
+  const traineeMain = fs.readFileSync("public/js/trainee/main.js", "utf8");
+  assert.ok(!traineeMain.includes("shellNavHandle.refresh()"), "trainee/main.js must not call non-existent shellNavHandle.refresh()");
+  assert.ok(!traineeMain.includes('icon: "fas fa-'), "trainee/main.js must not duplicate fas prefix");
+
+  for (const pMain of ["public/js/admin/main.js", "public/js/client/main.js", "public/js/report/main.js"]) {
+    const src = fs.readFileSync(pMain, "utf8");
+    assert.ok(src.includes("enableEiuAcademicFields: true"), `${pMain} must enable EIU academic dropdowns`);
+  }
+});
+
 console.log(`\nResult: ${passed} passed, 0 failed.`);

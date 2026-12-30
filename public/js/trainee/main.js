@@ -86,7 +86,7 @@ applyI18n();
 onLangChange(() => {
   applyI18n();
   renderPdadminPreviewBanner();
-  if (shellNavHandle) shellNavHandle.refresh();
+  shellNavHandle?.syncOverflow?.();
 });
 
 const urlParams = new URLSearchParams(window.location.search);
@@ -101,11 +101,11 @@ if (urlParams.get("oauth_error")) {
 
 function getTraineeNavItems() {
   return [
-    { id: "home", labelKey: "common.home", icon: "fas fa-home", href: "/" },
-    { id: "catalog", labelKey: "trainee.nav.catalog", icon: "fas fa-book-open", domId: "navCatalog" },
-    { id: "active", labelKey: "trainee.nav.active", icon: "fas fa-calendar-check", domId: "navActive" },
-    { id: "history", labelKey: "trainee.nav.history", icon: "fas fa-history", domId: "navHistory" },
-    { id: "profile", labelKey: "trainee.nav.profile", icon: "fas fa-user-cog", domId: "navProfile" }
+    { id: "home", labelKey: "common.home", icon: "fa-home", href: "/" },
+    { id: "catalog", labelKey: "trainee.nav.catalog", icon: "fa-book-open", domId: "navCatalog" },
+    { id: "active", labelKey: "trainee.nav.active", icon: "fa-calendar-check", domId: "navActive" },
+    { id: "history", labelKey: "trainee.nav.history", icon: "fa-history", domId: "navHistory" },
+    { id: "profile", labelKey: "trainee.nav.profile", icon: "fa-user-cog", domId: "navProfile" }
   ];
 }
 

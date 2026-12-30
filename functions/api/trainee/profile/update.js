@@ -1,8 +1,9 @@
 import { isPdadminPreviewOnly, jsonResponse, pdadminPreviewReadonlyResponse, readJson, requireTraineeSession, normalizeEmail } from "../../../_lib/security.js";
 import { updateTraineeProfileInSheet } from "../../../_lib/trainee-gsheet.js";
 import { getUserType } from "../../../_lib/domain/trainee-classification.js";
+import { isServiceAccount } from "../../../_lib/auth/pin-service.js";
 import { isPsql } from "../../../_lib/repos/repo-utils.js";
-import { updateTraineeProfileFromUiPsql } from "../../../_lib/repos/trainee-profile-repo.js";
+import { getTraineeProfilePsql, updateTraineeProfileFromUiPsql } from "../../../_lib/repos/trainee-profile-repo.js";
 import { appendAppLog } from "../../../_lib/app-logs.js";
 
 const ALLOWED_FIELDS = ["fullName", "phone", "gender", "organization", "organizationId", "position", "school", "department"];
@@ -27,8 +28,18 @@ export async function onRequestPost(context) {
     if (data[key] !== undefined) sanitized[key] = data[key];
   }
   
-  // Always compute and force-save the correct traineeType based on the authenticated email
-  sanitized.traineeType = getUserType(requestedEmail);
+  // Compute traineeType from authenticated email, preserving explicit DB type on service_account
+  if (isPsql(env, "TRAINEE_PROFILE")) {
+    const existing = await getTraineeProfilePsql(env, auth.session.email, { bypassCache: true });
+    if (isServiceAccount(requestedEmail, existing, env)) {
+      const existingType = String(existing?.["trainee type"] || "").trim();
+      if (existingType) sanitized.traineeType = existingType;
+    } else {
+      sanitized.traineeType = getUserType(requestedEmail);
+    }
+  } else {
+    sanitized.traineeType = getUserType(requestedEmail);
+  }
 
   const dbMode = String(env.DB_MODE || "gsheet").toLowerCase();
   if (dbMode === "mock") {

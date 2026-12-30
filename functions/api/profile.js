@@ -80,11 +80,12 @@ export async function onRequestGet(context) {
         phone: String(profileRow?.["trainee phone"] || "").trim(),
         gender: String(profileRow?.["trainee gender"] || "").trim(),
         organization: String(profileRow?.["trainee organization new"] || "").trim(),
+        organizationName: String(profileRow?.["trainee organization new"] || "").trim(),
         organizationId: String(profileRow?.["trainee organization id"] || "").trim(),
         position: String(profileRow?.["trainee position"] || "").trim(),
         school: String(profileRow?.["school"] || "").trim(),
         department: String(profileRow?.["department"] || "").trim(),
-        traineeType: svc ? "" : (String(profileRow?.["trainee type"] || "").trim() || getUserType(email)),
+        traineeType: String(profileRow?.["trainee type"] || "").trim() || (svc ? "" : getUserType(email)),
         accountType,
         isServiceAccount: svc,
         canChangePin: !svc,
@@ -161,6 +162,9 @@ export async function onRequestPost(context) {
   for (const key of EDITABLE_FIELDS) {
     if (body[key] !== undefined) sanitized[key] = String(body[key] ?? "").trim();
   }
+  if (sanitized.organization === undefined && body.organizationName !== undefined) {
+    sanitized.organization = String(body.organizationName ?? "").trim();
+  }
   if (Object.keys(sanitized).length === 0) {
     return jsonResponse({ success: false, error: "No editable profile fields provided." }, 400);
   }
@@ -180,7 +184,10 @@ export async function onRequestPost(context) {
       ? await getTraineeProfilePsql(env, email, { bypassCache: true })
       : null;
     const svc = isServiceAccount(email, existing, env);
-    if (!svc) {
+    if (svc) {
+      const existingType = String(existing?.["trainee type"] || "").trim();
+      if (existingType) sanitized.traineeType = existingType;
+    } else {
       sanitized.traineeType = getUserType(email);
     }
     const result = await updateTraineeProfileFromUiPsql(env, email, sanitized);

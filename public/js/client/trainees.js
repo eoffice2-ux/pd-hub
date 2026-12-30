@@ -326,10 +326,10 @@ export function viewTraineeProfileDetails(email) {
       <div class="table-responsive mt-3 pd-courses-table-wrap">
         <table class="table table-bordered table-sm bg-white pd-courses-table mb-0">
           <colgroup>
-            <col style="width: 34%;" />
-            <col style="width: 28%;" />
-            <col style="width: 14%;" />
-            <col style="width: 12%;" />
+            <col style="width: 31%;" />
+            <col style="width: 27%;" />
+            <col style="width: 15%;" />
+            <col style="width: 15%;" />
             <col style="width: 12%;" />
           </colgroup>
           <thead class="table-light">

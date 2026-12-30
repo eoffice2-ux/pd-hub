@@ -37,7 +37,7 @@ export function buildUnifiedProfileModel(data = {}, { enableEiuAcademicFields = 
     fullName: String(data?.fullName || "").trim(),
     phone: String(data?.phone || "").trim(),
     gender: String(data?.gender || "").trim(),
-    organization: String(data?.organization || (isEiu ? "Eastern International University" : "")).trim(),
+    organization: String(data?.organization || data?.organizationName || (isEiu ? "Eastern International University" : "")).trim(),
     organizationId: String(data?.organizationId || (isEiu ? "EIU" : "")).trim(),
     position: String(data?.position || "").trim(),
     school: String(data?.school || "").trim(),
@@ -207,12 +207,11 @@ export function renderUnifiedProfileMarkup(data = {}, opts = {}) {
                   <option value="" data-i18n="profile.field.gender_placeholder">${escapeHtml(t("profile.field.gender_placeholder"))}</option>
                   ${genderOpt("Male", "profile.field.gender_male")}
                   ${genderOpt("Female", "profile.field.gender_female")}
-                  ${genderOpt("Other", "profile.field.gender_other")}
                 </select>
               </div>
               <div class="pd-profile-field">
                 <label class="pd-profile-label" data-i18n="profile.field.phone">${escapeHtml(t("profile.field.phone"))}</label>
-                <input class="pd-profile-input${lockedCls(fieldsLocked)}" type="tel" name="phone" data-profile-phone value="${escapeHtml(m.phone)}"${disAttr(fieldsLocked)} />
+                <input class="pd-profile-input${lockedCls(fieldsLocked)}" type="tel" name="phone" inputmode="numeric" pattern="[0-9]*" data-digits-only data-profile-phone value="${escapeHtml(m.phone)}"${disAttr(fieldsLocked)} />
               </div>
               <div class="pd-profile-field">
                 <label class="pd-profile-label" data-i18n="profile.field.position">${escapeHtml(t("profile.field.position"))}</label>
@@ -381,7 +380,7 @@ export function mountUnifiedProfileView(containerEl, options = {}) {
       const rawOrg = containerEl.querySelector("[data-profile-org]")?.value?.trim() || "";
       let orgId = containerEl.querySelector("[data-profile-org-id]")?.value?.trim() || "";
 
-      if (requireOrgSelection && !model.isEiu && rawOrg && !orgId) {
+      if (!model.isEiu && rawOrg && !orgId) {
         const lastItems = orgHandle?.getLastResults?.() || [];
         const exact = lastItems.find((it) => {
           const rn = normalizeVnText(rawOrg);
@@ -390,7 +389,7 @@ export function mountUnifiedProfileView(containerEl, options = {}) {
         if (exact) {
           orgHandle.selectOrg(exact.name, exact.id);
           orgId = String(exact.id || "");
-        } else if (typeof onOrgDisambiguation === "function") {
+        } else if (requireOrgSelection && typeof onOrgDisambiguation === "function") {
           await orgHandle.triggerDisambiguation(rawOrg);
           return;
         }

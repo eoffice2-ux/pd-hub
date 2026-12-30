@@ -1,6 +1,7 @@
 import { assertEmailAllowed, jsonResponse, jsonResponseCacheable, requireTraineeSession } from "../../_lib/security.js";
 import { buildTraineeProfile, findTraineeRow, readTraineeTable } from "../../_lib/trainee-gsheet.js";
 import { getUserType } from "../../_lib/domain/trainee-classification.js";
+import { isServiceAccount } from "../../_lib/auth/pin-service.js";
 import { isPsql } from "../../_lib/repos/repo-utils.js";
 import { getTraineeProfilePsql } from "../../_lib/repos/trainee-profile-repo.js";
 import { queryPostgres } from "../../_lib/postgres.js";
@@ -30,9 +31,20 @@ export async function onRequestGet(context) {
     try {
       const row = await getTraineeProfilePsql(env, emailCheck.email);
       const cleanEmail = emailCheck.email.toLowerCase().replace(/\s/g, "").trim();
+      const svc = isServiceAccount(cleanEmail, row, env);
+      const dbTraineeType = String(row?.["trainee type"] || "").trim();
+      const resolvedTraineeType = dbTraineeType || getUserType(cleanEmail);
       let profileData;
       if (!row) {
-        profileData = { isNew: true, email: cleanEmail, hasPin: false, traineeType: getUserType(cleanEmail) };
+        profileData = {
+          isNew: true,
+          email: cleanEmail,
+          hasPin: false,
+          traineeType: resolvedTraineeType,
+          accountType: svc ? "service_account" : "person",
+          isServiceAccount: svc,
+          canChangePin: !svc
+        };
       } else {
         const fullName = row["trainee full name"];
         const pin = row["trainee pin"];
@@ -41,7 +53,10 @@ export async function onRequestGet(context) {
             isNew: true,
             email: cleanEmail,
             hasPin: String(pin || "").trim() !== "",
-            traineeType: getUserType(cleanEmail)
+            traineeType: resolvedTraineeType,
+            accountType: svc ? "service_account" : "person",
+            isServiceAccount: svc,
+            canChangePin: !svc
           };
         } else {
           profileData = {
@@ -55,7 +70,10 @@ export async function onRequestGet(context) {
             position: row["trainee position"],
             school: row["school"],
             department: row["department"],
-            traineeType: getUserType(cleanEmail),
+            traineeType: resolvedTraineeType,
+            accountType: svc ? "service_account" : "person",
+            isServiceAccount: svc,
+            canChangePin: !svc,
             hasPin: String(pin || "").trim() !== ""
           };
         }
@@ -125,16 +143,20 @@ export async function onRequestPost() {
 }
 
 function buildMockTraineeProfile(email) {
+  const svc = isServiceAccount(email, null, {});
   return {
     isNew: false,
     email,
     fullName: "Demo Trainee",
     phone: "0900000000",
-    gender: "Other",
+    gender: "Female",
     organization: email.endsWith("@eiu.edu.vn") ? "Eastern International University" : "Demo Company Limited",
     organizationId: email.endsWith("@eiu.edu.vn") ? "EIU" : "ORG-DEMO-001",
     position: email.endsWith("@eiu.edu.vn") ? "Staff" : "HR Specialist",
     traineeType: email.endsWith("@eiu.edu.vn") ? "Staff" : "Industry",
-    hasPin: true
+    accountType: svc ? "service_account" : "person",
+    isServiceAccount: svc,
+    canChangePin: !svc,
+    hasPin: !svc
   };
 }

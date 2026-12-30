@@ -149,6 +149,12 @@ small.italic {
   word-break: break-word;
   line-height: 1.45;
 }
+.pd-courses-table td .badge {
+  padding: 3px 7px !important;
+  font-size: 0.72rem !important;
+  white-space: nowrap;
+  max-width: 100%;
+}
 .pd-course-enroll-card {
   background: #fff;
   border: 1px solid #e2e8f0;

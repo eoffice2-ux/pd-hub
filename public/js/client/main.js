@@ -89,7 +89,7 @@ function activateClientView(viewId) {
       if (mountEl) {
         profileViewHandle = mountUnifiedProfileView(mountEl, {
           apiClient: clientApi,
-          enableEiuAcademicFields: false
+          enableEiuAcademicFields: true
         });
       }
     }

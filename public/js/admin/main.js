@@ -233,7 +233,7 @@ function showTab(name) {
     if (profileEl) {
       profileViewHandle = mountUnifiedProfileView(profileEl, {
         apiClient: adminApi,
-        enableEiuAcademicFields: false
+        enableEiuAcademicFields: true
       });
     }
   }

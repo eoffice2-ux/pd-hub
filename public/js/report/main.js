@@ -148,7 +148,7 @@ function activateReportView(viewId) {
       if (profileMount) {
         profileViewHandle = mountUnifiedProfileView(profileMount, {
           apiClient: reportApi,
-          enableEiuAcademicFields: false
+          enableEiuAcademicFields: true
         });
       }
     }
