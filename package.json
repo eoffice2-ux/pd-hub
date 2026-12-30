@@ -3,7 +3,10 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "verify:foundation": "node test-script/audit-esm-syntax.mjs && node test-script/audit-dom-ids.mjs && node test-script/audit-module-boundaries.mjs && node test-script/test-shared-core-f1.mjs && node test-script/test-f2-2-fixes.mjs && node test-script/test-oauth-multirole.mjs && node test-script/test-foundation-adapters.mjs"
+    "verify:foundation": "node test-script/audit-esm-syntax.mjs && node test-script/audit-dom-ids.mjs && node test-script/audit-module-boundaries.mjs && node test-script/test-shared-core-f1.mjs && node test-script/test-f2-2-fixes.mjs && node test-script/test-oauth-multirole.mjs && node test-script/test-foundation-adapters.mjs",
+    "stamp:version": "node scripts/stamp-version.mjs",
+    "deploy:dev": "node scripts/stamp-version.mjs && npx wrangler pages deploy public --branch=dev --project-name=pd-onestop",
+    "deploy:prod": "node scripts/stamp-version.mjs && npx wrangler pages deploy public --branch=production --project-name=pd-onestop"
   },
   "dependencies": {
     "pg": "^8.13.0"

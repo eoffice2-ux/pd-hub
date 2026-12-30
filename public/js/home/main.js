@@ -4,10 +4,12 @@ import { t, applyI18n, onLangChange } from "/js/shared/i18n.js";
 import { getAuthorizedHomeCards } from "/js/shared/portal-registry.js";
 import { getSessionMe, clearSessionCache } from "/js/shared/auth-session.js";
 import { createApiClient } from "/js/shared/api-client.js";
+import { initVersionGuard } from "/js/shared/version-guard.js";
 import "/js/shared/i18n-home.js";
 
 const homeApi = createApiClient({ retryAuth: false });
 
+initVersionGuard();
 sendAccessLog({ page: "home", scope: "home" });
 initScrollReveal();
 applyI18n();

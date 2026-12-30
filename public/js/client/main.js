@@ -6,6 +6,7 @@
 
 import { escapeHtml } from "/js/shared/dom.js";
 import { initScrollReveal } from "/js/shared/scroll-reveal.js";
+import { initVersionGuard } from "/js/shared/version-guard.js";
 import { sendAccessLog } from "/js/shared/access-log.js";
 import { t, applyI18n, onLangChange } from "/js/shared/i18n.js";
 import { bindDataActions, bindDigitsOnly } from "/js/shared/ui/form-utils.js";
@@ -250,4 +251,5 @@ sendAccessLog({
   scope: "client",
   emailKeys: ["pdhub_session_email", "clientEmail"]
 });
+initVersionGuard();
 initScrollReveal();

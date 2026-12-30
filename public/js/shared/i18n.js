@@ -115,7 +115,12 @@ const SHARED_DICT = {
     "profile.role.pdadmin": "Quản lý đào tạo",
     "profile.role.report_viewer": "Xem báo cáo",
     "profile.role.client": "Đại diện doanh nghiệp",
-    "profile.role.trainee": "Học viên"
+    "profile.role.trainee": "Học viên",
+    "version.updating": "Đang cập nhật phiên bản mới...",
+    "version.banner_title": "Đã có phiên bản mới",
+    "version.banner_desc": "Lưu thay đổi rồi tải lại trang để dùng bản cập nhật mới nhất.",
+    "version.btn_reload": "Tải lại ngay",
+    "version.btn_dismiss": "Để sau"
   },
   en: {
     "common.home": "Home",
@@ -225,7 +230,12 @@ const SHARED_DICT = {
     "profile.role.pdadmin": "PD Manager",
     "profile.role.report_viewer": "Report Viewer",
     "profile.role.client": "Client Representative",
-    "profile.role.trainee": "Trainee"
+    "profile.role.trainee": "Trainee",
+    "version.updating": "Updating to the latest version...",
+    "version.banner_title": "New version available",
+    "version.banner_desc": "Save your changes and reload to use the latest update.",
+    "version.btn_reload": "Reload now",
+    "version.btn_dismiss": "Later"
   }
 };
 

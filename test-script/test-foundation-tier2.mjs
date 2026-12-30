@@ -3627,8 +3627,9 @@ async function runPhase09eHotfixTier2(browser) {
     let adminJsCc = "";
     let adminCssCc = "";
     page.on("response", (res) => {
-      if (res.url().endsWith("/js/admin/main.js")) adminJsCc = res.headers()["cache-control"] || "";
-      if (res.url().endsWith("/css/portal-admin.css")) adminCssCc = res.headers()["cache-control"] || "";
+      const pn = (() => { try { return new URL(res.url()).pathname; } catch { return ""; } })();
+      if (pn === "/js/admin/main.js") adminJsCc = res.headers()["cache-control"] || "";
+      if (pn === "/css/portal-admin.css") adminCssCc = res.headers()["cache-control"] || "";
     });
     await page.route("**/api/**", async (route) => {
       const u = new URL(route.request().url());
@@ -4597,6 +4598,107 @@ async function runPhase09fContractsTier2(browser) {
   return passed;
 }
 
+async function runPhase09gVersionGuardTier2(browser) {
+  console.log(`\n=== Tier 2 Phase 09g Force-Refresh Version Guard (${BASE_URL}) ===`);
+  let passed = 0;
+
+  async function runCase(name, opts, fn) {
+    const ctx = await browser.newContext(opts);
+    const page = await ctx.newPage();
+    try {
+      await fn(page);
+      passed++;
+      console.log(`✅ ${name}`);
+    } finally {
+      await ctx.close();
+    }
+  }
+
+  await runCase("C-VERSION-GUARD: /version.json no-store, 5 meta parity, idle reload+loop guard & busy banner (375/1440, VI/EN)", { viewport: { width: 1440, height: 900 } }, async (page) => {
+    // 1. Live /version.json header & meta match across all 5 portals
+    const vResp = await page.request.get(`${BASE_URL}/version.json`);
+    assert.equal(vResp.status(), 200, `/version.json must return 200`);
+    const vCc = String(vResp.headers()["cache-control"] || "").toLowerCase();
+    assert.ok(vCc.includes("no-store"), `/version.json Cache-Control must include no-store, got: ${vCc}`);
+    const vJson = await vResp.json();
+    assert.ok(typeof vJson.version === "string" && vJson.version.length > 0, "Invalid version.json payload");
+
+    for (const p of ["/", "/admin/", "/client/", "/report", "/trainee/"]) {
+      const hResp = await page.request.get(`${BASE_URL}${p}`);
+      const html = await hResp.text();
+      const m = html.match(/<meta\s+name=["']pd-build-version["']\s+content=["']([^"']+)["']/i);
+      assert.equal(m?.[1], vJson.version, `${p} meta pd-build-version (${m?.[1]}) != version.json (${vJson.version})`);
+    }
+
+    // 2. Idle force-refresh + _v strip + ?view=wifi preservation + 60s loop guard
+    const superMe = {
+      authenticated: true,
+      email: "superadmin.uat@eiu.edu.vn",
+      roles: ["super_user", "admin", "pdadmin", "report_viewer", "client", "trainee"],
+      canAccessAdmin: true,
+      permissions: { classroom_view_export: true, classroom_profile_register: true, classroom_checkin_reminder: true, assign_business_roles: true }
+    };
+    const fakeVer = "99991231-235959-uat";
+    const docUrls = [];
+    page.on("request", (req) => {
+      if (req.resourceType() === "document") docUrls.push(req.url());
+    });
+    await page.route("**/api/**", async (route) => {
+      const u = new URL(route.request().url());
+      if (u.pathname === "/api/auth/me") return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(superMe) });
+      if (u.pathname === "/api/profile") return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ success: true, data: { email: superMe.email, fullName: "QA Staff", phone: "0901234567", gender: "Male", organization: "EIU", organizationId: "EIU", position: "Lead", traineeType: "Staff", accountType: "person", isServiceAccount: false, canChangePin: true } }) });
+      return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ success: true, data: [] }) });
+    });
+    await page.route("**/version.json*", async (route) => {
+      return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ version: fakeVer, builtAt: "2026-12-30T00:00:00.000Z" }) });
+    });
+
+    await page.goto(`${BASE_URL}/report?view=wifi`, { waitUntil: "networkidle" });
+    await page.waitForFunction(() => Boolean(document.getElementById("pdVersionBanner") && !document.getElementById("pdVersionBanner").hidden), { timeout: 10000 });
+    assert.ok(docUrls.some((u) => u.includes(`_v=${fakeVer}`)), `Expected auto-reload with _v=${fakeVer}, saw: ${JSON.stringify(docUrls)}`);
+    const afterUrl = new URL(page.url());
+    assert.equal(afterUrl.searchParams.has("_v"), false, "_v must be stripped immediately after reload");
+    assert.equal(afterUrl.searchParams.get("view"), "wifi", "?view=wifi must be preserved across reload");
+    const reloadCountAfterLoopGuard = docUrls.length;
+    await page.waitForTimeout(1000);
+    assert.equal(docUrls.length, reloadCountAfterLoopGuard, "Loop guard must suppress second reload within 60s");
+
+    // 3. Busy non-destructive banner (375x812 & 1440x900, VI & EN)
+    await page.setViewportSize({ width: 375, height: 812 });
+    await page.evaluate(() => sessionStorage.clear());
+    const docBeforeBusy = docUrls.length;
+    await page.goto(`${BASE_URL}/report?view=profile`, { waitUntil: "networkidle" });
+    await page.waitForSelector("[data-profile-edit]");
+    await page.click("[data-profile-edit]");
+    await page.waitForSelector("#pdVersionBanner:not([hidden])", { timeout: 10000 });
+    await page.waitForTimeout(400);
+    assert.equal(docUrls.length, docBeforeBusy + 1, "Busy Edit Mode must NOT auto-reload");
+
+    const viBanner = await page.evaluate(() => ({
+      text: document.getElementById("pdVersionBanner")?.textContent || "",
+      sw: document.documentElement.scrollWidth,
+      cw: document.documentElement.clientWidth
+    }));
+    assert.ok(viBanner.text.includes("Đã có phiên bản mới") && viBanner.text.includes("Tải lại ngay"), `VI banner text wrong: ${viBanner.text}`);
+    assert.ok(viBanner.sw <= viBanner.cw, `Banner caused 375px overflow: ${viBanner.sw} > ${viBanner.cw}`);
+
+    await page.click('#pdLangToggle [data-lang="en"]');
+    await page.waitForTimeout(100);
+    const enBannerText = await page.textContent("#pdVersionBanner");
+    assert.ok(enBannerText.includes("New version available") && enBannerText.includes("Reload now"), `EN banner text wrong: ${enBannerText}`);
+
+    await Promise.all([
+      page.waitForNavigation({ waitUntil: "networkidle" }),
+      page.click("#pdVersionBanner [data-version-reload]")
+    ]);
+    const finalUrl = new URL(page.url());
+    assert.equal(finalUrl.searchParams.has("_v"), false, "Manual reload must strip _v");
+    assert.equal(finalUrl.searchParams.get("view"), "profile", "Manual reload must preserve ?view=profile");
+  });
+
+  return passed;
+}
+
 async function main() {
   const browser = await launchBrowser();
   try {
@@ -4617,7 +4719,8 @@ async function main() {
     const p09eHf2Passed = await runPhase09eHotfix2Tier2(browser);
     const p09eHf3Passed = await runPhase09eHotfix3Tier2(browser);
     const p09fPassed = await runPhase09fContractsTier2(browser);
-    console.log(`\nTier 2 Result: ${homePassed + clientPassed + traineePassed + adminPassed + reportPassed + p08bPassed + p08cPassed + p08dPassed + p08ePassed + p09aPassed + p09bPassed + p09dPassed + p09ePassed + p09eHfPassed + p09eHf2Passed + p09eHf3Passed + p09fPassed} passed, 0 failed (0 real DB writes).`);
+    const p09gPassed = await runPhase09gVersionGuardTier2(browser);
+    console.log(`\nTier 2 Result: ${homePassed + clientPassed + traineePassed + adminPassed + reportPassed + p08bPassed + p08cPassed + p08dPassed + p08ePassed + p09aPassed + p09bPassed + p09dPassed + p09ePassed + p09eHfPassed + p09eHf2Passed + p09eHf3Passed + p09fPassed + p09gPassed} passed, 0 failed (0 real DB writes).`);
   } finally {
     await browser.close();
   }

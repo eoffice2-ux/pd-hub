@@ -433,6 +433,64 @@ async function runCliAudit() {
   }
   errors.push(...p9fIssues);
 
+  // 7. Phase 09g deploy version stamp & force-refresh gates
+  const p9gIssues = [];
+  let stampedVersion = "";
+  const versionJsonPath = "public/version.json";
+  if (!fs.existsSync(versionJsonPath)) {
+    p9gIssues.push(`${versionJsonPath}: Missing version.json — run npm run stamp:version`);
+  } else {
+    try {
+      const parsed = JSON.parse(fs.readFileSync(versionJsonPath, "utf8"));
+      stampedVersion = String(parsed?.version || "").trim();
+      if (!stampedVersion) p9gIssues.push(`${versionJsonPath}: Missing non-empty "version" field`);
+    } catch (err) {
+      p9gIssues.push(`${versionJsonPath}: Invalid JSON (${err.message})`);
+    }
+  }
+
+  if (fs.existsSync(headersPath)) {
+    const headersText = fs.readFileSync(headersPath, "utf8");
+    const blocks = headersText.split(/\r?\n\s*\r?\n/);
+    let versionRule = "";
+    for (const blk of blocks) {
+      const ls = blk.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+      if (ls[0] === "/version.json") versionRule = ls.slice(1).join(" ");
+    }
+    if (!versionRule.includes("no-store")) {
+      p9gIssues.push(`${headersPath}: Route "/version.json" must include no-store`);
+    }
+  }
+
+  if (stampedVersion) {
+    const metaRe = new RegExp(`<meta\\s+name=["']pd-build-version["']\\s+content=["']${stampedVersion.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}["']`, "i");
+    for (const ep of entrypoints) {
+      const text = fs.existsSync(ep) ? fs.readFileSync(ep, "utf8") : "";
+      if (!metaRe.test(text)) {
+        p9gIssues.push(`${ep}: Missing or mismatched <meta name="pd-build-version" content="${stampedVersion}">`);
+      }
+    }
+  }
+
+  for (const portal of ["home", "admin", "client", "report", "trainee"]) {
+    const mainPath = `public/js/${portal}/main.js`;
+    const mainText = fs.existsSync(mainPath) ? fs.readFileSync(mainPath, "utf8") : "";
+    if (!mainText.includes("shared/version-guard.js") || !mainText.includes("initVersionGuard(")) {
+      p9gIssues.push(`${mainPath}: Must import shared/version-guard.js and call initVersionGuard()`);
+    }
+  }
+
+  const vgPath = "public/js/shared/version-guard.js";
+  if (fs.existsSync(vgPath)) {
+    const vgLines = fs.readFileSync(vgPath, "utf8").split(/\r?\n/).length;
+    if (vgLines > 250) {
+      p9gIssues.push(`${vgPath}: ${vgLines} lines exceeds 250-line cap`);
+    }
+  } else {
+    p9gIssues.push(`${vgPath}: Missing shared force-refresh client`);
+  }
+  errors.push(...p9gIssues);
+
   if (errors.length > 0) {
     console.error(`\n❌ Boundary audit failed (${errors.length} violation(s)):`);
     for (const e of errors) console.error(`  - ${e}`);
@@ -442,6 +500,7 @@ async function runCliAudit() {
   console.log(`✅ Cross-portal imports: 0 violations.`);
   console.log(`✅ Circular internal imports: 0 violations.`);
   console.log(`✅ Phase 09f static gates: 0 violations (shell, #profileBtn, <header>, _headers, RBAC card, format-detection).`);
+  console.log(`✅ Phase 09g version gates: 0 violations (version.json, /version.json no-store, 5 meta tags, 5 initVersionGuard).`);
   console.log(`✅ Thresholds OK: window.*=${windowExports}/${THRESHOLDS.maxWindowExports}, on*==${inlineHandlers}/${THRESHOLDS.maxInlineHandlers}, bs.js=${bootstrapJsTags}/${THRESHOLDS.maxBootstrapJsTags}, indigo=${indigoHex}/${THRESHOLDS.maxIndigoHex}`);
   console.log(`ℹ️ Legacy allowlist items tracked for F2/deferred: ${legacySkipped}.`);
   console.log(`\nResult: PASS (exit 0)`);

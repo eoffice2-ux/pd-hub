@@ -8,6 +8,7 @@ import { sendAccessLog } from "/js/shared/access-log.js";
 import { t, applyI18n, onLangChange } from "/js/shared/i18n.js";
 import "/js/shared/i18n-admin.js";
 import { initScrollReveal } from "/js/shared/scroll-reveal.js";
+import { initVersionGuard } from "/js/shared/version-guard.js";
 import { bindDataActions, bindDigitsOnly } from "/js/shared/ui/form-utils.js";
 import { renderPortalNav, bindPortalHistory } from "/js/shared/ui/portal-shell.js";
 import { mountUnifiedProfileView } from "/js/shared/ui/unified-profile.js";
@@ -391,4 +392,5 @@ if (document.readyState === "loading") {
 }
 
 sendAccessLog({ page: "admin", scope: "admin", emailKeys: ["pdhub_admin_email"] });
+initVersionGuard();
 initScrollReveal();

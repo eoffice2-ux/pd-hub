@@ -875,4 +875,65 @@ await test("Phase 09f: All 6 i18n dicts pure VI/EN parity + 3-option Gender lock
   assert.deepEqual(profOpts, ["", "Male", "Female"], `[data-profile-gender] options drifted: ${JSON.stringify(profOpts)}`);
 });
 
+await test("Phase 09g: stamp-version.mjs idempotency + version-guard URL strip & 60s loop guard", async () => {
+  const os = await import("node:os");
+  const pathMod = await import("node:path");
+  const { stampProject, HTML_ENTRYPOINTS } = await import("../scripts/stamp-version.mjs");
+  const {
+    stripVersionParam,
+    buildReloadUrl,
+    shouldSuppressAutoReload,
+    recordAutoReload
+  } = await import("../public/js/shared/version-guard.js");
+
+  // 1. Test stampProject on isolated temp copy
+  const tmpDir = fs.mkdtempSync(pathMod.join(os.tmpdir(), "pd-stamp-test-"));
+  try {
+    for (const rel of HTML_ENTRYPOINTS) {
+      const dst = pathMod.join(tmpDir, rel);
+      fs.mkdirSync(pathMod.dirname(dst), { recursive: true });
+      fs.writeFileSync(dst, fs.readFileSync(rel, "utf8"), "utf8");
+    }
+    stampProject({ rootDir: tmpDir, version: "20261230-120000-abc1234" });
+    const vJson = JSON.parse(fs.readFileSync(pathMod.join(tmpDir, "public/version.json"), "utf8"));
+    assert.equal(vJson.version, "20261230-120000-abc1234");
+    for (const rel of HTML_ENTRYPOINTS) {
+      const html = fs.readFileSync(pathMod.join(tmpDir, rel), "utf8");
+      assert.ok(html.includes('content="20261230-120000-abc1234"'), `${rel} missing stamped meta`);
+      assert.ok(!/https:\/\/cdn\.jsdelivr\.net[^"']*\?v=/.test(html), `${rel} must NOT stamp external CDN URLs`);
+    }
+    // Re-stamp idempotently with a second version (no duplicate ?v=&v=)
+    stampProject({ rootDir: tmpDir, version: "20261230-120500-def5678" });
+    const reportHtml = fs.readFileSync(pathMod.join(tmpDir, "public/report.html"), "utf8");
+    assert.ok(reportHtml.includes('href="/css/portal-report.css?v=20261230-120500-def5678"'));
+    assert.ok(!reportHtml.includes("20261230-120000-abc1234"));
+    assert.ok(!reportHtml.includes("?v=?v="));
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+
+  // 2. Test stripVersionParam & buildReloadUrl preserve query params & hash
+  const stripped = stripVersionParam("https://dev.pd-onestop.pages.dev/report?view=wifi&_v=20261230-1&inquiry=INQ-9#sec1");
+  assert.equal(stripped.changed, true);
+  assert.equal(stripped.cleanedRelativeUrl, "/report?view=wifi&inquiry=INQ-9#sec1");
+  const unchanged = stripVersionParam("https://dev.pd-onestop.pages.dev/admin/?local_login=1");
+  assert.equal(unchanged.changed, false);
+  assert.equal(
+    buildReloadUrl("https://dev.pd-onestop.pages.dev/client/?inquiry=INQ-1#top", "20261230-999"),
+    "/client/?inquiry=INQ-1&_v=20261230-999#top"
+  );
+
+  // 3. Test 60s loop-guard cooldown
+  const mem = new Map();
+  const mockStorage = {
+    getItem: (k) => (mem.has(k) ? mem.get(k) : null),
+    setItem: (k, v) => mem.set(k, String(v))
+  };
+  assert.equal(shouldSuppressAutoReload(mockStorage, "v2", 1000), false);
+  recordAutoReload(mockStorage, "v2", 1000);
+  assert.equal(shouldSuppressAutoReload(mockStorage, "v2", 30_000), true);
+  assert.equal(shouldSuppressAutoReload(mockStorage, "v2", 62_000), false);
+  assert.equal(shouldSuppressAutoReload(mockStorage, "v3", 10_000), false);
+});
+
 console.log(`\nResult: ${passed} passed, 0 failed.`);

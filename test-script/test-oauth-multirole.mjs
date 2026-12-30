@@ -156,7 +156,9 @@ for (const entry of portalModules) {
       errors++;
     }
   });
-  ok(`${entry.html} -> ${entry.module} 100% valid JavaScript`, errors === 0 && htmlContent.includes(`src="/${entry.module.replace(/^public\//, "")}"`));
+  const relSrc = entry.module.replace(/^public\//, "");
+  const srcRe = new RegExp(`src="/${relSrc.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?:\\?v=[^"']+)?"`);
+  ok(`${entry.html} -> ${entry.module} 100% valid JavaScript`, errors === 0 && srcRe.test(htmlContent));
 }
 
 const clientHtml = fs.readFileSync(path.join(process.cwd(), "public/client/index.html"), "utf8");

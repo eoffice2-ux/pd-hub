@@ -8,6 +8,7 @@ import { sendAccessLog } from "/js/shared/access-log.js";
 import { t, applyI18n, onLangChange } from "/js/shared/i18n.js";
 import "/js/shared/i18n-trainee.js";
 import { initScrollReveal } from "/js/shared/scroll-reveal.js";
+import { initVersionGuard } from "/js/shared/version-guard.js";
 import { bindDataActions, bindDigitsOnly } from "/js/shared/ui/form-utils.js";
 import { renderPortalNav, bindPortalHistory } from "/js/shared/ui/portal-shell.js";
 import {
@@ -332,4 +333,5 @@ if (document.readyState === "complete") {
 }
 
 sendAccessLog({ page: "trainee", scope: "trainee", emailKeys: ["pdc_email"] });
+initVersionGuard();
 initScrollReveal();

@@ -6,6 +6,7 @@
  */
 
 import { initScrollReveal } from "/js/shared/scroll-reveal.js";
+import { initVersionGuard } from "/js/shared/version-guard.js";
 import { sendAccessLog } from "/js/shared/access-log.js";
 import { applyI18n, onLangChange } from "/js/shared/i18n.js";
 import { initTabs } from "/js/shared/ui/tabs.js";
@@ -331,6 +332,7 @@ function bootReportPortal() {
   initStaffOrgCombobox();
   initBizOrgCombobox();
   sendAccessLog({ page: "report", scope: "admin", emailKeys: ["pdhub_report_email"] });
+  initVersionGuard();
   initScrollReveal();
   checkAutoLogin();
 }
