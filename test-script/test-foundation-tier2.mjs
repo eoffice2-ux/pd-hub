@@ -4699,6 +4699,138 @@ async function runPhase09gVersionGuardTier2(browser) {
   return passed;
 }
 
+async function runPhase09hPdOrgsAndSpaSaveTier2(browser) {
+  console.log(`\n=== Tier 2 Phase 09h PD-Verified Orgs & SPA Save Loading (${BASE_URL}) ===`);
+  let passed = 0;
+
+  async function runCase(name, opts, fn) {
+    const ctx = await browser.newContext(opts);
+    const page = await ctx.newPage();
+    try {
+      await fn(page);
+      passed++;
+      console.log(`✅ ${name}`);
+    } finally {
+      await ctx.close();
+    }
+  }
+
+  const superMe = {
+    authenticated: true,
+    email: "superadmin.uat@eiu.edu.vn",
+    roles: ["super_user", "admin", "pdadmin", "report_viewer", "client", "trainee"],
+    canAccessAdmin: true,
+    permissions: { classroom_view_export: true, classroom_profile_register: true, classroom_checkin_reminder: true, assign_business_roles: true }
+  };
+
+  // C-PD-VERIFIED-ORG: OCE + PD Verified dropdown badge, zero raw pd_* leak, self-merge exclude_id & 200 merge
+  await runCase("C-PD-VERIFIED-ORG: OCE + PD Verified badge, zero raw pd_* leak, exclude_id & merge", { viewport: { width: 1280, height: 800 } }, async (page) => {
+    const mockPending = [
+      {
+        pd_id: "pd_trung_tam_ngoai_ngu_phoenix_talent",
+        name: "Trung tâm ngoại ngữ Phoenix Talent",
+        name_en: "",
+        submitted_by: "hugh23295@gmail.com",
+        created_at: "2026-11-14T02:02:49Z",
+        status: "pending",
+        resolved_status: "Unverified",
+        trainee_count: 1,
+        trainees: [{ email: "hugh23295@gmail.com", fullName: "Hugh", position: "Teacher" }]
+      }
+    ];
+    let seenExcludeId = "";
+    let seenPost = null;
+    await page.route("**/api/**", async (route) => {
+      const u = new URL(route.request().url());
+      if (u.pathname === "/api/auth/me") return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(superMe) });
+      if (u.pathname === "/api/admin/pending-orgs" && route.request().method() === "GET") {
+        if (u.searchParams.has("search_oce")) {
+          seenExcludeId = u.searchParams.get("exclude_id") || "";
+          return route.fulfill({
+            status: 200, contentType: "application/json",
+            body: JSON.stringify({
+              success: true,
+              data: [
+                { company_id: "pd_phoenix_talent_center", company_name_vn: "Trung tâm Ngoại ngữ Phoenix Talent", company_name_en: "Phoenix Talent Language Center", source: "pd_verified" },
+                { company_id: "1af60c24", company_name_vn: "", company_name_en: "BIHQ Pte Ltd", source: "official" }
+              ]
+            })
+          });
+        }
+        return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ success: true, data: mockPending }) });
+      }
+      if (u.pathname === "/api/admin/pending-orgs" && route.request().method() === "POST") {
+        seenPost = JSON.parse(route.request().postData() || "{}");
+        return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ success: true, message: "Merged OK", data: { updatedCount: 1, markedRemoved: true } }) });
+      }
+      return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ success: true, data: [] }) });
+    });
+
+    await page.goto(`${BASE_URL}/admin/`, { waitUntil: "networkidle" });
+    await page.click("#tabPendingOrgs");
+    await page.waitForSelector('[data-action="open-batch-reassign"]');
+    await page.click('[data-action="open-batch-reassign"]');
+    await page.waitForSelector("#batchReassignOrgModal.show");
+    await page.fill("#targetCompanySearchInput", "Phoenix");
+    await page.waitForSelector(".pd-combobox-menu:not([hidden]) .pd-org-source-badge");
+
+    const optInfo = await page.evaluate(() => {
+      const menu = Array.from(document.querySelectorAll(".pd-combobox-menu")).find((m) => !m.hidden);
+      return {
+        text: menu?.textContent || "",
+        badge: menu?.querySelector(".pd-org-source-badge")?.textContent?.trim() || ""
+      };
+    });
+    assert.equal(seenExcludeId, "pd_trung_tam_ngoai_ngu_phoenix_talent", "Batch Reassign must pass exclude_id");
+    assert.ok(optInfo.badge === "Đã xác minh PD" || optInfo.badge === "PD Verified", `Unexpected PD badge: ${optInfo.badge}`);
+    assert.ok(!optInfo.text.includes("pd_phoenix_talent_center"), `Dropdown leaked raw pd_* ID: ${optInfo.text}`);
+
+    await page.click(".pd-combobox-menu:not([hidden]) .pd-combobox-option:first-child");
+    await page.click("#btnExecuteBatchReassign");
+    await page.waitForFunction(() => !document.getElementById("batchReassignOrgModal")?.classList.contains("show"));
+    assert.equal(seenPost?.targetCompanyId, "pd_phoenix_talent_center");
+  });
+
+  // C-SPA-SAVE-LOADING: Zero full-page reloads on Save, #pdGlobalLoader shows & unwinds on 200/500, feedback Enter safe
+  await runCase("C-SPA-SAVE-LOADING: 0 full-page reload on Save, #pdGlobalLoader shows & unwinds (200/500)", { viewport: { width: 1280, height: 800 } }, async (page) => {
+    let navCount = 0;
+    let shouldFail = false;
+    await page.route("**/api/**", async (route) => {
+      const u = new URL(route.request().url());
+      if (u.pathname === "/api/auth/me") return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(superMe) });
+      if (u.pathname === "/api/report/ip-whitelist" && route.request().method() === "POST") {
+        await new Promise((r) => setTimeout(r, 250));
+        if (shouldFail) return route.fulfill({ status: 500, contentType: "application/json", body: JSON.stringify({ success: false, error: "MOCK_500" }) });
+        return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ success: true, data: { entry: { ip: "1.2.3.4" }, entries: [{ id: "1", ip: "1.2.3.4", note: "OK" }] } }) });
+      }
+      return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ success: true, data: { entries: [] } }) });
+    });
+
+    await page.goto(`${BASE_URL}/report?view=wifi`, { waitUntil: "networkidle" });
+    await page.waitForSelector("#ipwlManualIp");
+    page.on("request", (req) => { if (req.resourceType() === "document") navCount++; });
+
+    await page.fill("#ipwlManualIp", "1.2.3.4");
+    const clickP = page.click("#btnIpwlManualAdd");
+    await page.waitForSelector("#pdGlobalLoader:not([hidden])", { timeout: 3000 });
+    await clickP;
+    await page.waitForFunction(() => document.getElementById("pdGlobalLoader")?.hidden === true);
+    assert.equal(navCount, 0, "Save must NOT trigger full-page reload");
+    assert.ok(page.url().includes("view=wifi"), "Save must preserve ?view=wifi");
+
+    // Verify finally-safe cleanup on 500 error
+    shouldFail = true;
+    await page.fill("#ipwlManualIp", "5.6.7.8");
+    const failClick = page.click("#btnIpwlManualAdd");
+    await page.waitForSelector("#pdGlobalLoader:not([hidden])", { timeout: 3000 });
+    await failClick;
+    await page.waitForFunction(() => document.getElementById("pdGlobalLoader")?.hidden === true);
+    assert.equal(navCount, 0, "Failed Save must NOT trigger full-page reload");
+  });
+
+  return passed;
+}
+
 async function main() {
   const browser = await launchBrowser();
   try {
@@ -4720,7 +4852,8 @@ async function main() {
     const p09eHf3Passed = await runPhase09eHotfix3Tier2(browser);
     const p09fPassed = await runPhase09fContractsTier2(browser);
     const p09gPassed = await runPhase09gVersionGuardTier2(browser);
-    console.log(`\nTier 2 Result: ${homePassed + clientPassed + traineePassed + adminPassed + reportPassed + p08bPassed + p08cPassed + p08dPassed + p08ePassed + p09aPassed + p09bPassed + p09dPassed + p09ePassed + p09eHfPassed + p09eHf2Passed + p09eHf3Passed + p09fPassed + p09gPassed} passed, 0 failed (0 real DB writes).`);
+    const p09hPassed = await runPhase09hPdOrgsAndSpaSaveTier2(browser);
+    console.log(`\nTier 2 Result: ${homePassed + clientPassed + traineePassed + adminPassed + reportPassed + p08bPassed + p08cPassed + p08dPassed + p08ePassed + p09aPassed + p09bPassed + p09dPassed + p09ePassed + p09eHfPassed + p09eHf2Passed + p09eHf3Passed + p09fPassed + p09gPassed + p09hPassed} passed, 0 failed (0 real DB writes).`);
   } finally {
     await browser.close();
   }

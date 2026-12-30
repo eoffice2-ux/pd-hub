@@ -120,7 +120,11 @@ const SHARED_DICT = {
     "version.banner_title": "Đã có phiên bản mới",
     "version.banner_desc": "Lưu thay đổi rồi tải lại trang để dùng bản cập nhật mới nhất.",
     "version.btn_reload": "Tải lại ngay",
-    "version.btn_dismiss": "Để sau"
+    "version.btn_dismiss": "Để sau",
+    "org.badge_pd_verified": "Đã xác minh PD",
+    "common.saving": "Đang lưu...",
+    "common.processing": "Đang xử lý...",
+    "common.updating_data": "Đang cập nhật dữ liệu..."
   },
   en: {
     "common.home": "Home",
@@ -235,7 +239,11 @@ const SHARED_DICT = {
     "version.banner_title": "New version available",
     "version.banner_desc": "Save your changes and reload to use the latest update.",
     "version.btn_reload": "Reload now",
-    "version.btn_dismiss": "Later"
+    "version.btn_dismiss": "Later",
+    "org.badge_pd_verified": "PD Verified",
+    "common.saving": "Saving...",
+    "common.processing": "Processing...",
+    "common.updating_data": "Updating data..."
   }
 };
 

@@ -3,6 +3,8 @@
  * Google / Microsoft OAuth configuration loader and saver (A-5).
  */
 
+import { t } from "/js/shared/i18n.js";
+import { withGlobalLoading } from "/js/shared/ui/loading-overlay.js";
 import { apiGet, apiPost, notifyToast } from "./state.js";
 
 const DEFAULT_GOOGLE_ID =
@@ -82,21 +84,23 @@ export async function saveOAuthSettings(btn) {
     btn.innerText = "Saving...";
   }
   try {
-    const payload = { googleClientId, msClientId };
-    if (googleClientSecret && !googleClientSecret.includes("••••")) {
-      payload.googleClientSecret = googleClientSecret;
-    }
-    if (msClientSecret && !msClientSecret.includes("••••")) {
-      payload.msClientSecret = msClientSecret;
-    }
-    await apiPost("/api/admin/oauth-settings", payload);
+    await withGlobalLoading(async () => {
+      const payload = { googleClientId, msClientId };
+      if (googleClientSecret && !googleClientSecret.includes("••••")) {
+        payload.googleClientSecret = googleClientSecret;
+      }
+      if (msClientSecret && !msClientSecret.includes("••••")) {
+        payload.msClientSecret = msClientSecret;
+      }
+      await apiPost("/api/admin/oauth-settings", payload);
+      await loadOAuthSettings();
+    }, { message: t("common.saving"), buttonEl: btn });
     if (msg) {
       msg.className = "empty ok";
       msg.innerText = "✓ OAuth settings saved successfully in database.";
       msg.classList.remove("hidden");
     }
     notifyToast("OAuth settings saved.", "ok");
-    loadOAuthSettings();
   } catch (err) {
     if (msg) {
       msg.className = "empty bad";

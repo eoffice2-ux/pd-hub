@@ -5,6 +5,8 @@
 
 import { createApiClient } from "/js/shared/api-client.js";
 import { showToast as layerToast } from "/js/shared/ui/toast.js";
+import { showGlobalLoading, hideGlobalLoading } from "/js/shared/ui/loading-overlay.js";
+import { t } from "/js/shared/i18n.js";
 import { escapeHtml } from "/js/shared/dom.js";
 
 export const REPORT_TOKEN_KEY = "pdhub_report_token";
@@ -148,11 +150,11 @@ export function notifyToast(msg, type = "info") {
   layerToast(String(msg || ""), { type: variant, durationMs: 3200 });
 }
 
-export function showLoader(show, text = "Đang xử lý dữ liệu...") {
-  const overlay = document.getElementById("loadingOverlay");
-  const textEl = document.getElementById("loadingText");
-  if (textEl) textEl.innerText = text;
-  if (overlay) overlay.classList.toggle("hidden", !show);
+export function showLoader(show, text = "") {
+  const legacy = document.getElementById("loadingOverlay");
+  if (legacy) legacy.classList.add("hidden");
+  if (show) showGlobalLoading(text || t("common.processing"));
+  else hideGlobalLoading();
 }
 
 export function showLoginMsg(text, cls = "") {

@@ -936,4 +936,50 @@ await test("Phase 09g: stamp-version.mjs idempotency + version-guard URL strip &
   assert.equal(shouldSuppressAutoReload(mockStorage, "v3", 10_000), false);
 });
 
+await test("Phase 09h: unified OCE+PD-verified merge/dedup, self-merge guard & ref-counted loader", async () => {
+  const { mergeUnifiedOrgResults } = await import("../functions/_lib/repos/organization-repo.js");
+  const { runRefCounted } = await import("../public/js/shared/ui/loading-overlay.js");
+
+  const official = [
+    { id: "OCE1", name: "BIHQ Pte Ltd", name_vn: "", name_gb: "BIHQ Pte Ltd", source: "official" }
+  ];
+  const pdRows = [
+    { id: "pd_phoenix_talent_center", name: "Trung tâm Ngoại ngữ Phoenix Talent", name_vn: "Trung tâm Ngoại ngữ Phoenix Talent", name_gb: "Phoenix Talent Language Center", source: "pd_verified", resolved_status: "Verified" },
+    { id: "pd_dup_name", name: "BIHQ Pte Ltd", name_vn: "BIHQ Pte Ltd", name_gb: "", source: "pd_verified", resolved_status: "Verified" },
+    { id: "pd_trung_tam_ngoai_ngu_phoenix_talent", name: "Trung tâm ngoại ngữ Phoenix Talent", name_vn: "Trung tâm ngoại ngữ Phoenix Talent", name_gb: "", source: "pending", resolved_status: "Unverified" }
+  ];
+
+  // verifiedOnly (includePending: false) includes pd_verified, deduplicates OCE name match, excludes pending
+  const verifiedOut = mergeUnifiedOrgResults(official, pdRows, { includePending: false, excludeIds: [] });
+  assert.deepEqual(verifiedOut.map((r) => [r.id, r.source]), [
+    ["OCE1", "official"],
+    ["pd_phoenix_talent_center", "pd_verified"]
+  ]);
+
+  // excludeIds omits self-merge target
+  const excludedOut = mergeUnifiedOrgResults(official, pdRows, { includePending: false, excludeIds: ["pd_phoenix_talent_center"] });
+  assert.deepEqual(excludedOut.map((r) => r.id), ["OCE1"]);
+
+  // pending-org-repo enforces self-merge 400 & marks emptied duplicate 'removed'
+  const repoSrc = fs.readFileSync("functions/_lib/repos/pending-org-repo.js", "utf8");
+  assert.ok(repoSrc.includes("Cannot reassign an organization to itself."), "Missing self-merge 400 guard");
+  assert.ok(repoSrc.includes("SET \"status\" = 'removed'"), "Emptied merged duplicate must become 'removed'");
+
+  // ref-counted loader always unwinds even on thrown error
+  let depth = 0;
+  const hooks = { onStart: () => { depth++; }, onEnd: () => { depth = Math.max(0, depth - 1); } };
+  await runRefCounted(hooks, async () => {
+    assert.equal(depth, 1);
+    await assert.rejects(
+      runRefCounted(hooks, async () => {
+        assert.equal(depth, 2);
+        throw new Error("BOOM");
+      }),
+      /BOOM/
+    );
+    assert.equal(depth, 1);
+  });
+  assert.equal(depth, 0);
+});
+
 console.log(`\nResult: ${passed} passed, 0 failed.`);

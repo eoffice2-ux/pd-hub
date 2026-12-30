@@ -11,9 +11,13 @@ import { normalizeVnText, stripOrgNoiseWordsNormalized } from "../text-normalize
 import { createCombobox, renderBilingualOrgOption } from "./combobox.js";
 import { showToast } from "./toast.js";
 
+const schoolsCache = new Map();
+const programsCache = new Map();
+
 /**
  * Loads EIU Schools/Offices and cascading Major/Program options into
  * `[data-profile-school]` and `[data-profile-program]` inside `containerEl`.
+ * Uses module-level cache so post-save re-render has zero empty-select flicker.
  */
 export async function wireEiuAcademicSlot(
   containerEl,
@@ -37,20 +41,35 @@ export async function wireEiuAcademicSlot(
 
   let cachedSchools = [];
 
-  async function loadPrograms(schoolId, chosenDept = "") {
+  function applyPrograms(rows, chosenDept = "") {
     if (!progSel) return;
     progSel.innerHTML = `<option value="" data-i18n="profile.field.eiu_program_placeholder">${escapeHtml(t("profile.field.eiu_program_placeholder"))}</option>`;
-    if (!schoolId) return;
+    rows.forEach((item) => {
+      const opt = document.createElement("option");
+      opt.value = String(item.id || "");
+      opt.textContent = String(item.program_function || item.name || item.id || "");
+      progSel.appendChild(opt);
+    });
+    if (chosenDept) progSel.value = chosenDept;
+  }
+
+  async function loadPrograms(schoolId, chosenDept = "") {
+    if (!progSel) return;
+    if (!schoolId) {
+      applyPrograms([], "");
+      return;
+    }
+    const cacheKey = `${programsEndpoint}?schoolId=${schoolId}`;
+    if (programsCache.has(cacheKey)) {
+      applyPrograms(programsCache.get(cacheKey), chosenDept);
+      return;
+    }
+    applyPrograms([], "");
     try {
       const res = await apiClient.get(`${programsEndpoint}?schoolId=${encodeURIComponent(schoolId)}`);
       const rows = Array.isArray(res?.data) ? res.data : [];
-      rows.forEach((item) => {
-        const opt = document.createElement("option");
-        opt.value = String(item.id || "");
-        opt.textContent = String(item.program_function || item.name || item.id || "");
-        progSel.appendChild(opt);
-      });
-      if (chosenDept) progSel.value = chosenDept;
+      programsCache.set(cacheKey, rows);
+      applyPrograms(rows, chosenDept);
     } catch (_) {}
   }
 
@@ -71,9 +90,7 @@ export async function wireEiuAcademicSlot(
     }
   }
 
-  try {
-    const res = await apiClient.get(schoolsEndpoint);
-    const allSchools = Array.isArray(res?.data) ? res.data : [];
+  function applySchools(allSchools) {
     const isStudent = String(traineeType || "").trim() === "Student";
     cachedSchools = isStudent
       ? allSchools.filter((s) => s.school_office_type === "School")
@@ -88,7 +105,17 @@ export async function wireEiuAcademicSlot(
     });
     if (selectedSchool) schoolSel.value = selectedSchool;
     syncProgramVisibility(selectedSchool || schoolSel.value, selectedDept);
+  }
 
+  try {
+    if (schoolsCache.has(schoolsEndpoint)) {
+      applySchools(schoolsCache.get(schoolsEndpoint));
+    } else {
+      const res = await apiClient.get(schoolsEndpoint);
+      const allSchools = Array.isArray(res?.data) ? res.data : [];
+      schoolsCache.set(schoolsEndpoint, allSchools);
+      applySchools(allSchools);
+    }
     schoolSel.addEventListener("change", () => {
       syncProgramVisibility(schoolSel.value, "");
     });

@@ -491,6 +491,43 @@ async function runCliAudit() {
   }
   errors.push(...p9gIssues);
 
+  // 8. Phase 09h loading-overlay & zero-reload save gates
+  const p9hIssues = [];
+  const loPath = "public/js/shared/ui/loading-overlay.js";
+  if (!fs.existsSync(loPath)) {
+    p9hIssues.push(`${loPath}: Missing unified Layer 1 loading overlay`);
+  } else {
+    const loText = fs.readFileSync(loPath, "utf8");
+    const loLines = loText.split(/\r?\n/).length;
+    if (loLines > 250) p9hIssues.push(`${loPath}: ${loLines} lines exceeds 250-line cap`);
+    if (!loText.includes("export async function withGlobalLoading")) {
+      p9hIssues.push(`${loPath}: Missing withGlobalLoading export`);
+    }
+  }
+  const saveModules = [
+    "public/js/admin/pending-orgs.js",
+    "public/js/admin/roles-rbac.js",
+    "public/js/admin/oauth-settings.js",
+    "public/js/report/business-roles.js",
+    "public/js/report/ip-whitelist.js",
+    "public/js/report/enrollment.js",
+    "public/js/report/checkin-feedback.js",
+    "public/js/client/profile.js",
+    "public/js/client/inquiry.js",
+    "public/js/trainee/profile-org.js",
+    "public/js/trainee/courses.js",
+    "public/js/trainee/feedback.js",
+    "public/js/shared/ui/unified-profile.js"
+  ];
+  for (const sm of saveModules) {
+    if (!fs.existsSync(sm)) continue;
+    const text = fs.readFileSync(sm, "utf8");
+    if (/location\.reload\s*\(/.test(text)) {
+      p9hIssues.push(`${sm}: location.reload() banned inside save module — use in-place refresh`);
+    }
+  }
+  errors.push(...p9hIssues);
+
   if (errors.length > 0) {
     console.error(`\n❌ Boundary audit failed (${errors.length} violation(s)):`);
     for (const e of errors) console.error(`  - ${e}`);
@@ -501,6 +538,7 @@ async function runCliAudit() {
   console.log(`✅ Circular internal imports: 0 violations.`);
   console.log(`✅ Phase 09f static gates: 0 violations (shell, #profileBtn, <header>, _headers, RBAC card, format-detection).`);
   console.log(`✅ Phase 09g version gates: 0 violations (version.json, /version.json no-store, 5 meta tags, 5 initVersionGuard).`);
+  console.log(`✅ Phase 09h loading/SPA gates: 0 violations (loading-overlay.js <= 250L, 0 save-path reloads).`);
   console.log(`✅ Thresholds OK: window.*=${windowExports}/${THRESHOLDS.maxWindowExports}, on*==${inlineHandlers}/${THRESHOLDS.maxInlineHandlers}, bs.js=${bootstrapJsTags}/${THRESHOLDS.maxBootstrapJsTags}, indigo=${indigoHex}/${THRESHOLDS.maxIndigoHex}`);
   console.log(`ℹ️ Legacy allowlist items tracked for F2/deferred: ${legacySkipped}.`);
   console.log(`\nResult: PASS (exit 0)`);

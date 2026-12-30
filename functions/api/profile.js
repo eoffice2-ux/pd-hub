@@ -17,6 +17,7 @@ import { getUserType } from "../_lib/domain/trainee-classification.js";
 import { isPsql } from "../_lib/repos/repo-utils.js";
 import { getTraineeProfilePsql, updateTraineeProfileFromUiPsql } from "../_lib/repos/trainee-profile-repo.js";
 import { isServiceAccount, normalizePin4, setUserPinUnified } from "../_lib/auth/pin-service.js";
+import { resolveOrganizationNameByIdPsql } from "../_lib/repos/organization-repo.js";
 import { appendAppLog } from "../_lib/app-logs.js";
 
 const ALL_SCOPES = ["trainee", "client", "report_viewer", "pdadmin", "admin", "super_user", "all"];
@@ -70,6 +71,12 @@ export async function onRequestGet(context) {
     const profilePin = normalizePin4(profileRow?.["trainee pin"]);
     const rolePin = normalizePin4(roleInfo?.pin);
     const fullName = String(profileRow?.["trainee full name"] || "").trim();
+    const orgId = String(profileRow?.["trainee organization id"] || "").trim();
+    let orgName = String(profileRow?.["trainee organization new"] || "").trim();
+    if (orgId && (!orgName || orgName === orgId || /^pd_/i.test(orgName))) {
+      const resolved = await resolveOrganizationNameByIdPsql(env, orgId).catch(() => null);
+      if (resolved?.nameVn) orgName = resolved.nameVn;
+    }
 
     return jsonResponse({
       success: true,
@@ -79,9 +86,9 @@ export async function onRequestGet(context) {
         fullName,
         phone: String(profileRow?.["trainee phone"] || "").trim(),
         gender: String(profileRow?.["trainee gender"] || "").trim(),
-        organization: String(profileRow?.["trainee organization new"] || "").trim(),
-        organizationName: String(profileRow?.["trainee organization new"] || "").trim(),
-        organizationId: String(profileRow?.["trainee organization id"] || "").trim(),
+        organization: orgName,
+        organizationName: orgName,
+        organizationId: orgId,
         position: String(profileRow?.["trainee position"] || "").trim(),
         school: String(profileRow?.["school"] || "").trim(),
         department: String(profileRow?.["department"] || "").trim(),

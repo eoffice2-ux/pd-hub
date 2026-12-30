@@ -5,8 +5,10 @@
  */
 
 import { escapeHtml } from "/js/shared/dom.js";
+import { t } from "/js/shared/i18n.js";
 import { createCombobox, renderBilingualOrgOption } from "/js/shared/ui/combobox.js";
 import { mountExistingModal, closeModalByElement } from "/js/shared/ui/modal-engine.js";
+import { withGlobalLoading } from "/js/shared/ui/loading-overlay.js";
 import {
   reportState,
   escapeHTML,
@@ -132,11 +134,12 @@ export function initStaffOrgCombobox() {
     loadingText: "Searching organizations...",
     emptyText: "No matching organizations.",
     fetchItems: async (q) => {
-      const json = await reportGet(`/api/trainee/organizations/search?q=${encodeURIComponent(q)}`);
+      const json = await reportGet(`/api/trainee/organizations/search?q=${encodeURIComponent(q)}&verified_only=1`);
       const items = (Array.isArray(json?.data) ? json.data : []).slice(0, 12).map((o) => ({
         id: String(o.id || "").trim(),
         name_vn: o.name_vn || o.nameVn || "",
         name_gb: o.name_gb || o.nameEn || "",
+        source: o.source || "official",
         label: String(o.nameVn || o.name_vn || o.name || o.nameEn || o.name_gb || o.id || "").trim()
       }));
       return { items };
@@ -179,21 +182,25 @@ export async function submitSaveAndRegisterOnBehalf(btn) {
 
   if (btn) btn.disabled = true;
   try {
-    await reportPost("/api/report/trainee-profile", {
-      email,
-      fullName,
-      phone: phone || "N/A",
-      gender,
-      organization,
-      organizationId,
-      position
-    });
-    const regJson = await reportPost("/api/report/register-on-behalf", {
-      email,
-      sectionId,
-      overrideCapacity: true,
-      overrideWindow: true
-    });
+    const regJson = await withGlobalLoading(async () => {
+      await reportPost("/api/report/trainee-profile", {
+        email,
+        fullName,
+        phone: phone || "N/A",
+        gender,
+        organization,
+        organizationId,
+        position
+      });
+      const out = await reportPost("/api/report/register-on-behalf", {
+        email,
+        sectionId,
+        overrideCapacity: true,
+        overrideWindow: true
+      });
+      await reportState.callbacks.loadReportData(false, t("common.updating_data"));
+      return out;
+    }, { message: t("common.saving"), buttonEl: btn });
     const emailNote =
       regJson.data?.emailSkippedReason === "section_ended"
         ? " (Không gửi email vì lớp đã kết thúc)"
@@ -203,7 +210,6 @@ export async function submitSaveAndRegisterOnBehalf(btn) {
     const okMsg = `Đã lưu & đăng ký ${email} (${regJson.data?.status || "Success"})${emailNote}.`;
     showStaffModalMsg("staffRegMsg", okMsg, "success");
     notifyToast(okMsg, "success");
-    await reportState.callbacks.loadReportData(false, "Đang cập nhật dữ liệu lớp học...");
     const refreshed = reportState.allSectionsData.find((s) => s.sectionId === sectionId);
     if (refreshed) reportState.callbacks.openClassDetail(refreshed.sectionId);
   } catch (err) {

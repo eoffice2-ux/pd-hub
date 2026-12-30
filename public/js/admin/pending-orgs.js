@@ -7,6 +7,8 @@
 import { escapeHtml } from "/js/shared/dom.js";
 import { createCombobox, renderBilingualOrgOption } from "/js/shared/ui/combobox.js";
 import { mountExistingModal } from "/js/shared/ui/modal-engine.js";
+import { withGlobalLoading } from "/js/shared/ui/loading-overlay.js";
+import { t } from "/js/shared/i18n.js";
 import { state, apiGet, apiPost, showMessage, notifyToast } from "./state.js";
 import { metric, formatTime } from "./status-logs.js";
 
@@ -35,9 +37,9 @@ export function switchPendingOrgsView(view) {
   }
 }
 
-export function refreshCurrentPendingView() {
-  if (state.currentPendingView === "pending") loadPendingOrgs();
-  else loadAllUsedTraineeOrgs();
+export function refreshCurrentPendingView(opts = {}) {
+  if (state.currentPendingView === "pending") return loadPendingOrgs(opts);
+  return loadAllUsedTraineeOrgs(opts);
 }
 
 export function setPendingOrgsSort(col) {
@@ -71,10 +73,10 @@ function renderPendingOrgStatus(status) {
   return `<span class="badge bg-secondary">${escapeHtml(status)}</span>`;
 }
 
-export async function loadAllUsedTraineeOrgs() {
+export async function loadAllUsedTraineeOrgs({ silent = false } = {}) {
   const tableEl = document.getElementById("pendingOrgsTable");
   const summaryEl = document.getElementById("pendingOrgsSummary");
-  if (tableEl) {
+  if (tableEl && !silent) {
     tableEl.innerHTML = '<div class="empty muted">Loading all organizations used by trainees...</div>';
   }
   const q = (document.getElementById("traineeUsedOrgSearchInput")?.value || "").trim();
@@ -145,10 +147,10 @@ export async function loadAllUsedTraineeOrgs() {
   }
 }
 
-export async function loadPendingOrgs() {
+export async function loadPendingOrgs({ silent = false } = {}) {
   const tableEl = document.getElementById("pendingOrgsTable");
   const summaryEl = document.getElementById("pendingOrgsSummary");
-  if (tableEl) tableEl.innerHTML = '<div class="empty muted">Loading...</div>';
+  if (tableEl && !silent) tableEl.innerHTML = '<div class="empty muted">Loading...</div>';
 
   for (const col of ["name", "created_at", "status"]) {
     const btn = document.getElementById("sortPendingOrgs_" + col);
@@ -306,12 +308,16 @@ function initTargetCompanyCombobox() {
     loadingText: "Searching official OCE list...",
     emptyText: "No matching official companies found.",
     fetchItems: async (q) => {
-      const res = await apiGet(`/api/admin/pending-orgs?search_oce=${encodeURIComponent(q)}`);
+      const excludeId = state.activeReassignContext?.sourceOrgId || "";
+      const res = await apiGet(
+        `/api/admin/pending-orgs?search_oce=${encodeURIComponent(q)}&exclude_id=${encodeURIComponent(excludeId)}`
+      );
       const items = (res.data || []).map((c) => ({
         company_id: c.company_id,
         company_name_vn: c.company_name_vn || "",
         company_name_en: c.company_name_en || "",
         tax_code: c.tax_code || "",
+        source: c.source || "official",
         label: c.company_name_vn || c.company_name_en || c.company_id
       }));
       return { items };
@@ -428,19 +434,22 @@ export async function executeBatchReassignment() {
   }
 
   try {
-    const res = await apiPost("/api/admin/pending-orgs", {
-      action: "batch_reassign",
-      sourceOrgId: state.activeReassignContext.sourceOrgId,
-      sourceOrgName: state.activeReassignContext.sourceOrgName,
-      traineeEmails: selectedEmails,
-      targetCompanyId,
-      targetCompanyName,
-      pendingPdId: state.activeReassignContext.pendingPdId
-    });
+    const res = await withGlobalLoading(async () => {
+      const out = await apiPost("/api/admin/pending-orgs", {
+        action: "batch_reassign",
+        sourceOrgId: state.activeReassignContext.sourceOrgId,
+        sourceOrgName: state.activeReassignContext.sourceOrgName,
+        traineeEmails: selectedEmails,
+        targetCompanyId,
+        targetCompanyName,
+        pendingPdId: state.activeReassignContext.pendingPdId
+      });
+      await refreshCurrentPendingView({ silent: true });
+      return out;
+    }, { message: t("common.saving"), buttonEl: btn });
     closeBatchReassignModal();
     showMessage(res.message || "Cập nhật thành công!", "ok");
     notifyToast(res.message || "Cập nhật hàng loạt thành công!", "ok");
-    refreshCurrentPendingView();
   } catch (err) {
     if (errEl) {
       errEl.innerText = err.message || String(err);
@@ -507,10 +516,13 @@ export async function submitEditPendingOrg() {
     btn.innerText = "Saving...";
   }
   try {
-    await apiPost("/api/admin/pending-orgs", { pd_id, name, name_en, status });
+    await withGlobalLoading(async () => {
+      await apiPost("/api/admin/pending-orgs", { pd_id, name, name_en, status });
+      await loadPendingOrgs({ silent: true });
+    }, { message: t("common.saving"), buttonEl: btn });
+    targetCompanyCombo?.close();
     closeEditPendingOrg();
     notifyToast("Organization updated.", "ok");
-    await loadPendingOrgs();
   } catch (err) {
     if (errEl) {
       errEl.innerText = err.message || String(err);

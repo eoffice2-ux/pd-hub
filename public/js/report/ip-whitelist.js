@@ -7,6 +7,7 @@ import { formatVnDateTime } from "/js/shared/date-format.js";
 import { escapeHtml } from "/js/shared/dom.js";
 import { t } from "/js/shared/i18n.js";
 import { mountExistingModal, closeModalByElement } from "/js/shared/ui/modal-engine.js";
+import { withGlobalLoading } from "/js/shared/ui/loading-overlay.js";
 import {
   notifyToast,
   showStaffModalMsg,
@@ -109,7 +110,10 @@ async function submitIpWhitelistEntry({ ip, note, btn, clearInputIds = [] }) {
   showStaffModalMsg("ipwlMsg", "");
   if (btn) btn.disabled = true;
   try {
-    const json = await reportPost("/api/report/ip-whitelist", { ip: cleanIp, note: cleanNote });
+    const json = await withGlobalLoading(
+      () => reportPost("/api/report/ip-whitelist", { ip: cleanIp, note: cleanNote }),
+      { message: t("common.saving"), buttonEl: btn }
+    );
     cachedIpWhitelist = Array.isArray(json.data?.entries) ? json.data.entries : cachedIpWhitelist;
     renderIpWhitelistTable(cachedIpWhitelist);
     clearInputIds.forEach((id) => {
@@ -167,8 +171,9 @@ export async function confirmDeleteIpWhitelist(btn) {
   if (!pendingDeleteIpwlId) return;
   if (btn) btn.disabled = true;
   try {
-    const json = await reportDelete(
-      `/api/report/ip-whitelist?id=${encodeURIComponent(pendingDeleteIpwlId)}`
+    const json = await withGlobalLoading(
+      () => reportDelete(`/api/report/ip-whitelist?id=${encodeURIComponent(pendingDeleteIpwlId)}`),
+      { message: t("common.processing"), buttonEl: btn }
     );
     cachedIpWhitelist = Array.isArray(json.data?.entries) ? json.data.entries : [];
     renderIpWhitelistTable(cachedIpWhitelist);

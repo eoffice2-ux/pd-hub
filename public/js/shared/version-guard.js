@@ -7,6 +7,7 @@
 
 import { t, onLangChange } from "./i18n.js";
 import { showToast } from "./ui/toast.js";
+import { isGlobalLoadingActive } from "./ui/loading-overlay.js";
 
 const RELOAD_VER_KEY = "pd_force_refresh_ver";
 const RELOAD_AT_KEY = "pd_force_refresh_at";
@@ -26,6 +27,7 @@ let initialized = false;
 let lastCheckAt = 0;
 let bannerEl = null;
 let dismissedForVersion = "";
+let bannerShownForVersion = "";
 let pendingRemoteVersion = "";
 
 export function stripVersionParam(href) {
@@ -63,13 +65,10 @@ export function recordAutoReload(storage, remoteVersion, nowMs = Date.now()) {
 }
 
 export function isUserBusy(doc = typeof document !== "undefined" ? document : null) {
+  if (isGlobalLoadingActive()) return true;
   if (!doc || typeof doc.querySelector !== "function") return false;
-  if (doc.querySelector(".pd-modal--open, .modal.show, .pd-modal-backdrop:not([hidden])")) {
-    return true;
-  }
-  if (doc.querySelector("[data-profile-save]:not(.hidden):not([hidden])")) {
-    return true;
-  }
+  if (doc.querySelector(".pd-modal--open, .modal.show, .pd-modal-backdrop:not([hidden])")) return true;
+  if (doc.querySelector("[data-profile-save]:not(.hidden):not([hidden])")) return true;
   return Boolean(doc.querySelector('[data-pd-dirty="1"]'));
 }
 
@@ -101,7 +100,6 @@ function trackDirtyForms() {
   const clearFormDirty = (form) => {
     form?.querySelectorAll?.('[data-pd-dirty="1"]')?.forEach((el) => el.removeAttribute("data-pd-dirty"));
   };
-  document.addEventListener("submit", (e) => clearFormDirty(e.target), true);
   document.addEventListener("reset", (e) => clearFormDirty(e.target), true);
 }
 
@@ -140,6 +138,7 @@ function syncBannerText() {
 
 function showUpdateBanner(remoteVersion) {
   pendingRemoteVersion = remoteVersion;
+  bannerShownForVersion = remoteVersion;
   if (!bannerEl) {
     bannerEl = document.createElement("aside");
     bannerEl.id = "pdVersionBanner";
@@ -206,7 +205,7 @@ export function initVersionGuard({ pollMs = POLL_INTERVAL_MS, throttleMs = VISIB
 
       if (dismissedForVersion === remoteVersion) return;
       const suppressed = shouldSuppressAutoReload(window.sessionStorage, remoteVersion, now);
-      if (suppressed || isUserBusy(document)) {
+      if (suppressed || bannerShownForVersion === remoteVersion || isUserBusy(document)) {
         showUpdateBanner(remoteVersion);
       } else {
         await performForceReload(remoteVersion);

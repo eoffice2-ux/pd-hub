@@ -25,8 +25,33 @@ async function loadOrganizationOptions(env) {
     const list = (res.rows || []).map((r) => ({
       id: String(r.id || "").trim(),
       name: String(r.name_vn || r.id || "").trim(),
-      nameEn: String(r.name_en || "").trim()
+      nameEn: String(r.name_en || "").trim(),
+      source: "official"
     })).filter((o) => o.id);
+    // Sequentially merge PD-only verified orgs (deduplicated against OCE)
+    try {
+      const pdRes = await queryPostgres(
+        env,
+        `SELECT "pd_id"::text AS id, "name"::text AS name_vn, COALESCE("name_en"::text, '') AS name_en
+         FROM public.pdc_pending_organizations
+         WHERE LOWER(TRIM("status")) = 'verified'
+         ORDER BY "name" ASC
+         LIMIT 500`,
+        []
+      );
+      const seenIds = new Set(list.map((o) => o.id.toLowerCase()));
+      const seenNames = new Set(list.flatMap((o) => [normalizeVnText(o.name), normalizeVnText(o.nameEn)]).filter(Boolean));
+      for (const r of pdRes.rows || []) {
+        const id = String(r.id || "").trim();
+        const name = String(r.name_vn || r.name_en || id).trim();
+        const nameEn = String(r.name_en || "").trim();
+        if (!id || seenIds.has(id.toLowerCase())) continue;
+        if (seenNames.has(normalizeVnText(name)) || (nameEn && seenNames.has(normalizeVnText(nameEn)))) continue;
+        list.push({ id, name, nameEn, source: "pd_verified" });
+        seenIds.add(id.toLowerCase());
+      }
+      list.sort((a, b) => a.name.localeCompare(b.name, "vi"));
+    } catch (_) {}
     if (!list.some((o) => o.id.toUpperCase() === "EIU")) {
       list.unshift({
         id: "EIU",

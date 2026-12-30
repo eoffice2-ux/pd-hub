@@ -8,6 +8,7 @@ import { formatVnDateTime } from "/js/shared/date-format.js";
 import { escapeHtml } from "/js/shared/dom.js";
 import { t } from "/js/shared/i18n.js";
 import { mountExistingModal } from "/js/shared/ui/modal-engine.js";
+import { withGlobalLoading } from "/js/shared/ui/loading-overlay.js";
 import {
   reportState,
   notifyToast,
@@ -133,18 +134,21 @@ export async function submitAssistedCheckin(btn) {
   }
   if (btn) btn.disabled = true;
   try {
-    const json = await reportPost("/api/report/assisted-checkin", {
-      sectionId,
-      slotId,
-      checkEmails,
-      uncheckEmails
-    });
+    const json = await withGlobalLoading(async () => {
+      const out = await reportPost("/api/report/assisted-checkin", {
+        sectionId,
+        slotId,
+        checkEmails,
+        uncheckEmails
+      });
+      await reportState.callbacks.loadReportData(false, t("common.updating_data"));
+      return out;
+    }, { message: t("common.saving"), buttonEl: btn });
     const d = json.data || {};
     const failCount = d.failedCount || 0;
     const msgText = `Đã cập nhật điểm danh: +${d.checkedCount || 0} có mặt, -${d.uncheckedCount || 0} bỏ chọn${failCount > 0 ? ` (${failCount} lỗi)` : ""}.`;
     showStaffModalMsg("assistedCheckinMsg", msgText, failCount > 0 ? "warning" : "success");
     notifyToast(msgText, failCount > 0 ? "warning" : "success");
-    await reportState.callbacks.loadReportData(false, "Đang cập nhật dữ liệu lớp học...");
     const refreshed = reportState.allSectionsData.find((s) => s.sectionId === sectionId);
     if (refreshed) {
       reportState.currentModalSection = refreshed;

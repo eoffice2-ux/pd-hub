@@ -94,6 +94,7 @@ main.js  (thin bootstrap, tab wiring, onLangChange, data-action router)
 | `functions/_lib/auth/pin-service.js` | Dual-write/dual-read PIN helper | Enforces `403 SERVICE_ACCOUNT_PIN_DISABLED`, dual-writes trainee profile & `pdc_user_roles` |
 | `public/js/shared/version-guard.js` | `initVersionGuard`, `stripVersionParam`, `buildReloadUrl`, `shouldSuppressAutoReload` | Auto force-refresh after deploy (`no-store` `/version.json`, 60s loop guard, non-destructive busy banner, zero Service Worker) |
 | `scripts/stamp-version.mjs` | `stampProject`, `stampHtmlContent`, `appendVersionQuery` | Run via `npm run deploy:dev` / `npm run deploy:prod` to stamp `public/version.json` + HTML `<meta name="pd-build-version">` & local `?v=` |
+| `public/js/shared/ui/loading-overlay.js` | `showGlobalLoading`, `hideGlobalLoading`, `withGlobalLoading`, `isGlobalLoadingActive` | Single ref-counted OCE `#pdGlobalLoader` (`z-index: var(--z-loading)`, `finally`-safe, `prefers-reduced-motion`); zero double overlays |
 
 ---
 

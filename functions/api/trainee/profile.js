@@ -4,6 +4,7 @@ import { getUserType } from "../../_lib/domain/trainee-classification.js";
 import { isServiceAccount } from "../../_lib/auth/pin-service.js";
 import { isPsql } from "../../_lib/repos/repo-utils.js";
 import { getTraineeProfilePsql } from "../../_lib/repos/trainee-profile-repo.js";
+import { resolveOrganizationNameByIdPsql } from "../../_lib/repos/organization-repo.js";
 import { queryPostgres } from "../../_lib/postgres.js";
 
 export async function onRequestGet(context) {
@@ -59,14 +60,20 @@ export async function onRequestGet(context) {
             canChangePin: !svc
           };
         } else {
+          const orgId = String(row["trainee organization id"] || "").trim();
+          let orgName = String(row["trainee organization new"] || "").trim();
+          if (orgId && (!orgName || orgName === orgId || /^pd_/i.test(orgName))) {
+            const resolved = await resolveOrganizationNameByIdPsql(env, orgId).catch(() => null);
+            if (resolved?.nameVn) orgName = resolved.nameVn;
+          }
           profileData = {
             isNew: false,
             email: cleanEmail,
             fullName,
             phone: row["trainee phone"],
             gender: row["trainee gender"],
-            organization: row["trainee organization new"],
-            organizationId: row["trainee organization id"],
+            organization: orgName,
+            organizationId: orgId,
             position: row["trainee position"],
             school: row["school"],
             department: row["department"],

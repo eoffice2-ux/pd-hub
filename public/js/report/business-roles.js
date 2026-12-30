@@ -6,6 +6,7 @@
 import { escapeHtml } from "/js/shared/dom.js";
 import { t } from "/js/shared/i18n.js";
 import { createCombobox, renderBilingualOrgOption } from "/js/shared/ui/combobox.js";
+import { withGlobalLoading } from "/js/shared/ui/loading-overlay.js";
 import {
   notifyToast,
   showStaffModalMsg,
@@ -197,11 +198,12 @@ export function initBizOrgCombobox() {
     loadingText: "Searching organizations...",
     emptyText: "No matching organizations.",
     fetchItems: async (q) => {
-      const json = await reportGet(`/api/trainee/organizations/search?q=${encodeURIComponent(q)}`);
+      const json = await reportGet(`/api/trainee/organizations/search?q=${encodeURIComponent(q)}&verified_only=1`);
       const items = (Array.isArray(json?.data) ? json.data : []).slice(0, 10).map((org) => ({
         cid: String(org.id || org.companyId || ""),
         name_vn: org.name_vn || org.nameVn || "",
         name_gb: org.name_gb || org.nameEn || "",
+        source: org.source || "official",
         label: String(org.name || org.companyName || org.name_vn || org.name_gb || "")
       }));
       return { items };
@@ -369,10 +371,12 @@ export async function saveBusinessRoles(btn) {
   }
   if (btn) btn.disabled = true;
   try {
-    await reportPost("/api/report/business-roles", { email, roles, companyId, companyName, clientScope });
+    await withGlobalLoading(async () => {
+      await reportPost("/api/report/business-roles", { email, roles, companyId, companyName, clientScope });
+      await loadBusinessRoles();
+    }, { message: t("common.saving"), buttonEl: btn });
     showStaffModalMsg("businessRolesMsg", `Saved roles for ${email}.`, "success");
     notifyToast(`Saved roles for ${email}.`, "success");
-    await loadBusinessRoles();
   } catch (err) {
     showStaffModalMsg("businessRolesMsg", err?.message || String(err));
   } finally {
@@ -382,9 +386,11 @@ export async function saveBusinessRoles(btn) {
 
 export async function deleteBusinessRoleEntry(email) {
   try {
-    await reportDelete(`/api/report/business-roles?email=${encodeURIComponent(email)}`);
+    await withGlobalLoading(async () => {
+      await reportDelete(`/api/report/business-roles?email=${encodeURIComponent(email)}`);
+      await loadBusinessRoles();
+    }, { message: t("common.processing") });
     notifyToast(`Revoked roles for ${email}.`, "success");
-    await loadBusinessRoles();
   } catch (err) {
     showStaffModalMsg("businessRolesMsg", err?.message || String(err));
   }

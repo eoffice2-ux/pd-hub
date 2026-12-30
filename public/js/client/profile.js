@@ -5,7 +5,8 @@
 
 import { escapeHtml } from "/js/shared/dom.js";
 import { t } from "/js/shared/i18n.js";
-import { state, clientApi, showLoader, showAlert, showPane } from "./state.js";
+import { withGlobalLoading } from "/js/shared/ui/loading-overlay.js";
+import { state, clientApi, showAlert, showPane } from "./state.js";
 
 export function toggleEditMode(isEdit) {
   const summaryDiv = document.getElementById("profileSummary");
@@ -53,9 +54,9 @@ export function renderSummary(profile) {
     .join("");
 }
 
-export async function loadProfileData() {
+export async function loadProfileData({ silent = false } = {}) {
   const summaryContainer = document.getElementById("summaryContent");
-  if (summaryContainer) {
+  if (summaryContainer && !silent) {
     summaryContainer.innerHTML = `
     <div class="col-12 text-center p-4">
       <div class="spinner-border text-primary" role="status" style="width: 2.5rem; height: 2.5rem;"></div>
@@ -116,19 +117,17 @@ export async function handleProfileFormSubmit(event) {
   isSubmittingProfile = true;
   const submitBtn = event.target?.querySelector?.('button[type="submit"]');
   if (submitBtn) submitBtn.disabled = true;
-  showLoader(true);
-
   const formData = new FormData(event.target);
   const data = Object.fromEntries(formData.entries());
   data["client updater email"] = data["client updater email"] || state.loggedInEmail;
 
   try {
-    await clientApi.post("/api/client/profile/update", data);
-    showLoader(false);
+    await withGlobalLoading(async () => {
+      await clientApi.post("/api/client/profile/update", data);
+      await loadProfileData({ silent: true });
+    }, { message: t("common.saving"), buttonEl: submitBtn });
     showAlert(t("common.update_success"), t("common.success"));
-    loadProfileData();
   } catch (err) {
-    showLoader(false);
     const title = err?.status === 409
       ? t("common.notice")
       : (err?.status >= 400 && err?.status < 500)

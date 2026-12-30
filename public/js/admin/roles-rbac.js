@@ -8,6 +8,7 @@ import { escapeHtml } from "/js/shared/dom.js";
 import { t } from "/js/shared/i18n.js";
 import { createCombobox, renderBilingualOrgOption } from "/js/shared/ui/combobox.js";
 import { mountExistingModal } from "/js/shared/ui/modal-engine.js";
+import { withGlobalLoading } from "/js/shared/ui/loading-overlay.js";
 import { state, apiGet, apiPost, apiDelete, notifyToast } from "./state.js";
 import { renderRoleMatrixHtml } from "./role-matrix-view.js";
 
@@ -152,6 +153,7 @@ function initOrgCombobox(inputId, prefix) {
         company_id: c.company_id,
         company_name_vn: c.company_name_vn || "",
         company_name_en: c.company_name_en || "",
+        source: c.source || "official",
         company_name: c.company_name_vn || c.company_name_en || c.company_id,
         label: c.company_name_vn || c.company_name_en || c.company_id
       }));
@@ -345,9 +347,11 @@ export async function saveModalUserRoles(btn) {
   const old = btn ? btn.innerText : "";
   if (btn) { btn.disabled = true; btn.innerText = "Saving..."; }
   try {
-    await apiPost("/api/admin/roles", payload);
+    await withGlobalLoading(async () => {
+      await apiPost("/api/admin/roles", payload);
+      await loadRoles();
+    }, { message: t("common.saving"), buttonEl: btn });
     closeEditUserModal();
-    loadRoles();
     const mainMsg = document.getElementById("roleAssignMsg");
     if (mainMsg) {
       mainMsg.className = "empty ok";
@@ -396,13 +400,15 @@ export async function assignRoles(btn) {
   const old = btn ? btn.innerText : "";
   if (btn) { btn.disabled = true; btn.innerText = "Saving..."; }
   try {
-    await apiPost("/api/admin/roles", payload);
+    await withGlobalLoading(async () => {
+      await apiPost("/api/admin/roles", payload);
+      await loadRoles();
+    }, { message: t("common.saving"), buttonEl: btn });
     if (msg) {
       msg.className = "empty ok";
       msg.innerText = `✓ Phân quyền thành công: ${email} → [${payload.roles.join(", ")}]${payload.companyId ? ` (Org: ${payload.companyId})` : ""}`;
     }
     notifyToast(`Assigned roles to ${email}.`, "ok");
-    loadRoles();
   } catch (err) {
     if (msg) { msg.className = "empty bad"; msg.innerText = err.message; }
     notifyToast(err.message, "bad");
@@ -440,9 +446,11 @@ async function doRemoveRole(email, btn) {
   btn.disabled = true;
   btn.innerText = "...";
   try {
-    await apiDelete("/api/admin/roles", { email });
+    await withGlobalLoading(async () => {
+      await apiDelete("/api/admin/roles", { email });
+      await loadRoles();
+    }, { message: t("common.processing"), buttonEl: btn });
     notifyToast(`Revoked roles for ${email}.`, "ok");
-    loadRoles();
   } catch (err) {
     if (mainMsg) { mainMsg.className = "empty bad"; mainMsg.innerText = "Lỗi: " + err.message; }
     notifyToast(err.message, "bad");

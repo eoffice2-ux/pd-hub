@@ -7,6 +7,7 @@ import { formatVnDateTime } from "/js/shared/date-format.js";
 import { escapeHtml } from "/js/shared/dom.js";
 import { t } from "/js/shared/i18n.js";
 import { mountExistingModal } from "/js/shared/ui/modal-engine.js";
+import { withGlobalLoading } from "/js/shared/ui/loading-overlay.js";
 import { state, callAction, ovGet, showAlert, notifyToast } from "./state.js";
 
 function openFormsModal() {
@@ -24,6 +25,14 @@ function openFormsModal() {
 function openSubmissionModal() {
   const modalEl = document.getElementById("formSubmissionModal");
   if (!modalEl) return;
+  const formEl = document.getElementById("dynamicFormContainer");
+  if (formEl && !formEl.dataset.pdSubmitBound) {
+    formEl.dataset.pdSubmitBound = "1";
+    formEl.addEventListener("submit", (e) => {
+      e.preventDefault();
+      submitDynamicForm();
+    });
+  }
   state.formSubmissionModalHandle = mountExistingModal(modalEl, {
     closeOnBackdrop: true,
     closeOnEsc: true,

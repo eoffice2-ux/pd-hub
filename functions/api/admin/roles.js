@@ -11,6 +11,7 @@ import { jsonResponse, normalizeEmail, readJson, requireAdminSession, isAdminEma
 import { isSuperUser, listUserRoles } from "../../_lib/user-roles.js";
 import { assignUserRolesShared, revokeUserRolesShared } from "../../_lib/auth/role-assignment-service.js";
 import { appendAppLog } from "../../_lib/app-logs.js";
+import { resolveOrganizationNamesMapPsql } from "../../_lib/repos/organization-repo.js";
 import { queryPostgres } from "../../_lib/postgres.js";
 
 async function isAuthorizedRoleManager(request, env) {
@@ -38,6 +39,16 @@ export async function onRequestGet(context) {
 
   try {
     const roles = await listUserRoles(env);
+    const missingIds = roles
+      .filter((u) => u.companyId && (!u.companyName || u.companyName === u.companyId || /^pd_/i.test(u.companyName)))
+      .map((u) => u.companyId);
+    if (missingIds.length > 0) {
+      const nameMap = await resolveOrganizationNamesMapPsql(env, missingIds).catch(() => new Map());
+      for (const u of roles) {
+        const hit = nameMap.get(String(u.companyId || "").trim().toLowerCase());
+        if (hit?.nameVn) u.companyName = hit.nameVn;
+      }
+    }
     let departments = [];
     try {
       const deptRes = await queryPostgres(env, `

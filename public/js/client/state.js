@@ -6,6 +6,7 @@
 import { createApiClient } from "/js/shared/api-client.js";
 import { mountExistingModal } from "/js/shared/ui/modal-engine.js";
 import { showToast as sharedToast } from "/js/shared/ui/toast.js";
+import { showGlobalLoading, hideGlobalLoading } from "/js/shared/ui/loading-overlay.js";
 import { t } from "/js/shared/i18n.js";
 
 const urlParams = new URLSearchParams(window.location.search);
@@ -76,9 +77,11 @@ export function clearSession() {
   localStorage.removeItem("pdhub_session_expires_at");
 }
 
-export function showLoader(show) {
-  const el = document.getElementById("loadingOverlay");
-  if (el) el.style.display = show ? "flex" : "none";
+export function showLoader(show, msg = "") {
+  const legacy = document.getElementById("loadingOverlay");
+  if (legacy) legacy.style.display = "none";
+  if (show) showGlobalLoading(msg || t("common.processing"));
+  else hideGlobalLoading();
 }
 
 export function notifyToast(msg, type = "success") {

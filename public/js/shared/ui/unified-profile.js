@@ -19,6 +19,7 @@ import { t, onLangChange } from "../i18n.js";
 import { createApiClient } from "../api-client.js";
 import { normalizeVnText } from "../text-normalize.js";
 import { showToast, showInlineAlert, clearInlineAlert } from "./toast.js";
+import { withGlobalLoading } from "./loading-overlay.js";
 import { wireEiuAcademicSlot, wireProfileOrgCombobox } from "./unified-profile-fields.js";
 
 /**
@@ -428,9 +429,11 @@ export function mountUnifiedProfileView(containerEl, options = {}) {
       }
 
       try {
-        const res = typeof customSaveProfile === "function"
-          ? await customSaveProfile(payload, { model, currentData })
-          : await apiClient.post(profileEndpoint, payload);
+        const res = await withGlobalLoading(async () => {
+          return typeof customSaveProfile === "function"
+            ? await customSaveProfile(payload, { model, currentData })
+            : await apiClient.post(profileEndpoint, payload);
+        }, { message: t("common.saving"), buttonEl: saveBtn });
         currentData = { ...currentData, ...payload, isNew: false };
         isForcedEdit = false;
         isEditing = false;
@@ -474,9 +477,11 @@ export function mountUnifiedProfileView(containerEl, options = {}) {
       isSavingPin = true;
       if (pinBtn) pinBtn.disabled = true;
       try {
-        const res = typeof customSavePin === "function"
-          ? await customSavePin(pin)
-          : await apiClient.post(profileEndpoint, { pin });
+        const res = await withGlobalLoading(async () => {
+          return typeof customSavePin === "function"
+            ? await customSavePin(pin)
+            : await apiClient.post(profileEndpoint, { pin });
+        }, { message: t("common.saving"), buttonEl: pinBtn });
         if (pinInputEl) pinInputEl.value = "";
         if (typeof customSavePin !== "function") {
           showToast(t("profile.msg.pin_saved"), { type: "success" });

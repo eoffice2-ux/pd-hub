@@ -172,17 +172,39 @@ export async function batchReassignTraineesOrganization(env, {
     throw new Error("traineeEmails must not be empty unless reassignAllByOrg is true.");
   }
 
-  // Validate target company against oce_industry_list
+  const cleanSourceId = String(sourceOrgId || "").trim();
+  if (cleanSourceId && cleanTargetId.toLowerCase() === cleanSourceId.toLowerCase()) {
+    const err = new Error("Cannot reassign an organization to itself.");
+    err.status = 400;
+    throw err;
+  }
+
+  // Validate target company against oce_industry_list OR verified PD-only orgs
   const oceRes = await queryPostgres(env, `
     SELECT "company_name_VN" AS company_name_vn, "company_name_GB" AS company_name_en
     FROM public.oce_industry_list
     WHERE LOWER(TRIM("company_id"::text)) = LOWER(TRIM($1)) LIMIT 1
   `, [cleanTargetId]);
-  if (!oceRes.rows || oceRes.rows.length === 0) {
-    throw new Error("Target company not found in master organization list: " + cleanTargetId);
-  }
-  if (!finalTargetName) {
-    finalTargetName = oceRes.rows[0].company_name_vn || oceRes.rows[0].company_name_en || cleanTargetId;
+  if (oceRes.rows && oceRes.rows.length > 0) {
+    if (!finalTargetName) {
+      finalTargetName = oceRes.rows[0].company_name_vn || oceRes.rows[0].company_name_en || cleanTargetId;
+    }
+  } else {
+    const pdRes = await queryPostgres(env, `
+      SELECT "name" AS company_name_vn, "name_en" AS company_name_en
+      FROM public.pdc_pending_organizations
+      WHERE LOWER(TRIM("pd_id"::text)) = LOWER(TRIM($1))
+        AND LOWER(TRIM("status")) = 'verified'
+      LIMIT 1
+    `, [cleanTargetId]);
+    if (!pdRes.rows || pdRes.rows.length === 0) {
+      const err = new Error("Target company not found in master organization list: " + cleanTargetId);
+      err.status = 400;
+      throw err;
+    }
+    if (!finalTargetName) {
+      finalTargetName = pdRes.rows[0].company_name_vn || pdRes.rows[0].company_name_en || cleanTargetId;
+    }
   }
 
   let updateSql = "";
@@ -223,13 +245,18 @@ export async function batchReassignTraineesOrganization(env, {
     throw new Error("Must provide sourceOrgId, sourceOrgName, or traineeEmails.");
   }
 
-  const { updatedRows, markedVerified } = await withPostgresTransaction(env, async (client) => {
+  const { updatedRows, markedRemoved } = await withPostgresTransaction(env, async (client) => {
     const updateRes = await client.query(updateSql, updateParams);
     const rows = updateRes.rows || [];
 
     const pdIdToUpdate = pendingPdId || sourceOrgId;
-    let verified = false;
-    if (markPendingVerified && pdIdToUpdate && String(pdIdToUpdate).startsWith("pd_")) {
+    let removed = false;
+    if (
+      markPendingVerified &&
+      pdIdToUpdate &&
+      String(pdIdToUpdate).startsWith("pd_") &&
+      cleanTargetId.toLowerCase() !== String(pdIdToUpdate).trim().toLowerCase()
+    ) {
       const remRes = await client.query(
         `SELECT COUNT(*)::int AS cnt FROM public."pdc_trainee general profile"
          WHERE LOWER(TRIM("trainee organization id")) = LOWER(TRIM($1))
@@ -238,19 +265,20 @@ export async function batchReassignTraineesOrganization(env, {
       );
       if (Number(remRes.rows?.[0]?.cnt || 0) === 0) {
         await client.query(
-          `UPDATE public.pdc_pending_organizations SET "status" = 'verified' WHERE LOWER(TRIM("pd_id")) = LOWER(TRIM($1))`,
+          `UPDATE public.pdc_pending_organizations SET "status" = 'removed' WHERE LOWER(TRIM("pd_id")) = LOWER(TRIM($1))`,
           [pdIdToUpdate]
         );
-        verified = true;
+        removed = true;
       }
     }
-    return { updatedRows: rows, markedVerified: verified };
+    return { updatedRows: rows, markedRemoved: removed };
   });
 
   return {
     ok: true,
     updatedCount: updatedRows.length,
-    markedVerified,
+    markedRemoved,
+    markedStatus: markedRemoved ? "removed" : "",
     updatedTrainees: updatedRows.map(r => ({ email: r["trainee email"], fullName: r["trainee full name"] })),
     targetCompanyId: cleanTargetId,
     targetCompanyName: finalTargetName

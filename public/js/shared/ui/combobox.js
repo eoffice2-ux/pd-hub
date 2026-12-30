@@ -7,6 +7,7 @@
  */
 
 import { escapeHtml } from "../dom.js";
+import { t } from "../i18n.js";
 import { normalizeVnText } from "../text-normalize.js";
 import { getTopModalZIndex } from "./modal-engine.js";
 
@@ -23,8 +24,11 @@ export function renderBilingualOrgOption(item, idx, { lang = "vi", showId = fals
   const alt = lang === "en" ? vn : en;
   const showAlt = Boolean(alt && normalizeVnText(alt) !== normalizeVnText(primary));
   const idRow = showId && id ? `<div class="pd-combobox-option-sub">${escapeHtml(id)}</div>` : "";
+  const autoBadge = !badgeHtml && item?.source === "pd_verified"
+    ? `<span class="pd-org-source-badge">${escapeHtml(t("org.badge_pd_verified"))}</span>`
+    : badgeHtml || "";
   return `<li class="pd-combobox-option pd-combobox-option--bilingual" role="option" data-idx="${idx}" aria-selected="false">
-    <div class="pd-combobox-option-main"><span>${escapeHtml(primary)}</span>${badgeHtml || ""}</div>
+    <div class="pd-combobox-option-main"><span>${escapeHtml(primary)}</span>${autoBadge}</div>
     ${showAlt ? `<div class="pd-combobox-option-sub-lang">${escapeHtml(alt)}</div>` : ""}
     ${idRow}
   </li>`;

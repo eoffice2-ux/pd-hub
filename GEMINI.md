@@ -30,4 +30,4 @@ Before creating or modifying **any** portal HTML, CSS, JS, or `functions/` API r
 ## Mandatory Pre-Done Gate (All-Zeros Invariants)
 **NEVER** mark a coding task complete or deploy unless `.githooks/pre-commit` and all checks below pass with **exit `0`** and locked **All-Zeros invariants** (`allowlist=0`, `indigo=0/0`, `bs.js=0/0`, `window.*=0/0`, `on*==0/0`, `<= 600` raw lines/file, `0` cross-portal/circular imports):
 - `npm run verify:foundation` *(runs `audit-esm-syntax`, `audit-dom-ids`, `audit-module-boundaries` incl. Phase 09f & 09g static/version gates, `test-shared-core-f1`, `test-f2-2-fixes`, `test-oauth-multirole`, `test-foundation-adapters` incl. 6-dict pure VI/EN, Gender lock & `stamp-version`/`version-guard` unit tests)*
-- `node test-script/test-foundation-tier2.mjs` *(all 75 cases incl. 5 Phase 09f Contract Suites + `C-VERSION-GUARD`, `0` real DB writes)*
+- `node test-script/test-foundation-tier2.mjs` *(all 77 cases incl. 5 Phase 09f Contract Suites + `C-VERSION-GUARD` + `C-PD-VERIFIED-ORG` + `C-SPA-SAVE-LOADING`, `0` real DB writes)*

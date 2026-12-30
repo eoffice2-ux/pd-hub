@@ -1,7 +1,7 @@
 import { jsonResponse, requireAdminOrDebug, requireAdminSession } from "../../_lib/security.js";
 import { getUserRole } from "../../_lib/user-roles.js";
 import { listPendingOrgs, updatePendingOrg, listAllUsedTraineeOrgs, batchReassignTraineesOrganization } from "../../_lib/repos/pending-org-repo.js";
-import { searchOrganizationsPsql } from "../../_lib/repos/organization-repo.js";
+import { searchUnifiedOrganizationsPsql } from "../../_lib/repos/organization-repo.js";
 import { appendAppLog } from "../../_lib/app-logs.js";
 
 async function verifyAdminAuth(request, env) {
@@ -29,14 +29,20 @@ export async function onRequestGet(context) {
   const view = String(url.searchParams.get("view") || "").toLowerCase().trim();
   const searchOce = String(url.searchParams.get("search_oce") || "").trim();
 
-  // Search official companies in oce_industry_list for autocomplete (shared bilingual accent-insensitive)
+  // Search unified OCE + PD-only verified companies for autocomplete
   if (searchOce) {
     try {
-      const items = await searchOrganizationsPsql(env, searchOce, { limit: 25 });
+      const excludeId = String(url.searchParams.get("exclude_id") || "").trim();
+      const items = await searchUnifiedOrganizationsPsql(env, searchOce, {
+        includePending: false,
+        excludeIds: excludeId ? [excludeId] : [],
+        limit: 25
+      });
       const data = items.map((r) => ({
         company_id: r.id,
         company_name_vn: r.name_vn || "",
-        company_name_en: r.name_gb || ""
+        company_name_en: r.name_gb || "",
+        source: r.source || "official"
       }));
       return jsonResponse({ success: true, count: data.length, data });
     } catch (err) {
@@ -163,9 +169,11 @@ export async function onRequestPost(context) {
     return jsonResponse({ success: true, message: "Organization updated successfully", data: updated });
   } catch (err) {
     await appendAppLog(env, { event: "admin_org_update", scope: "admin", email: adminAuth.session?.email || "admin", success: false, detail: err?.message || String(err), request });
+    const msg = err?.message || String(err);
+    const statusCode = err?.status === 400 || /cannot reassign.*itself|not found in master/i.test(msg) ? 400 : 500;
     return jsonResponse({
       success: false,
-      error: "Failed to update pending organization: " + (err?.message || String(err))
-    }, 500);
+      error: statusCode === 400 ? msg : ("Failed to update pending organization: " + msg)
+    }, statusCode);
   }
 }

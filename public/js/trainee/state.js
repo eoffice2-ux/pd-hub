@@ -8,6 +8,7 @@ import { escapeHtml } from "/js/shared/dom.js";
 import { t } from "/js/shared/i18n.js";
 import { mountExistingModal } from "/js/shared/ui/modal-engine.js";
 import { showToast as layerToast } from "/js/shared/ui/toast.js";
+import { showGlobalLoading, hideGlobalLoading } from "/js/shared/ui/loading-overlay.js";
 
 export const PDC_TOKEN_KEY = "pdc_trainee_token";
 export const INTERNAL_DOMAIN = "@eiu.edu.vn";
@@ -110,9 +111,11 @@ export function ovClear(key) {
   localStorage.removeItem(key);
 }
 
-export function showLoading(show) {
-  const overlay = document.getElementById("loadingOverlay");
-  if (overlay) overlay.style.display = show ? "flex" : "none";
+export function showLoading(show, msg = "") {
+  const legacy = document.getElementById("loadingOverlay");
+  if (legacy) legacy.style.display = "none";
+  if (show) showGlobalLoading(msg || t("common.processing"));
+  else hideGlobalLoading();
 }
 
 export function showLoader(show) {

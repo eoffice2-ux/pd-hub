@@ -1,5 +1,6 @@
 import { isAdminEmail, jsonResponse, readJson, requirePermission } from "../../_lib/security.js";
 import { listUserRoles } from "../../_lib/user-roles.js";
+import { resolveOrganizationNamesMapPsql } from "../../_lib/repos/organization-repo.js";
 import { appendAppLog } from "../../_lib/app-logs.js";
 import {
   ALLOWED_BUSINESS_ROLES,
@@ -15,6 +16,16 @@ export async function onRequestGet(context) {
   if (!auth.ok) return auth.response;
 
   const users = await listUserRoles(env);
+  const missingIds = users
+    .filter((u) => u.companyId && (!u.companyName || u.companyName === u.companyId || /^pd_/i.test(u.companyName)))
+    .map((u) => u.companyId);
+  if (missingIds.length > 0) {
+    const nameMap = await resolveOrganizationNamesMapPsql(env, missingIds).catch(() => new Map());
+    for (const u of users) {
+      const hit = nameMap.get(String(u.companyId || "").trim().toLowerCase());
+      if (hit?.nameVn) u.companyName = hit.nameVn;
+    }
+  }
   const callerIsSuperUser = isSuperUserCaller(auth);
 
   const safeUsers = users.map((u) => {

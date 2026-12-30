@@ -3,6 +3,7 @@ import { cleanEmail, objectPick } from "./repo-utils.js";
 import { queryPostgres } from "../postgres.js";
 import { getUserInfo } from "../user-roles.js";
 import { isEiuOrganization } from "../auth/role-assignment-service.js";
+import { resolveOrganizationNameByIdPsql } from "./organization-repo.js";
 
 /**
  * Resolve client access context:
@@ -20,6 +21,9 @@ export async function resolveClientAccessContextPsql(env, email) {
     let companyName = userInfo.companyName || "";
     if (!companyName && companyId.toUpperCase() === "EIU") {
       companyName = "Eastern International University";
+    } else if (companyId && (!companyName || companyName === companyId || /^pd_/i.test(companyName))) {
+      const resolved = await resolveOrganizationNameByIdPsql(env, companyId).catch(() => null);
+      if (resolved?.nameVn) companyName = resolved.nameVn;
     }
     let parsedScope = userInfo.clientScope;
     if (typeof parsedScope === "string") {
@@ -75,16 +79,10 @@ export async function resolveClientAccessContextPsql(env, email) {
     if (inqRes.rows && inqRes.rows.length > 0) {
       const row = inqRes.rows[0];
       const cid = row["client id"];
-      // Lookup company name from oce_industry_list or contract
+      // Lookup company name from oce_industry_list or PD-only verified orgs
       let cname = cid;
-      const oceRes = await queryPostgres(env, `
-        SELECT "company_name_VN" AS company_name_vn, "company_name_GB" AS company_name_en
-        FROM public.oce_industry_list
-        WHERE LOWER(TRIM("company_id"::text)) = LOWER(TRIM($1)) LIMIT 1
-      `, [cid]);
-      if (oceRes.rows && oceRes.rows.length > 0) {
-        cname = oceRes.rows[0].company_name_vn || oceRes.rows[0].company_name_en || cid;
-      }
+      const resolved = await resolveOrganizationNameByIdPsql(env, cid).catch(() => null);
+      if (resolved?.nameVn) cname = resolved.nameVn;
       return {
         clientId: cid,
         clientNameVn: cname,
