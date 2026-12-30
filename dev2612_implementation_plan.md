@@ -163,6 +163,7 @@ Follows the 5-Agent Parallel Pre-Human-UAT Audit on `dev/foundation` @ `da8e627`
 | **`dev-pt-09d-report-shell-page-first`** | `/report` → 3-Tier Unified Shell + Page-First (`#viewReportRoles`, `#viewReportWifi`, `#viewReportProfile`), removed `#profileBtn`/`.pd-utility-toolbar`, `?view=` History + RBAC guard, pure VI/EN, + `dev-pt-09d-hotfix-visual-polish` (all 6 UAT visual fixes) | `[x]` Verified (`57/57` Tier 2, UAT Screenshot PASS, Auditor PASS) |
 | **`dev-pt-09e-admin-client-trainee-shell`** | `/admin/`, `/client/`, `/trainee/` → 3-Tier Unified Shell + `UnifiedProfileView` + `dev-pt-09e-hotfix` (JS/CSS `max-age=0`, Admin `1280px` horizontal buttons, removed RBAC card, default View Mode + Edit, new-user onboarding nav/Back/Student `position` lock) | `[x]` Verified (`63/63` Tier 2, UAT Screenshot PASS, Auditor PASS) |
 | **`dev-pt-09f-contract-tests-governance`** | 5 Tier 2 UI/UX & Data Contracts (`C-SHELL`, `C-I18N`, `C-HYGIENE`, `C-MOBILE-COMBO`, `C-PROFILE-KPI`), 6 static gates, 6-dict pure VI/EN & 3-option Gender lock, 4 minor cleanups, `GEMINI.md` / `PROJECT_STANDARDS.md` 8 `UI/UX & Profile Invariants` | `[x]` Verified (`74/74` Tier 2, `14/14` Adapters, QA PASS) |
+| **`dev-pt-09g-deploy-force-refresh`** | `scripts/stamp-version.mjs`, `public/version.json` + HTML `?v=` + `deploy:dev`/`deploy:prod`, `/version.json` `no-store`, `version-guard.js` (`246L`, 4 triggers, 60s loop guard, busy `#pdVersionBanner`), `C-VERSION-GUARD` | `[x]` Verified (`75/75` Tier 2, `15/15` Adapters, 4 UAT PNGs, QA PASS) |
 
 ### 7.2 Milestone `dev-pt-09a-combobox-badge-i18n-fixes` Checklist
 - [x] `public/js/shared/ui/combobox.js`: `computeMenuPosition()` strict No-Overlap math + mobile focus scroll + `repositionTimer` cleanup.
@@ -172,8 +173,8 @@ Follows the 5-Agent Parallel Pre-Human-UAT Audit on `dev/foundation` @ `da8e627`
 - [x] `public/js/shared/i18n-admin.js` + `public/admin/index.html` (`"Quản Trị PD Hub"`), `public/js/shared/i18n-report.js` + `public/report.html` (`"Wi-Fi Whitelist"`), plus short-nav keys.
 - [x] `test-script/test-foundation-adapters.mjs` (`10/10`) & `test-script/test-foundation-tier2.mjs` (`09a-1..3`, `52/52`).
 
-### 7.3 Session Handoff Snapshot (Phase 9 Complete — Awaiting Production Promotion Approval)
-- **Verified Baseline:** `dev/foundation` tag **`dev-pt-09f-contract-tests-governance`** @ **`94672c3`** (immutable Preview `https://884fabac.pd-onestop.pages.dev`, alias `https://dev.pd-onestop.pages.dev`).
-- **Production Isolation:** `main == origin/main == 9013f37` untouched; **`0` DDL / `0` SQL writes** in `09f` (`03_restore_eoffice2_student_type.sql` in `09e-hotfix-3` was the last intentional 1-row update; `0` writes during Tier 2 QA).
-- **Health & Invariants:** Tier 1 `npm run verify:foundation` exit `0` (`58/58` ESM, Phase 09f static gates `0` violations, `8/8` F1, `8/8` F2.2, `39/39` OAuth, `14/14` Adapters, All-Zeros `0/0`), Tier 2 **`74 passed, 0 failed (0 real DB writes)`**, max JS file `573` lines (`<= 600`), Independent QA Verifier **`PASS`**.
-- **Next Action:** **STOP** — awaiting explicit user approval to promote `dev/foundation` to Production (`main`).
+### 7.3 Session Handoff Snapshot (Phase 9a–9g Complete — Awaiting Manual UAT & Production Promotion)
+- **Verified Baseline:** `dev/foundation` tag **`dev-pt-09g-deploy-force-refresh`** @ **`5bc1df4`** (build `20261230-043115-d73b2b4`, immutable Preview `https://45162f04.pd-onestop.pages.dev`, alias `https://dev.pd-onestop.pages.dev`).
+- **Production Isolation:** `main == origin/main == 9013f37` untouched; **`0` DDL / `0` SQL writes** in `09f`/`09g`; `deploy:prod` never executed.
+- **Health & Invariants:** Tier 1 `npm run verify:foundation` exit `0` (`59/59` ESM, Phase 09f & 09g static gates `0` violations, `8/8` F1, `8/8` F2.2, `39/39` OAuth, `15/15` Adapters, All-Zeros `0/0`), Tier 2 **`75 passed, 0 failed (0 real DB writes)`**, `version-guard.js` `246L`, 4 visual UAT banner PNGs + Independent QA Verifier **`PASS`**.
+- **Next Action:** **STOP** — awaiting user manual UAT on `https://dev.pd-onestop.pages.dev` before promoting `dev/foundation` to Production (`main`).
