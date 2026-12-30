@@ -105,7 +105,7 @@ registerTranslations({
     "client.err.profile_load_failed": "Không thể tải dữ liệu Hồ sơ. Vui lòng thử lại hoặc liên hệ PD Team nếu lỗi vẫn tiếp tục.",
     "client.err.trainee_not_found": "Không tìm thấy thông tin học viên.",
     "client.err.no_export_data": "Chưa có dữ liệu học viên để xuất.",
-    "client.err.access_denied_detail": "Tài khoản {email}chưa được cấp quyền truy cập Cổng Doanh nghiệp (Client Portal) hoặc chưa có Hồ sơ Doanh nghiệp trên hệ thống. Vui lòng liên hệ PD Team để được hỗ trợ.",
+    "client.err.access_denied_detail": "Tài khoản {email}chưa được cấp quyền truy cập Cổng Doanh nghiệp hoặc chưa có Hồ sơ Doanh nghiệp trên hệ thống. Vui lòng liên hệ PD Team để được hỗ trợ.",
     "client.err.oauth_prefix": "Lỗi đăng nhập: "
   },
   en: {

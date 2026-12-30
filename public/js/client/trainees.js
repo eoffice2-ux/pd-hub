@@ -106,7 +106,7 @@ export function renderTraineesView() {
     const schoolKeys = Object.keys(bySchool).sort();
 
     if (schoolSelect) {
-      schoolSelect.innerHTML = `<option value="">${t("client.trainees.all_schools")}</option>`;
+      schoolSelect.innerHTML = `<option value="">${escapeHtml(t("client.trainees.all_schools"))}</option>`;
       schoolKeys.forEach((name) => {
         const opt = document.createElement("option");
         opt.value = name;
@@ -274,7 +274,7 @@ export function renderTraineesTable(list) {
     <table class="table table-hover align-middle mb-0" style="font-size: 13px;">
       <thead class="table-light">
         <tr>
-          <th>${t("client.lbl.trainee_email")}</th>
+          <th>${escapeHtml(t("client.lbl.trainee_email"))}</th>
           ${isEiu ? `<th>${escapeHtml(t("client.trainees.col_type"))}</th><th>${escapeHtml(t("client.trainees.col_dept"))}</th>` : `<th>${escapeHtml(t("client.trainees.col_position"))}</th>`}
           <th class="text-center">${escapeHtml(t("client.trainees.col_classes"))}</th>
           <th>${escapeHtml(t("client.trainees.col_attendance"))}</th>
@@ -334,7 +334,7 @@ export function viewTraineeProfileDetails(email) {
           </colgroup>
           <thead class="table-light">
             <tr>
-              <th>${t("client.lbl.course_class")}</th>
+              <th>${escapeHtml(t("client.lbl.course_class"))}</th>
               <th>${escapeHtml(t("client.trainees.modal_time"))}</th>
               <th class="text-center">${escapeHtml(t("client.trainees.modal_attendance"))}</th>
               <th class="text-center">${escapeHtml(t("client.trainees.modal_survey"))}</th>
@@ -394,8 +394,8 @@ export function viewTraineeProfileDetails(email) {
         <div class="col-sm-6"><div class="text-muted small">${escapeHtml(t("client.trainees.lbl_name"))}</div><div class="fw-bold text-dark fs-6">${escapeHtml(trainee.fullName)}</div></div>
         <div class="col-sm-6"><div class="text-muted small">Email:</div><div class="fw-semibold text-dark">${escapeHtml(trainee.email)}</div></div>
         <div class="col-sm-6"><div class="text-muted small">${escapeHtml(t("client.trainees.lbl_phone"))}</div><div class="text-dark">${escapeHtml(trainee.phone || "---")}</div></div>
-        <div class="col-sm-6"><div class="text-muted small">${t("client.lbl.dept_school")}</div><div class="text-dark fw-semibold">${escapeHtml(trainee.schoolName || trainee.organizationName || "---")}</div></div>
-        <div class="col-sm-6"><div class="text-muted small">${t("client.lbl.pos_major")}</div><div class="text-dark">${escapeHtml(trainee.departmentName || trainee.position || "---")}</div></div>
+        <div class="col-sm-6"><div class="text-muted small">${escapeHtml(t("client.lbl.dept_school"))}</div><div class="text-dark fw-semibold">${escapeHtml(trainee.schoolName || trainee.organizationName || "---")}</div></div>
+        <div class="col-sm-6"><div class="text-muted small">${escapeHtml(t("client.lbl.pos_major"))}</div><div class="text-dark">${escapeHtml(trainee.departmentName || trainee.position || "---")}</div></div>
         <div class="col-sm-6"><div class="text-muted small">${escapeHtml(t("client.trainees.lbl_type"))}</div><div class="text-dark">${escapeHtml(trainee.type)}</div></div>
       </div>
     </div>

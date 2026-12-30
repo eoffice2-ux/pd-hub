@@ -4263,6 +4263,340 @@ async function runPhase09eHotfix3Tier2(browser) {
   return passed;
 }
 
+async function runPhase09fContractsTier2(browser) {
+  console.log(`\n=== Tier 2 Phase 09f Official Contract Suites (${BASE_URL}) ===`);
+  let passed = 0;
+
+  async function runCase(name, opts, fn) {
+    const ctx = await browser.newContext(opts);
+    const page = await ctx.newPage();
+    try {
+      await fn(page);
+      passed++;
+      console.log(`✅ ${name}`);
+    } finally {
+      await ctx.close();
+    }
+  }
+
+  const superMe = {
+    authenticated: true,
+    email: "superadmin.uat@eiu.edu.vn",
+    roles: ["super_user", "admin", "pdadmin", "report_viewer", "client", "trainee"],
+    canAccessAdmin: true,
+    clientContext: { isEiu: true, userType: "staff" },
+    permissions: {
+      classroom_view_export: true,
+      classroom_profile_register: true,
+      classroom_checkin_reminder: true,
+      assign_business_roles: true
+    }
+  };
+  const mockSchools = [
+    { id: "T0001", name: "Office of Community Engagement", school_office_type: "Office" },
+    { id: "T0002", name: "Becamex Business School", school_office_type: "School" }
+  ];
+  const mockPrograms = [
+    { id: "T0001", program_function: "Business Administration" },
+    { id: "T0002", program_function: "Economics and data science" }
+  ];
+  const eoffice2Prof = {
+    email: "eoffice2@eiu.edu.vn", fullName: "EIU Office 2", phone: "0900000000", gender: "Female",
+    organization: "Eastern International University", organizationId: "EIU", position: "Student",
+    school: "T0002", department: "T0001", traineeType: "Student", accountType: "service_account",
+    isServiceAccount: true, canChangePin: false, isNew: false, roles: ["super_user", "admin", "pdadmin", "report_viewer", "client", "trainee"]
+  };
+
+  // C-SHELL: 3-Tier Unified Portal Shell, Page-First, Desktop Layout & Cache Header
+  await runCase("C-SHELL: 3-Tier shell order, no #profileBtn/<header>, Admin horizontal CTAs, ?view= sync, cache headers", { viewport: { width: 1440, height: 900 } }, async (page) => {
+    for (const p of ["/admin/", "/client/", "/report", "/trainee/"]) {
+      await page.unroute("**/api/**");
+      await page.route("**/api/**", async (route) => {
+        const u = new URL(route.request().url());
+        if (u.pathname === "/api/auth/me") return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(superMe) });
+        if (u.pathname === "/api/client/trainees") return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ success: true, data: { clientInfo: { isEiu: true }, summary: {}, trainees: [] } }) });
+        return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ success: true, data: [] }) });
+      });
+      await page.goto(`${BASE_URL}${p}`, { waitUntil: "networkidle" });
+      await page.waitForSelector(".pd-shell-nav-wrap");
+      const sh = await page.evaluate(() => {
+        const wraps = document.querySelectorAll(".pd-shell-nav-wrap");
+        const items = [...document.querySelectorAll(".pd-shell-nav-item")];
+        const h1 = document.querySelector("h1");
+        const h1Style = h1 ? getComputedStyle(h1) : null;
+        const h1Rect = h1 ? h1.getBoundingClientRect() : null;
+        return {
+          wrapCount: wraps.length,
+          firstText: items[0]?.textContent?.trim() || "",
+          lastId: items[items.length - 1]?.getAttribute("data-shell-nav-id") || "",
+          profileBtnCount: document.querySelectorAll("#profileBtn").length,
+          badHeaderCount: document.querySelectorAll("header.pd-main-card-header").length,
+          h1Color: h1Style?.color || "",
+          h1H: h1Rect ? h1Rect.height : 0
+        };
+      });
+      assert.equal(sh.wrapCount, 1, `${p} must have exactly 1 .pd-shell-nav-wrap`);
+      assert.match(sh.firstText, /^(Trang chủ|Home)$/i, `${p} first shell item must be Trang chủ/Home`);
+      assert.equal(sh.lastId, "profile", `${p} last shell item must be profile`);
+      assert.equal(sh.profileBtnCount, 0, `${p} must not have orphan #profileBtn`);
+      assert.equal(sh.badHeaderCount, 0, `${p} must not use <header class="pd-main-card-header">`);
+      assert.ok(sh.h1H > 0, `${p} h1 height must be > 0`);
+      assert.ok(!/^rgb\(255,\s*255,\s*255\)$|^rgba\(0,\s*0,\s*0,\s*0\)$/.test(sh.h1Color), `${p} h1 color invalid: ${sh.h1Color}`);
+    }
+
+    // /admin/ horizontal status buttons at 1280x800 & 1440x900
+    for (const vp of [{ width: 1280, height: 800 }, { width: 1440, height: 900 }]) {
+      await page.setViewportSize(vp);
+      await page.goto(`${BASE_URL}/admin/`, { waitUntil: "networkidle" });
+      await page.waitForSelector("#panelStatus .action-toolbar button");
+      const tops = await page.evaluate(() => [...document.querySelectorAll("#panelStatus .action-toolbar button")].map((b) => Math.round(b.getBoundingClientRect().top)));
+      assert.ok(tops.length === 2 && Math.abs(tops[0] - tops[1]) <= 2, `/admin/ Quick/Deep buttons misaligned at ${vp.width}px: ${JSON.stringify(tops)}`);
+    }
+
+    // Page-First & ?view= reload/Back/Forward on /report
+    await page.goto(`${BASE_URL}/report`, { waitUntil: "networkidle" });
+    await page.click('[data-shell-nav-id="wifi"]');
+    await page.waitForSelector("#viewReportWifi:not(.hidden)");
+    assert.equal(await page.locator(".modal.show").count(), 0, "Page-First view must not open modal");
+    assert.ok(page.url().includes("view=wifi"));
+    await page.reload({ waitUntil: "networkidle" });
+    await page.waitForSelector("#viewReportWifi:not(.hidden)");
+    await page.click('[data-shell-nav-id="roles"]');
+    await page.waitForSelector("#viewReportRoles:not(.hidden)");
+    await page.goBack();
+    await page.waitForSelector("#viewReportWifi:not(.hidden)");
+    await page.goForward();
+    await page.waitForSelector("#viewReportRoles:not(.hidden)");
+
+    // Live cache-control headers on unhashed JS/CSS
+    for (const asset of ["/js/admin/main.js", "/css/portal-admin.css"]) {
+      const resp = await page.request.get(`${BASE_URL}${asset}`);
+      const cc = String(resp.headers()["cache-control"] || "").toLowerCase();
+      assert.ok(cc.includes("max-age=0") && cc.includes("must-revalidate"), `${asset} cache-control drifted: ${cc}`);
+    }
+  });
+
+  // C-I18N: Pure VI <-> EN runtime across all 5 portals (0 pageerror/console.error)
+  await runCase("C-I18N: VI<->EN toggle on 5 portals (0 errors) + pure labels + self-delete tooltip", { viewport: { width: 1440, height: 900 } }, async (page) => {
+    const errors = [];
+    page.on("pageerror", (e) => errors.push(`pageerror: ${e.message}`));
+    page.on("console", (msg) => { if (msg.type() === "error") errors.push(`console.error: ${msg.text()}`); });
+
+    const mockRoles = [{ email: "superadmin.uat@eiu.edu.vn", roles: ["super_user", "admin"], assignedBy: "system", assignedAt: "2026-12-01T00:00:00Z" }];
+    await page.route("**/api/**", async (route) => {
+      const u = new URL(route.request().url());
+      if (u.pathname === "/api/auth/me") return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(superMe) });
+      if (u.pathname === "/api/admin/roles") return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ success: true, data: mockRoles, departments: [] }) });
+      if (u.pathname === "/api/client/trainees") return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ success: true, data: { clientInfo: { isEiu: true }, summary: {}, trainees: [] } }) });
+      if (u.pathname === "/api/profile" || u.pathname === "/api/trainee/profile") return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ success: true, data: eoffice2Prof }) });
+      return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ success: true, data: [] }) });
+    });
+
+    for (const p of ["/", "/trainee/", "/client/", "/report", "/admin/"]) {
+      await page.goto(`${BASE_URL}${p}`, { waitUntil: "networkidle" });
+      await page.waitForSelector('#pdLangToggle [data-lang="en"]');
+      await page.click('#pdLangToggle [data-lang="en"]');
+      await page.waitForTimeout(80);
+      await page.click('#pdLangToggle [data-lang="vi"]');
+      await page.waitForTimeout(80);
+    }
+    assert.deepEqual(errors, [], `VI<->EN toggle threw runtime errors: ${errors.join("; ")}`);
+
+    // Admin Role Matrix pure VI/EN + super_note + self-delete tooltip
+    await page.goto(`${BASE_URL}/admin/`, { waitUntil: "networkidle" });
+    await page.click("#tabGroupAccess");
+    await page.waitForSelector("#rolesList .role-matrix-table");
+    const viCheck = await page.evaluate(() => ({
+      title: document.querySelector(".role-matrix-title")?.textContent?.trim() || "",
+      note: document.querySelector('[data-i18n-html="admin.roles.super_note"]')?.textContent?.trim() || "",
+      selfTitle: document.querySelector('.role-matrix-table [data-action="remove-user-role"][disabled]')?.getAttribute("title") || ""
+    }));
+    assert.equal(viCheck.title, "Ma trận phân quyền");
+    assert.ok(viCheck.note.includes("Lưu ý:") && !viCheck.note.includes("Only accounts"), `VI super_note invalid: ${viCheck.note}`);
+    assert.ok(!viCheck.selfTitle.includes("Cannot delete") && viCheck.selfTitle.includes("Không thể xóa"), `VI selfTitle leaked EN: ${viCheck.selfTitle}`);
+
+    await page.click('#pdLangToggle [data-lang="en"]');
+    await page.waitForTimeout(100);
+    const enCheck = await page.evaluate(() => ({
+      title: document.querySelector(".role-matrix-title")?.textContent?.trim() || "",
+      note: document.querySelector('[data-i18n-html="admin.roles.super_note"]')?.textContent?.trim() || "",
+      selfTitle: document.querySelector('.role-matrix-table [data-action="remove-user-role"][disabled]')?.getAttribute("title") || ""
+    }));
+    assert.equal(enCheck.title, "Role Matrix");
+    assert.ok(enCheck.note.includes("Note:") && !enCheck.note.includes("Lưu ý"), `EN super_note invalid: ${enCheck.note}`);
+    assert.ok(enCheck.selfTitle.includes("Cannot delete your own admin role"), `EN selfTitle invalid: ${enCheck.selfTitle}`);
+
+    // /report Wi-Fi Whitelist label (zero IP Wi-Fi)
+    await page.click('#pdLangToggle [data-lang="vi"]');
+    await page.goto(`${BASE_URL}/report?view=wifi`, { waitUntil: "networkidle" });
+    await page.waitForSelector("#viewReportWifi:not(.hidden)");
+    const wifiText = await page.textContent("#viewReportWifi");
+    assert.ok(wifiText.includes("Wi-Fi Whitelist"), "/report wifi view must show 'Wi-Fi Whitelist'");
+    assert.ok(!wifiText.includes("IP Wi-Fi"), "/report wifi view must not show 'IP Wi-Fi'");
+  });
+
+  // C-HYGIENE: Display Hygiene, Badge Anti-Split, format-detection & !isEiu Guard
+  await runCase("C-HYGIENE: format-detection, .pd-trainee-type-badge anti-split, !isEiu guard, zero raw codes", { viewport: { width: 1280, height: 800 } }, async (page) => {
+    for (const p of ["/", "/admin/", "/client/", "/trainee/", "/report"]) {
+      const resp = await page.request.get(`${BASE_URL}${p}`);
+      const html = await resp.text();
+      assert.match(html, /<meta\s+name=["']format-detection["'][^>]*telephone=no/i, `${p} missing format-detection meta`);
+    }
+
+    await page.route("**/api/**", async (route) => {
+      const u = new URL(route.request().url());
+      if (u.pathname === "/api/auth/me") return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ authenticated: true, email: "rep@jakob.vn", roles: ["client"], clientContext: { isEiu: false } }) });
+      if (u.pathname === "/api/client/trainees") {
+        return route.fulfill({
+          status: 200, contentType: "application/json",
+          body: JSON.stringify({
+            success: true,
+            data: {
+              clientInfo: { clientId: "b6bcd918", clientNameVn: "Jakob Saigon", isEiu: false, resolvedDepartments: [] },
+              summary: { totalTrainees: 1, totalEnrollments: 1 },
+              groups: { byType: {}, bySchool: {} },
+              trainees: [{ fullName: "Nguyen A", email: "a@jakob.vn", phone: "0909123456", position: "Lead", type: "Staff", schoolName: "Jakob Saigon", departmentName: "Ops", totalCourses: 1, attendance: { checkedSlots: 1, totalSlots: 1, pct: 100 }, surveys: { submitted: 0, required: 0 }, courses: [] }]
+            }
+          })
+        });
+      }
+      return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ success: true, data: [] }) });
+    });
+    await page.goto(`${BASE_URL}/client/`, { waitUntil: "networkidle" });
+    await page.waitForSelector("#traineesTableContainer tbody tr");
+    const hyg = await page.evaluate(() => {
+      const scopeText = document.querySelector(".pd-scope-badge-row")?.textContent || "";
+      const eiuGridHidden = Boolean(document.getElementById("eiuSchoolGrid")?.classList.contains("d-none"));
+      const badIcons = [...document.querySelectorAll("i")].filter((el) => (el.getAttribute("class") || "").split(/\s+/).filter((c) => c === "fas").length > 1).length;
+      return { scopeText, eiuGridHidden, badIcons };
+    });
+    assert.ok(!hyg.scopeText.includes("•"), "ScopeBadge must not contain '•'");
+    assert.ok(!/\bT\d{4}\b|\bb6bcd918\b/.test(hyg.scopeText), `ScopeBadge leaked raw code: ${hyg.scopeText}`);
+    assert.equal(hyg.eiuGridHidden, true, "!isEiu must hide EIU department grid");
+    assert.equal(hyg.badIcons, 0, "Duplicate 'fas fas' class detected");
+  });
+
+  // C-MOBILE-COMBO: 375x812 geometry, subtab fade, responsive cards/tables & DOM-anchored combobox
+  await runCase("C-MOBILE-COMBO: 375px zero overflow, subtab fade, modal cards/table, DOM-anchored combobox", { viewport: { width: 375, height: 812 } }, async (page) => {
+    const rolesData = [{ email: "long.user@eiu.edu.vn", roles: ["client", "report_viewer"], clientScope: { companyId: "EIU", companyName: "EIU", departments: ["T0002"], traineeType: "all" }, assignedBy: "admin@eiu.edu.vn", assignedAt: "2026-12-01T00:00:00Z" }];
+    await page.route("**/api/**", async (route) => {
+      const u = new URL(route.request().url());
+      if (u.pathname === "/api/auth/me") return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(superMe) });
+      if (u.pathname === "/api/admin/roles") return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ success: true, data: rolesData, departments: [{ id: "T0002", name: "Becamex Business School" }] }) });
+      if (u.pathname === "/api/profile" || u.pathname === "/api/trainee/profile") return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ success: true, data: { email: "guest@jakob.vn", fullName: "Guest User", phone: "0909", gender: "Female", organization: "", organizationId: "", position: "Lead", department: "Ops", traineeType: "Industry", accountType: "person", isServiceAccount: false, canChangePin: true, isNew: false } }) });
+      if (u.pathname === "/api/trainee/organizations/search") return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ success: true, data: [{ id: "ORG-1", name: "Jakob Saigon", name_vn: "Công ty TNHH Jakob Sài Gòn", source: "official" }] }) });
+      return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ success: true, data: [] }) });
+    });
+
+    await page.goto(`${BASE_URL}/admin/`, { waitUntil: "networkidle" });
+    await page.click("#tabGroupAccess");
+    await page.waitForSelector(".role-matrix-card");
+    const mob = await page.evaluate(() => ({
+      sw: document.documentElement.scrollWidth,
+      cw: document.documentElement.clientWidth,
+      subWrap: document.querySelector(".pd-subtabs-wrap") ? true : false,
+      cards: document.querySelectorAll(".role-matrix-card").length
+    }));
+    assert.ok(mob.sw <= mob.cw, `/admin/ 375px overflow: ${mob.sw} > ${mob.cw}`);
+    assert.equal(mob.subWrap, true, "/admin/ must render .pd-subtabs-wrap");
+    assert.ok(mob.cards >= 1, "/admin/ 375px Role Matrix must render mobile cards");
+
+    // /trainee/ Profile 375px Cancel/Save alignment + DOM-anchored combobox No-Overlap at offsetTop=0 & 180
+    await page.unroute("**/api/**");
+    await page.route("**/api/**", async (route) => {
+      const u = new URL(route.request().url());
+      if (u.pathname === "/api/auth/me") return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ authenticated: true, email: "guest@jakob.vn", roles: ["trainee"], permissions: {} }) });
+      if (u.pathname === "/api/profile" || u.pathname === "/api/trainee/profile") return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ success: true, data: { email: "guest@jakob.vn", fullName: "Guest User", phone: "0909", gender: "Female", organization: "", organizationId: "", position: "Lead", department: "Ops", traineeType: "Industry", accountType: "person", isServiceAccount: false, canChangePin: true, isNew: false } }) });
+      if (u.pathname === "/api/trainee/organizations/search") return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ success: true, data: [{ id: "ORG-1", name: "Jakob Saigon", name_vn: "Công ty TNHH Jakob Sài Gòn", source: "official" }] }) });
+      return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ success: true, data: [] }) });
+    });
+    await page.goto(`${BASE_URL}/trainee/?view=profile`, { waitUntil: "networkidle" });
+    await page.waitForSelector("[data-profile-edit]");
+    await page.click("[data-profile-edit]");
+    await page.waitForSelector("[data-profile-cancel]");
+    const btnGeom = await page.evaluate(() => {
+      const c = document.querySelector("[data-profile-cancel]").getBoundingClientRect();
+      const s = document.querySelector("[data-profile-save]").getBoundingClientRect();
+      return { topDiff: Math.abs(c.top - s.top), heightDiff: Math.abs(c.height - s.height) };
+    });
+    assert.ok(btnGeom.topDiff <= 2 && btnGeom.heightDiff <= 2, `Cancel/Save misaligned: ${JSON.stringify(btnGeom)}`);
+
+    await page.fill("#profOrg", "Jakob New");
+    await page.waitForSelector(".pd-combobox-menu:not([hidden]) #useThisNameBtn");
+    const comboCheck = await page.evaluate(() => {
+      const inp = document.getElementById("profOrg").getBoundingClientRect();
+      const menu = Array.from(document.querySelectorAll(".pd-combobox-menu")).find((m) => !m.hidden);
+      const mr = menu.getBoundingClientRect();
+      const useBtn = document.getElementById("useThisNameBtn").getBoundingClientRect();
+      return {
+        inWrap: Boolean(menu.closest(".pd-combobox-wrap")),
+        noOverlap: mr.bottom <= inp.top + 0.5 || mr.top >= inp.bottom - 0.5,
+        useBtnH: useBtn.height
+      };
+    });
+    assert.equal(comboCheck.inWrap, true, "Combobox menu must be DOM-anchored inside .pd-combobox-wrap");
+    assert.equal(comboCheck.noOverlap, true, "Combobox menu must not overlap input");
+    assert.ok(comboCheck.useBtnH <= 56, `#useThisNameBtn wrapped too tall: ${comboCheck.useBtnH}px`);
+  });
+
+  // C-PROFILE-KPI: 4-portal parity, View/Edit, service_account PIN lock, KPI isolation & isNew onboarding
+  await runCase("C-PROFILE-KPI: View/Edit, service_account Student+PIN lock, RBAC intact, isNew nav restore", { viewport: { width: 1440, height: 900 } }, async (page) => {
+    let savedNew = false;
+    await page.route("**/api/**", async (route) => {
+      const u = new URL(route.request().url());
+      if (u.pathname === "/api/auth/me") return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ authenticated: true, email: "eoffice2@eiu.edu.vn", roles: eoffice2Prof.roles, canAccessAdmin: true, permissions: { classroom_view_export: true } }) });
+      if (u.pathname === "/api/profile" || u.pathname === "/api/trainee/profile") {
+        return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ success: true, data: eoffice2Prof }) });
+      }
+      if (u.pathname === "/api/trainee/schools") return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ success: true, data: mockSchools }) });
+      if (u.pathname === "/api/trainee/programs") return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ success: true, data: mockPrograms }) });
+      if (u.pathname === "/api/auth/set-pin") return route.fulfill({ status: 403, contentType: "application/json", body: JSON.stringify({ success: false, code: "SERVICE_ACCOUNT_PIN_DISABLED", error: "Disabled" }) });
+      return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ success: true, data: [] }) });
+    });
+
+    await page.goto(`${BASE_URL}/report?view=profile`, { waitUntil: "networkidle" });
+    await page.waitForSelector("[data-profile-edit]");
+    const locked = await page.evaluate(() => ({
+      phoneDisabled: Boolean(document.querySelector("[data-profile-phone]")?.disabled),
+      hasRbacCard: Boolean(document.querySelector("[data-profile-roles]")),
+      hasPinForm: Boolean(document.querySelector("[data-profile-pin-form]")),
+      hasPinDisabled: Boolean(document.querySelector("[data-profile-pin-disabled]"))
+    }));
+    assert.equal(locked.phoneDisabled, true, "Profile must default to locked View Mode");
+    assert.equal(locked.hasRbacCard, false, "Profile must NOT render RBAC card");
+    assert.equal(locked.hasPinForm, false, "eoffice2 must hide PIN form");
+    assert.equal(locked.hasPinDisabled, true, "eoffice2 must display disabled PIN notice");
+
+    // Trainee isNew: true auto-Edit + hides Cancel/nav/PIN + Save restores #traineeShellNav
+    await page.unroute("**/api/**");
+    await page.route("**/api/**", async (route) => {
+      const u = new URL(route.request().url());
+      if (u.pathname === "/api/auth/me") return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ authenticated: true, email: "newbie@eiu.edu.vn", roles: ["trainee"], permissions: {} }) });
+      if (u.pathname === "/api/trainee/profile") return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ success: true, data: { email: "newbie@eiu.edu.vn", fullName: "New Student", phone: "0901234567", gender: "Male", organization: "EIU", organizationId: "EIU", position: "Student", school: "T0002", department: "T0001", traineeType: "Student", accountType: "person", isServiceAccount: false, canChangePin: true, isNew: !savedNew } }) });
+      if (u.pathname === "/api/trainee/profile/update") {
+        savedNew = true;
+        return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ success: true, data: { fullName: "New Student" } }) });
+      }
+      if (u.pathname === "/api/trainee/schools") return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ success: true, data: mockSchools }) });
+      if (u.pathname === "/api/trainee/programs") return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ success: true, data: mockPrograms }) });
+      return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ success: true, data: [] }) });
+    });
+
+    await page.goto(`${BASE_URL}/trainee/?view=profile`, { waitUntil: "networkidle" });
+    await page.waitForSelector("[data-profile-save]");
+    await page.waitForFunction(() => document.querySelector("[data-profile-program]")?.value === "T0001");
+    assert.equal(await page.locator("[data-profile-cancel]").count(), 0, "isNew must hide Cancel button");
+    assert.equal(await page.locator("#traineeShellNav").isVisible(), false, "isNew must hide #traineeShellNav");
+    await page.click("[data-profile-save]");
+    await page.waitForFunction(() => {
+      const nav = document.getElementById("traineeShellNav");
+      return nav && nav.getBoundingClientRect().height > 0;
+    });
+  });
+
+  return passed;
+}
+
 async function main() {
   const browser = await launchBrowser();
   try {
@@ -4282,7 +4616,8 @@ async function main() {
     const p09eHfPassed = await runPhase09eHotfixTier2(browser);
     const p09eHf2Passed = await runPhase09eHotfix2Tier2(browser);
     const p09eHf3Passed = await runPhase09eHotfix3Tier2(browser);
-    console.log(`\nTier 2 Result: ${homePassed + clientPassed + traineePassed + adminPassed + reportPassed + p08bPassed + p08cPassed + p08dPassed + p08ePassed + p09aPassed + p09bPassed + p09dPassed + p09ePassed + p09eHfPassed + p09eHf2Passed + p09eHf3Passed} passed, 0 failed (0 real DB writes).`);
+    const p09fPassed = await runPhase09fContractsTier2(browser);
+    console.log(`\nTier 2 Result: ${homePassed + clientPassed + traineePassed + adminPassed + reportPassed + p08bPassed + p08cPassed + p08dPassed + p08ePassed + p09aPassed + p09bPassed + p09dPassed + p09ePassed + p09eHfPassed + p09eHf2Passed + p09eHf3Passed + p09fPassed} passed, 0 failed (0 real DB writes).`);
   } finally {
     await browser.close();
   }

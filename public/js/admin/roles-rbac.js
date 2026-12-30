@@ -433,7 +433,7 @@ async function doRemoveRole(email, btn) {
   const currentAdminEmail = (localStorage.getItem("pdhub_admin_email") || "").trim().toLowerCase();
   const mainMsg = document.getElementById("roleAssignMsg");
   if (String(email || "").trim().toLowerCase() === currentAdminEmail) {
-    if (mainMsg) { mainMsg.className = "empty bad"; mainMsg.innerText = "Cannot delete your own admin role."; }
+    if (mainMsg) { mainMsg.className = "empty bad"; mainMsg.innerText = t("admin.roles.err_self_delete"); }
     return;
   }
   const old = btn.innerText;

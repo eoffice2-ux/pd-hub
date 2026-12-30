@@ -170,3 +170,17 @@ You are an **Independent QA Auditor (Checker)**. You did NOT write this code and
 | **`08c`** | `UX-1` | Client cookie PIN, deep-link escape, double-submit | Cookie-only client can change PIN; `/client/?inquiry=INQ-1` Cancel/tab/save returns to list; double-click sends `1` POST. |
 | **`08c`** | `UX-2` | Trainee registration & `pdadmin` preview UX | Double-click sends `1` POST; optimistic capacity not clobbered; `PDADMIN_PREVIEW_READONLY` keeps `.code` (`Notice` title); banner translates on `VI↔EN`. |
 | **`08c`** | `UX-3` | Admin `VI↔EN` RBAC preservation & CTAs | Dirty `.rbac-toggle` checkboxes & dynamic `#message` survive `VI↔EN`; 3 primary CTAs (`assign-roles`, `save-oauth`, `update-admin-pin`) styled with `class="primary"`. |
+
+---
+
+## 6. Phase 9 (`dev-pt-09a` → `09f`) Official Contract Suites & Static Gates
+
+| Contract / Gate | Layer | Viewports | Verified Invariants (`0` real DB writes) |
+| :--- | :--- | :--- | :--- |
+| **Static Gates (`audit-module-boundaries.mjs`)** | Tier 1 | N/A | Bans orphan `#profileBtn` (excl. `portal-switcher.js`), bans `<header class="pd-main-card-header">`, requires `portal-shell.js` + `unified-profile.js` + `enableEiuAcademicFields: true` on all 4 portals, enforces `public/_headers` `max-age=0, must-revalidate` on JS/CSS & `max-age=86400` on `/assets/*`, bans RBAC card on Profile, requires `format-detection` meta on all 5 HTML entrypoints, `<= 600` raw lines/file, All-Zeros `0/0`. |
+| **i18n & Gender Lock (`test-foundation-adapters.mjs`)** | Tier 1 | N/A | 1:1 VI/EN key parity across all 6 `i18n*.js` dicts, zero VI deny-list leaks (`PD Hub Admin`, `Save Changes`, `Change PIN`, `Logged in as:`, `IP Wi-Fi`), enforces `"Wi-Fi Whitelist"`, zero bilingual `" / "` or parenthetical duplicates, locks 3-option Gender (`""`, `"Male"`, `"Female"`) between `#staffRegGender` and `unified-profile.js`. |
+| **`C-SHELL`** | Tier 2 | `1280×800`, `1440×900` | Single `.pd-shell-nav-wrap`, `Trang chủ`/`Home` first → `Hồ sơ`/`Profile` last, `0` `#profileBtn`, `0` `<header class="pd-main-card-header">`, visible non-white `<h1>`, `/admin/` horizontal Quick/Deep buttons (`topDiff <= 2`), Page-First (`0` `.modal.show`), `?view=` F5/Back/Forward sync, live `max-age=0, must-revalidate` headers on `/js/admin/main.js` & `/css/portal-admin.css`. |
+| **`C-I18N`** | Tier 2 | `1440×900` | `VI ↔ EN` toggle across all 5 portals (`/`, `/trainee/`, `/client/`, `/report`, `/admin/`) with `0` `pageerror`/`console.error`; pure VI/EN Role Matrix header, Add New User `super_note`, self-delete tooltip, and `"Wi-Fi Whitelist"` (zero `"IP Wi-Fi"`). |
+| **`C-HYGIENE`** | Tier 2 | `1280×800` | `format-detection` meta on all 5 entrypoints, `ScopeBadge` single colon / zero `•` / zero raw `T\d{4}` or hex IDs, `!isEiu` hides EIU dept grid, `0` duplicate `fas fas` classes, `.pd-trainee-type-badge` nowrap & no underline. |
+| **`C-MOBILE-COMBO`** | Tier 2 | `375×812`, `1280×800`, `1440×900` | `scrollWidth <= clientWidth` on `375px`, `/admin/` `.pd-subtabs-wrap` overflow fade & mobile Role Matrix cards, Profile `Cancel`/`Save` aligned (`topDiff <= 2`, `heightDiff <= 2`), DOM-anchored combobox No-Overlap & 1-row `#useThisNameBtn`. |
+| **`C-PROFILE-KPI`** | Tier 2 | `1440×900` | Default locked View Mode + `Edit`, `0` RBAC card, `service_account` (`eoffice2@eiu.edu.vn`) hides PIN form & shows disabled notice (`403 SERVICE_ACCOUNT_PIN_DISABLED`), `isNew: true` auto-Edit + hides `Cancel`/`#traineeShellNav` + Save restores `#traineeShellNav` (`height > 0`). |

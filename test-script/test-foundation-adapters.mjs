@@ -778,4 +778,101 @@ await test("Phase 09e-hotfix-3: 3-option gender, digits-only phone, ALL_SCOPES l
   }
 });
 
+await test("Phase 09f: All 6 i18n dicts pure VI/EN parity + 3-option Gender lock", async () => {
+  const dictFiles = [
+    "public/js/shared/i18n.js",
+    "public/js/shared/i18n-home.js",
+    "public/js/shared/i18n-client.js",
+    "public/js/shared/i18n-trainee.js",
+    "public/js/shared/i18n-admin.js",
+    "public/js/shared/i18n-report.js"
+  ];
+  const denyVi = ["PD Hub Admin", "Save Changes", "Change PIN", "Logged in as:", "IP Wi-Fi"];
+  const vnDiacriticRe = /[àáảãạăằắẳẵặâầấẩẫậđèéẻẽẹêềếểễệìíỉĩịòóỏõọôồốổỗộơờớởỡợùúủũụưừứửữựỳýỷỹỵ]/iu;
+  const enPrefixVnParensRe = /^[A-Za-z][A-Za-z\s-]{3,}\s*\([^)]*[àáảãạăằắẳẵặâầấẩẫậđèéẻẽẹêềếểễệìíỉĩịòóỏõọôồốổỗộơờớởỡợùúủũụưừứửữựỳýỷỹỵ]/iu;
+  const vnPrefixEnUiParensRe = /\((?:Profile|Role Matrix|Status|Settings|Client Portal|Admin|Full Name|Gender|Phone|Organization|Save Changes|Change PIN)\)/;
+  const allowedMonolingualSlash = new Set([
+    "switcher.security_pin",
+    "client.trainees.showing_count",
+    "client.trainees.col_dept",
+    "client.trainees.col_position",
+    "client.lbl.trainee_email",
+    "client.lbl.course_class",
+    "client.lbl.dept_school",
+    "client.lbl.pos_major",
+    "trainee.profile.eiu_dept",
+    "trainee.profile.eiu_dept_opt",
+    "trainee.profile.eiu_major",
+    "trainee.profile.eiu_major_opt",
+    "trainee.profile.field.position",
+    "admin.status.card_postgres",
+    "admin.roles.company_name",
+    "admin.roles.user_types",
+    "admin.roles.eiu_depts",
+    "admin.roles.col_depts",
+    "admin.logs.sys_access",
+    "admin.versions.title",
+    "admin.orgs.search_ph",
+    "admin.orgs.current_wrong",
+    "report.ipwl.manual_lbl",
+    "report.ipwl.col_ip",
+    "report.staff.org",
+    "report.staff.position"
+  ]);
+  const parseEntries = (block) =>
+    [...block.matchAll(/"([^"]+)":\s*"((?:\\.|[^"\\])*)"/g)].map((m) => [m[1], m[2]]);
+
+  for (const file of dictFiles) {
+    const src = fs.readFileSync(file, "utf8");
+    const viBlock = src.match(/\bvi:\s*\{([\s\S]*?)\n\s*\},\s*\n\s*en:/)?.[1] || "";
+    const enBlock = src.match(/\ben:\s*\{([\s\S]*?)\n\s*\}\s*\n\s*\}/)?.[1] || "";
+    const vi = new Map(parseEntries(viBlock));
+    const en = new Map(parseEntries(enBlock));
+    assert.ok(vi.size > 0 && en.size > 0, `${file}: failed to parse vi/en blocks`);
+    assert.deepEqual([...vi.keys()].filter((k) => !en.has(k)), [], `${file}: missing EN keys`);
+    assert.deepEqual([...en.keys()].filter((k) => !vi.has(k)), [], `${file}: missing VI keys`);
+
+    for (const [k, v] of vi.entries()) {
+      for (const bad of denyVi) {
+        assert.ok(!v.includes(bad), `${file} vi[${k}] leaked banned term "${bad}": ${v}`);
+      }
+      assert.ok(!enPrefixVnParensRe.test(v), `${file} vi[${k}] has bilingual EN (VI) duplicate: ${v}`);
+      assert.ok(!vnPrefixEnUiParensRe.test(v), `${file} vi[${k}] has bilingual (EN UI) parenthetical: ${v}`);
+      if (v.includes(" / ")) {
+        assert.ok(!k.startsWith("shell.") && !k.startsWith("profile."), `${file} vi[${k}] must not contain " / ": ${v}`);
+        assert.ok(allowedMonolingualSlash.has(k), `${file} vi[${k}] unexpected " / " separator: ${v}`);
+      }
+    }
+    for (const [k, v] of en.entries()) {
+      assert.ok(!vnDiacriticRe.test(v), `${file} en[${k}] contains Vietnamese diacritics: ${v}`);
+      if (v.includes(" / ")) {
+        assert.ok(!k.startsWith("shell.") && !k.startsWith("profile."), `${file} en[${k}] must not contain " / ": ${v}`);
+        assert.ok(allowedMonolingualSlash.has(k), `${file} en[${k}] unexpected " / " separator: ${v}`);
+      }
+    }
+
+    if (file.endsWith("i18n-report.js")) {
+      for (const reqKey of ["report.btn.ip_whitelist", "report.nav.wifi", "report.ipwl.title"]) {
+        assert.ok((vi.get(reqKey) || "").includes("Wi-Fi Whitelist"), `vi[${reqKey}] must include "Wi-Fi Whitelist"`);
+        assert.ok((en.get(reqKey) || "").includes("Wi-Fi Whitelist"), `en[${reqKey}] must include "Wi-Fi Whitelist"`);
+      }
+    }
+  }
+
+  // 3-option Gender parity lock between public/report.html (#staffRegGender) and unified-profile.js
+  const reportHtml = fs.readFileSync("public/report.html", "utf8");
+  const staffSel = reportHtml.match(/<select[^>]*id=["']staffRegGender["'][^>]*>([\s\S]*?)<\/select>/i)?.[1] || "";
+  const staffOpts = [...staffSel.matchAll(/<option[^>]*value=["']([^"']*)["']/gi)].map((m) => m[1]);
+  assert.deepEqual(staffOpts, ["", "Male", "Female"], `#staffRegGender options drifted: ${JSON.stringify(staffOpts)}`);
+
+  const { renderUnifiedProfileMarkup } = await import("../public/js/shared/ui/unified-profile.js");
+  const profHtml = renderUnifiedProfileMarkup(
+    { email: "a@eiu.edu.vn", accountType: "person", canChangePin: true },
+    { enableEiuAcademicFields: true, isEditing: true }
+  );
+  const profSel = profHtml.match(/<select[^>]*data-profile-gender[^>]*>([\s\S]*?)<\/select>/i)?.[1] || "";
+  const profOpts = [...profSel.matchAll(/<option[^>]*value=["']([^"']*)["']/gi)].map((m) => m[1]);
+  assert.deepEqual(profOpts, ["", "Male", "Female"], `[data-profile-gender] options drifted: ${JSON.stringify(profOpts)}`);
+});
+
 console.log(`\nResult: ${passed} passed, 0 failed.`);

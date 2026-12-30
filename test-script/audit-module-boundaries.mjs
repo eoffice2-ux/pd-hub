@@ -349,6 +349,90 @@ async function runCliAudit() {
     errors.push(`Legacy Indigo hex (${indigoHex}) exceeded ceiling (${THRESHOLDS.maxIndigoHex})`);
   }
 
+  // 6. Phase 09f static architecture, cache & shell gates
+  const p9fIssues = [];
+  const profileBtnBanTargets = [
+    ...htmlFiles,
+    ...["admin", "client", "report", "trainee"].flatMap((p) => walkFiles(`public/js/${p}`, [".js"]))
+  ];
+  const profileBtnRe = /\bid=["']profileBtn["']|getElementById\s*\(\s*["']profileBtn["']\s*\)|#profileBtn\b/;
+  for (const file of profileBtnBanTargets) {
+    const text = fs.readFileSync(file, "utf8");
+    if (profileBtnRe.test(text)) {
+      p9fIssues.push(`${file}: Orphan #profileBtn reference banned — use portal-shell.js profile item`);
+    }
+  }
+
+  const headerMainCardRe = /<header\b[^>]*class=["'][^"']*\bpd-main-card-header\b/i;
+  for (const file of [...htmlFiles, ...walkFiles("public/js", [".js"])]) {
+    const text = fs.readFileSync(file, "utf8");
+    if (headerMainCardRe.test(text)) {
+      p9fIssues.push(`${file}: <header class="pd-main-card-header"> banned — use <div class="pd-main-card-header">`);
+    }
+  }
+
+  for (const portal of ["admin", "client", "report", "trainee"]) {
+    const pFiles = walkFiles(`public/js/${portal}`, [".js"]);
+    const combined = pFiles.map((f) => fs.readFileSync(f, "utf8")).join("\n");
+    if (!combined.includes("shared/ui/portal-shell.js")) {
+      p9fIssues.push(`public/js/${portal}/: Missing import of shared/ui/portal-shell.js`);
+    }
+    if (!combined.includes("shared/ui/unified-profile.js")) {
+      p9fIssues.push(`public/js/${portal}/: Missing import of shared/ui/unified-profile.js`);
+    }
+    if (!/enableEiuAcademicFields\s*:\s*true/.test(combined)) {
+      p9fIssues.push(`public/js/${portal}/: Must pass enableEiuAcademicFields: true`);
+    }
+  }
+
+  const headersPath = "public/_headers";
+  if (!fs.existsSync(headersPath)) {
+    p9fIssues.push(`${headersPath}: Missing _headers file`);
+  } else {
+    const headersText = fs.readFileSync(headersPath, "utf8");
+    const blocks = headersText.split(/\r?\n\s*\r?\n/);
+    const getRule = (route) => {
+      for (const blk of blocks) {
+        const ls = blk.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+        if (ls[0] === route) return ls.slice(1).join(" ");
+      }
+      return "";
+    };
+    for (const r of ["/css/*", "/js/*", "/oce-theme.css", "/dev-theme.css", "/portal-switcher.js"]) {
+      const rule = getRule(r);
+      if (!rule.includes("max-age=0, must-revalidate")) {
+        p9fIssues.push(`${headersPath}: Route "${r}" must set max-age=0, must-revalidate`);
+      }
+    }
+    const assetsRule = getRule("/assets/*");
+    if (!assetsRule.includes("max-age=86400")) {
+      p9fIssues.push(`${headersPath}: Route "/assets/*" should retain long-term cache (max-age=86400)`);
+    }
+  }
+
+  for (const pf of ["public/js/shared/ui/unified-profile.js", "public/js/shared/ui/unified-profile-fields.js"]) {
+    if (!fs.existsSync(pf)) continue;
+    const text = fs.readFileSync(pf, "utf8");
+    if (text.includes("data-profile-roles") || text.includes("profile.section.account") || text.includes("Tài khoản và Phân quyền")) {
+      p9fIssues.push(`${pf}: Must NOT render RBAC card ("Tài khoản và Phân quyền" / data-profile-roles)`);
+    }
+  }
+
+  const entrypoints = [
+    "public/index.html",
+    "public/admin/index.html",
+    "public/client/index.html",
+    "public/trainee/index.html",
+    "public/report.html"
+  ];
+  for (const ep of entrypoints) {
+    const text = fs.existsSync(ep) ? fs.readFileSync(ep, "utf8") : "";
+    if (!/<meta\s+name=["']format-detection["'][^>]*telephone=no/i.test(text)) {
+      p9fIssues.push(`${ep}: Missing <meta name="format-detection" content="telephone=no, ...">`);
+    }
+  }
+  errors.push(...p9fIssues);
+
   if (errors.length > 0) {
     console.error(`\n❌ Boundary audit failed (${errors.length} violation(s)):`);
     for (const e of errors) console.error(`  - ${e}`);
@@ -357,6 +441,7 @@ async function runCliAudit() {
 
   console.log(`✅ Cross-portal imports: 0 violations.`);
   console.log(`✅ Circular internal imports: 0 violations.`);
+  console.log(`✅ Phase 09f static gates: 0 violations (shell, #profileBtn, <header>, _headers, RBAC card, format-detection).`);
   console.log(`✅ Thresholds OK: window.*=${windowExports}/${THRESHOLDS.maxWindowExports}, on*==${inlineHandlers}/${THRESHOLDS.maxInlineHandlers}, bs.js=${bootstrapJsTags}/${THRESHOLDS.maxBootstrapJsTags}, indigo=${indigoHex}/${THRESHOLDS.maxIndigoHex}`);
   console.log(`ℹ️ Legacy allowlist items tracked for F2/deferred: ${legacySkipped}.`);
   console.log(`\nResult: PASS (exit 0)`);

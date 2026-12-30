@@ -116,7 +116,7 @@ function renderDesktopRow(r, i, { resolveDeptDisplayName, currentAdminEmail }) {
     <td class="muted small role-col-time">${escapeHtml(assignedTime)}</td>
     <td class="role-col-actions">
       <button type="button" class="secondary btn-edit-user-role" data-action="edit-user-role" ${attrs}><i class="fas fa-edit" aria-hidden="true"></i><span>${editLabel}</span></button>
-      <button type="button" class="danger btn-remove-user-role" data-action="remove-user-role" data-email="${escapeHtml(r.email)}" ${isSelfRow ? 'disabled title="Cannot delete your own admin role"' : ""}><i class="fas fa-trash" aria-hidden="true"></i><span>${delLabel}</span></button>
+      <button type="button" class="danger btn-remove-user-role" data-action="remove-user-role" data-email="${escapeHtml(r.email)}" ${isSelfRow ? `disabled title="${escapeHtml(t("admin.roles.err_self_delete"))}"` : ""}><i class="fas fa-trash" aria-hidden="true"></i><span>${delLabel}</span></button>
     </td>
   </tr>`;
 }
@@ -152,7 +152,7 @@ function renderMobileCard(r, i, { resolveDeptDisplayName, currentAdminEmail }) {
     </div>
     <div class="role-card-actions">
       <button type="button" class="secondary btn-edit-user-role role-card-action-btn" data-action="edit-user-role" ${attrs}><i class="fas fa-edit" aria-hidden="true"></i><span>${editLabel}</span></button>
-      <button type="button" class="danger btn-remove-user-role role-card-action-btn" data-action="remove-user-role" data-email="${escapeHtml(r.email)}" ${isSelfRow ? 'disabled title="Cannot delete your own admin role"' : ""}><i class="fas fa-trash" aria-hidden="true"></i><span>${delLabel}</span></button>
+      <button type="button" class="danger btn-remove-user-role role-card-action-btn" data-action="remove-user-role" data-email="${escapeHtml(r.email)}" ${isSelfRow ? `disabled title="${escapeHtml(t("admin.roles.err_self_delete"))}"` : ""}><i class="fas fa-trash" aria-hidden="true"></i><span>${delLabel}</span></button>
     </div>
   </article>`;
 }

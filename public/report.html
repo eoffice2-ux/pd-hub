@@ -3,6 +3,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="format-detection" content="telephone=no, email=no, address=no, date=no" />
     <title>Báo cáo Lớp học - PD Hub</title>
     <script>document.documentElement.classList.add("auth-checking");</script>
     <link
@@ -955,9 +956,9 @@
                     <div class="col-md-4">
                       <label for="staffRegGender" class="form-label small fw-bold"><span data-i18n="report.staff.gender">Giới tính</span> <span class="text-danger">*</span></label>
                       <select id="staffRegGender" class="form-select form-select-sm">
-                        <option value="Male">Male</option>
-                        <option value="Female">Female</option>
-                        <option value="Other">Other</option>
+                        <option value="" data-i18n="profile.field.gender_placeholder">Chọn giới tính...</option>
+                        <option value="Male" data-i18n="profile.field.gender_male">Nam</option>
+                        <option value="Female" data-i18n="profile.field.gender_female">Nữ</option>
                       </select>
                     </div>
                     <div class="col-md-4 position-relative">
