@@ -528,6 +528,31 @@ async function runCliAudit() {
   }
   errors.push(...p9hIssues);
 
+  // Phase 09i gates: policy migration, #psPolicyBtn in portal-switcher, new Layer 1 modules <= 600L
+  const p9iIssues = [];
+  if (!fs.existsSync("sql_migrations/04_policy_versions_and_consents.sql")) {
+    p9iIssues.push("Missing sql_migrations/04_policy_versions_and_consents.sql");
+  }
+  const switcherSrc = fs.readFileSync("public/portal-switcher.js", "utf8");
+  if (!switcherSrc.includes('id="psPolicyBtn"') || !switcherSrc.includes("pd:open-policy")) {
+    p9iIssues.push("public/portal-switcher.js missing #psPolicyBtn / pd:open-policy dispatch");
+  }
+  for (const mod of [
+    "public/js/shared/policy-content.js",
+    "public/js/shared/ui/unified-profile-validation.js",
+    "public/js/shared/ui/policy-consent.js",
+    "public/js/shared/ui/onboarding-gate.js",
+    "public/js/admin/policy-settings.js"
+  ]) {
+    if (!fs.existsSync(mod)) {
+      p9iIssues.push(`Missing Phase 09i module: ${mod}`);
+    } else {
+      const cnt = fs.readFileSync(mod, "utf8").split(/\r?\n/).length;
+      if (cnt > 600) p9iIssues.push(`${mod}: ${cnt} lines exceeds 600-line cap`);
+    }
+  }
+  errors.push(...p9iIssues);
+
   if (errors.length > 0) {
     console.error(`\n❌ Boundary audit failed (${errors.length} violation(s)):`);
     for (const e of errors) console.error(`  - ${e}`);
@@ -539,6 +564,7 @@ async function runCliAudit() {
   console.log(`✅ Phase 09f static gates: 0 violations (shell, #profileBtn, <header>, _headers, RBAC card, format-detection).`);
   console.log(`✅ Phase 09g version gates: 0 violations (version.json, /version.json no-store, 5 meta tags, 5 initVersionGuard).`);
   console.log(`✅ Phase 09h loading/SPA gates: 0 violations (loading-overlay.js <= 250L, 0 save-path reloads).`);
+  console.log(`✅ Phase 09i policy/validation gates: 0 violations (migration 04, #psPolicyBtn, new modules <= 600L).`);
   console.log(`✅ Thresholds OK: window.*=${windowExports}/${THRESHOLDS.maxWindowExports}, on*==${inlineHandlers}/${THRESHOLDS.maxInlineHandlers}, bs.js=${bootstrapJsTags}/${THRESHOLDS.maxBootstrapJsTags}, indigo=${indigoHex}/${THRESHOLDS.maxIndigoHex}`);
   console.log(`ℹ️ Legacy allowlist items tracked for F2/deferred: ${legacySkipped}.`);
   console.log(`\nResult: PASS (exit 0)`);

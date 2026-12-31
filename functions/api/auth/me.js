@@ -2,6 +2,11 @@ import { jsonResponse, isAdminEmail, verifySessionToken } from "../../_lib/secur
 import { getUserRoles } from "../../_lib/user-roles.js";
 import { getRbacPolicy, resolveUserPermissions } from "../../_lib/auth/rbac-service.js";
 import { resolveClientAccessContextPsql } from "../../_lib/repos/client-repo.js";
+import { isServiceAccount } from "../../_lib/auth/pin-service.js";
+import { getUserPolicyStatusPsql } from "../../_lib/repos/policy-repo.js";
+import { getTraineeProfilePsql } from "../../_lib/repos/trainee-profile-repo.js";
+import { validateProfilePayload } from "../../_lib/domain/profile-validation.js";
+import { getUserType } from "../../_lib/domain/trainee-classification.js";
 
 function extractAuthTokens(request) {
   const authHeader = request.headers.get("authorization") || "";
@@ -92,6 +97,96 @@ export async function onRequestGet(context) {
     }
   }
 
+  // Strictly sequential reads on request-scoped pg.Client (0 Promise.all)
+  const dbMode = String(env.DB_MODE || "gsheet").toLowerCase();
+  let gateMode = "ready";
+  let profileStatus = {
+    isNew: false,
+    isIncomplete: false,
+    isStaffPreRegistered: false,
+    needsProfileOnboarding: false,
+    isServiceAccount: isServiceAccount(email, null, env)
+  };
+  let policyConsent = {
+    currentVersion: "v1.0",
+    acceptedVersion: "",
+    acceptedAt: null,
+    required: false
+  };
+
+  if (dbMode !== "mock") {
+    try {
+      const pStatus = await getUserPolicyStatusPsql(env, email);
+      let profileRow = null;
+      if (!profileStatus.isServiceAccount) {
+        profileRow = await getTraineeProfilePsql(env, email).catch(() => null);
+      }
+      const svc = isServiceAccount(email, profileRow, env);
+      profileStatus.isServiceAccount = svc;
+
+      if (!svc) {
+        const cleanEmail = String(email || "").trim().toLowerCase();
+        const fullName = String(profileRow?.["trainee full name"] || "").trim();
+        const isMissingProfile = !profileRow || !fullName;
+        const resolvedType = String(profileRow?.["trainee type"] || "").trim() || getUserType(cleanEmail);
+        const mapped = {
+          fullName,
+          gender: String(profileRow?.["trainee gender"] || "").trim(),
+          phone: String(profileRow?.["trainee phone"] || "").trim(),
+          position: String(profileRow?.["trainee position"] || "").trim(),
+          organizationId: String(profileRow?.["trainee organization id"] || "").trim(),
+          organization: String(profileRow?.["trainee organization new"] || "").trim(),
+          school: String(profileRow?.["school"] || "").trim(),
+          department: String(profileRow?.["department"] || "").trim()
+        };
+        const valRes = validateProfilePayload(mapped, { email: cleanEmail, traineeType: resolvedType });
+        const isIncomplete = !isMissingProfile && !valRes.ok;
+
+        const userUpdatedRaw = profileRow?.["user updated datetime"];
+        const updatedAtRaw = profileRow?.["updated at"];
+        const updatedBy = String(profileRow?.["updated by"] || "").trim().toLowerCase();
+        const userUpdatedMs = userUpdatedRaw ? Date.parse(userUpdatedRaw) : NaN;
+        const updatedAtMs = updatedAtRaw ? Date.parse(updatedAtRaw) : NaN;
+        const isStaffCreatedUnconfirmed = Boolean(profileRow) && (
+          userUpdatedRaw === null ||
+          userUpdatedRaw === undefined ||
+          (Boolean(updatedBy) &&
+            updatedBy !== cleanEmail &&
+            Number.isFinite(updatedAtMs) &&
+            Number.isFinite(userUpdatedMs) &&
+            updatedAtMs > userUpdatedMs &&
+            !pStatus.hasAnyConsent)
+        );
+
+        const needsOnboarding = isMissingProfile || isIncomplete || isStaffCreatedUnconfirmed;
+        const needsPolicyOnly = !needsOnboarding && pStatus.required;
+        gateMode = needsOnboarding ? "onboarding" : needsPolicyOnly ? "policy" : "ready";
+        profileStatus = {
+          isNew: isMissingProfile,
+          isIncomplete,
+          isStaffPreRegistered: isStaffCreatedUnconfirmed && !isMissingProfile,
+          needsProfileOnboarding: needsOnboarding,
+          isServiceAccount: false
+        };
+        policyConsent = {
+          currentVersion: pStatus.currentVersion,
+          acceptedVersion: pStatus.acceptedVersion,
+          acceptedAt: pStatus.acceptedAt,
+          required: pStatus.required
+        };
+      } else {
+        policyConsent = {
+          currentVersion: pStatus.currentVersion,
+          acceptedVersion: pStatus.acceptedVersion || pStatus.currentVersion,
+          acceptedAt: pStatus.acceptedAt,
+          required: false
+        };
+      }
+    } catch (err) {
+      console.warn("auth/me gate check warning:", err?.message || err);
+    }
+  }
+
   return jsonResponse({
     success: true,
     authenticated: true,
@@ -100,6 +195,9 @@ export async function onRequestGet(context) {
     permissions,
     canAccessAdmin,
     clientContext,
+    gateMode,
+    profileStatus,
+    policyConsent,
     expiresAt: new Date(verified.session.exp * 1000).toISOString()
   });
 }

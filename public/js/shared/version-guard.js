@@ -67,7 +67,7 @@ export function recordAutoReload(storage, remoteVersion, nowMs = Date.now()) {
 export function isUserBusy(doc = typeof document !== "undefined" ? document : null) {
   if (isGlobalLoadingActive()) return true;
   if (!doc || typeof doc.querySelector !== "function") return false;
-  if (doc.querySelector(".pd-modal--open, .modal.show, .pd-modal-backdrop:not([hidden])")) return true;
+  if (doc.querySelector(".pd-modal--open, .modal.show, .pd-modal-backdrop:not([hidden]), .pd-onboarding-host, [data-policy-consent-modal]")) return true;
   if (doc.querySelector("[data-profile-save]:not(.hidden):not([hidden])")) return true;
   return Boolean(doc.querySelector('[data-pd-dirty="1"]'));
 }

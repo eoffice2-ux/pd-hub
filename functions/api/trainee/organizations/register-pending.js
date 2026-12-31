@@ -1,8 +1,11 @@
-import { isPdadminPreviewOnly, jsonResponse, pdadminPreviewReadonlyResponse, requireTraineeSession, readJson } from "../../../_lib/security.js";
+import { isPdadminPreviewOnly, jsonResponse, pdadminPreviewReadonlyResponse, readJson, requireSessionScope } from "../../../_lib/security.js";
+import { isServiceAccount } from "../../../_lib/auth/pin-service.js";
 import { queryPostgres } from "../../../_lib/postgres.js";
 import { getTablePsqlName, quoteIdentifierPath } from "../../../_lib/data-source.js";
 import { appendAppLog } from "../../../_lib/app-logs.js";
 import { normalizeVnText, sqlNormalizeVn } from "../../../_lib/text-normalize.js";
+
+const ALL_SCOPES = ["trainee", "client", "report_viewer", "pdadmin", "admin", "super_user", "all"];
 
 function shortUtf8Hash(str) {
   let hash = 2166136261;
@@ -30,8 +33,15 @@ export async function onRequestPost(context) {
   const env = context.env || {};
   const request = context.request;
 
-  const auth = await requireTraineeSession(request, env);
+  const auth = await requireSessionScope(request, env, ALL_SCOPES);
   if (!auth.ok) return auth.response;
+  if (isServiceAccount(auth.session.email || "", null, env)) {
+    return jsonResponse({ success: false, code: "SERVICE_ACCOUNT_RESTRICTED", error: "Service accounts cannot register pending organizations." }, 403);
+  }
+  const sRoles = Array.isArray(auth.session?.roles) ? auth.session.roles : [];
+  if (sRoles.includes("pdadmin") && !sRoles.includes("admin") && !sRoles.includes("super_user")) {
+    return pdadminPreviewReadonlyResponse();
+  }
   if (await isPdadminPreviewOnly(auth, env)) return pdadminPreviewReadonlyResponse();
 
   const bodyReq = await readJson(request);

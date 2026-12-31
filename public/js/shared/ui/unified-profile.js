@@ -21,6 +21,16 @@ import { normalizeVnText } from "../text-normalize.js";
 import { showToast, showInlineAlert, clearInlineAlert } from "./toast.js";
 import { withGlobalLoading } from "./loading-overlay.js";
 import { wireEiuAcademicSlot, wireProfileOrgCombobox } from "./unified-profile-fields.js";
+import {
+  normalizeDisplayPhone,
+  getRequiredProfileFields,
+  validateProfileFields,
+  applyProfileFieldErrors,
+  bindProfileErrorClearers,
+  buildProfilePolicyMarkup
+} from "./unified-profile-validation.js";
+import { BUNDLED_POLICY_VERSION } from "../policy-content.js";
+import { openPolicyViewerModal } from "./policy-consent.js";
 
 /**
  * Pure view-model builder for UnifiedProfileView (unit-testable without DOM).
@@ -36,7 +46,7 @@ export function buildUnifiedProfileModel(data = {}, { enableEiuAcademicFields = 
   return {
     email,
     fullName: String(data?.fullName || "").trim(),
-    phone: String(data?.phone || "").trim(),
+    phone: normalizeDisplayPhone(data?.phone),
     gender: String(data?.gender || "").trim(),
     organization: String(data?.organization || data?.organizationName || (isEiu ? "Eastern International University" : "")).trim(),
     organizationId: String(data?.organizationId || (isEiu ? "EIU" : "")).trim(),
@@ -59,6 +69,7 @@ export function renderUnifiedProfileMarkup(data = {}, opts = {}) {
   const {
     enableEiuAcademicFields = false,
     hidePinSection = false,
+    requirePolicyConsent = false,
     isEditing = false,
     forceEditMode = false,
     noticeHtml = "",
@@ -79,28 +90,35 @@ export function renderUnifiedProfileMarkup(data = {}, opts = {}) {
   const lockedCls = (locked) => (locked ? " pd-field-locked" : "");
   const disAttr = (locked) => (locked ? " disabled" : "");
   const attrId = (id) => (id ? ` id="${escapeHtml(id)}"` : "");
+  const reqSet = getRequiredProfileFields(m);
+  const star = (f) => `<span class="pd-required-star" data-req-star="${f}"${reqSet.has(f) ? "" : " hidden"} aria-hidden="true">*</span>`;
+  const errSlot = (f) => `<div class="pd-field-error" data-field-error="${f}" hidden></div>`;
+  const policyVer = data?.policyConsent?.currentVersion || BUNDLED_POLICY_VERSION;
+  const { checkHtml: policyCheckHtml, footerHtml: policyFooterHtml } = buildProfilePolicyMarkup({
+    data, requirePolicyConsent, editing, policyVer, escapeHtml
+  });
   const genderOpt = (val, key) =>
     `<option value="${escapeHtml(val)}" data-i18n="${escapeHtml(key)}"${m.gender === val ? " selected" : ""}>${escapeHtml(t(key))}</option>`;
 
   const academicOrDeptHtml = m.showEiuAcademicSlot
     ? `
       <div class="pd-profile-field" data-slot="eiu-academic">
-        <label class="pd-profile-label" data-i18n="profile.field.eiu_school">${escapeHtml(t("profile.field.eiu_school"))}</label>
+        <label class="pd-profile-label"><span data-i18n="profile.field.eiu_school">${escapeHtml(t("profile.field.eiu_school"))}</span>${star("school")}</label>
         <select class="pd-profile-input${lockedCls(fieldsLocked)}" name="school" data-profile-school${disAttr(fieldsLocked)}>
           <option value="" data-i18n="profile.field.eiu_school_placeholder">${escapeHtml(t("profile.field.eiu_school_placeholder"))}</option>
-        </select>
+        </select>${errSlot("school")}
       </div>
       <div class="pd-profile-field" data-slot="eiu-academic-program">
-        <label class="pd-profile-label" data-i18n="profile.field.eiu_program">${escapeHtml(t("profile.field.eiu_program"))}</label>
+        <label class="pd-profile-label"><span data-i18n="profile.field.eiu_program">${escapeHtml(t("profile.field.eiu_program"))}</span>${star("department")}</label>
         <select class="pd-profile-input${lockedCls(fieldsLocked)}" name="department" data-profile-program${disAttr(fieldsLocked)}>
           <option value="" data-i18n="profile.field.eiu_program_placeholder">${escapeHtml(t("profile.field.eiu_program_placeholder"))}</option>
-        </select>
+        </select>${errSlot("department")}
       </div>
     `
     : `
       <div class="pd-profile-field">
         <label class="pd-profile-label" data-i18n="profile.field.department">${escapeHtml(t("profile.field.department"))}</label>
-        <input class="pd-profile-input${lockedCls(fieldsLocked)}" type="text" name="department" data-profile-department value="${escapeHtml(m.department)}"${disAttr(fieldsLocked)} />
+        <input class="pd-profile-input${lockedCls(fieldsLocked)}" type="text" name="department" data-profile-department value="${escapeHtml(m.department)}"${disAttr(fieldsLocked)} />${errSlot("department")}
       </div>
     `;
 
@@ -125,47 +143,8 @@ export function renderUnifiedProfileMarkup(data = {}, opts = {}) {
   let pinSectionHtml = "";
   if (!hidePinSection) {
     pinSectionHtml = m.showPinSection
-      ? `
-        <section class="pd-profile-section" data-profile-pin-section>
-          <h2 class="pd-profile-section-title">
-            <i class="fas fa-key" aria-hidden="true"></i>
-            <span data-i18n="profile.section.security">${escapeHtml(t("profile.section.security"))}</span>
-          </h2>
-          <div data-profile-pin-alert hidden></div>
-          <form data-profile-pin-form novalidate>
-            <div class="pd-profile-pin-row">
-              <div class="pd-profile-field">
-                <label class="pd-profile-label" data-i18n="profile.field.new_pin">${escapeHtml(t("profile.field.new_pin"))}</label>
-                <input
-                  class="pd-profile-input"
-                  type="password"
-                  name="pin"
-                  inputmode="numeric"
-                  maxlength="4"
-                  pattern="[0-9]{4}"
-                  autocomplete="new-password"
-                  data-profile-pin-input
-                  data-i18n-placeholder="profile.field.new_pin_placeholder"
-                  placeholder="${escapeHtml(t("profile.field.new_pin_placeholder"))}"
-                />
-              </div>
-              <button type="submit" class="pd-btn pd-btn-secondary" data-profile-pin-submit>
-                <i class="fas fa-shield-alt" aria-hidden="true"></i>
-                <span data-i18n="profile.btn.change_pin">${escapeHtml(t("profile.btn.change_pin"))}</span>
-              </button>
-            </div>
-          </form>
-        </section>
-      `
-      : `
-        <section class="pd-profile-section" data-profile-pin-disabled>
-          <h2 class="pd-profile-section-title">
-            <i class="fas fa-shield-alt" aria-hidden="true"></i>
-            <span data-i18n="profile.section.security">${escapeHtml(t("profile.section.security"))}</span>
-          </h2>
-          <div class="pd-inline-alert pd-inline-alert--info" role="status" style="margin-bottom:0;" data-i18n="profile.service_account_notice">${escapeHtml(t("profile.service_account_notice"))}</div>
-        </section>
-      `;
+      ? `<section class="pd-profile-section" data-profile-pin-section><h2 class="pd-profile-section-title"><i class="fas fa-key" aria-hidden="true"></i><span data-i18n="profile.section.security">${escapeHtml(t("profile.section.security"))}</span></h2><div data-profile-pin-alert hidden></div><form data-profile-pin-form novalidate><div class="pd-profile-pin-row"><div class="pd-profile-field"><label class="pd-profile-label" data-i18n="profile.field.new_pin">${escapeHtml(t("profile.field.new_pin"))}</label><input class="pd-profile-input" type="password" name="pin" inputmode="numeric" maxlength="4" pattern="[0-9]{4}" autocomplete="new-password" data-profile-pin-input data-i18n-placeholder="profile.field.new_pin_placeholder" placeholder="${escapeHtml(t("profile.field.new_pin_placeholder"))}" /></div><button type="submit" class="pd-btn pd-btn-secondary" data-profile-pin-submit><i class="fas fa-shield-alt" aria-hidden="true"></i><span data-i18n="profile.btn.change_pin">${escapeHtml(t("profile.btn.change_pin"))}</span></button></div></form></section>`
+      : `<section class="pd-profile-section" data-profile-pin-disabled><h2 class="pd-profile-section-title"><i class="fas fa-shield-alt" aria-hidden="true"></i><span data-i18n="profile.section.security">${escapeHtml(t("profile.section.security"))}</span></h2><div class="pd-inline-alert pd-inline-alert--info" role="status" style="margin-bottom:0;" data-i18n="profile.service_account_notice">${escapeHtml(t("profile.service_account_notice"))}</div></section>`;
   }
 
   return `
@@ -199,27 +178,27 @@ export function renderUnifiedProfileMarkup(data = {}, opts = {}) {
             </div>
             <div class="pd-profile-grid">
               <div class="pd-profile-field">
-                <label class="pd-profile-label" data-i18n="profile.field.full_name">${escapeHtml(t("profile.field.full_name"))}</label>
-                <input class="pd-profile-input${lockedCls(fieldsLocked)}" type="text" name="fullName" data-profile-full-name value="${escapeHtml(m.fullName)}"${disAttr(fieldsLocked)} />
+                <label class="pd-profile-label"><span data-i18n="profile.field.full_name">${escapeHtml(t("profile.field.full_name"))}</span>${star("fullName")}</label>
+                <input class="pd-profile-input${lockedCls(fieldsLocked)}" type="text" name="fullName" data-profile-full-name value="${escapeHtml(m.fullName)}"${disAttr(fieldsLocked)} />${errSlot("fullName")}
               </div>
               <div class="pd-profile-field">
-                <label class="pd-profile-label" data-i18n="profile.field.gender">${escapeHtml(t("profile.field.gender"))}</label>
+                <label class="pd-profile-label"><span data-i18n="profile.field.gender">${escapeHtml(t("profile.field.gender"))}</span>${star("gender")}</label>
                 <select class="pd-profile-input${lockedCls(fieldsLocked)}" name="gender" data-profile-gender${disAttr(fieldsLocked)}>
                   <option value="" data-i18n="profile.field.gender_placeholder">${escapeHtml(t("profile.field.gender_placeholder"))}</option>
                   ${genderOpt("Male", "profile.field.gender_male")}
                   ${genderOpt("Female", "profile.field.gender_female")}
-                </select>
+                </select>${errSlot("gender")}
               </div>
               <div class="pd-profile-field">
-                <label class="pd-profile-label" data-i18n="profile.field.phone">${escapeHtml(t("profile.field.phone"))}</label>
-                <input class="pd-profile-input${lockedCls(fieldsLocked)}" type="tel" name="phone" inputmode="numeric" pattern="[0-9]*" data-digits-only data-profile-phone value="${escapeHtml(m.phone)}"${disAttr(fieldsLocked)} />
+                <label class="pd-profile-label"><span data-i18n="profile.field.phone">${escapeHtml(t("profile.field.phone"))}</span> <span class="muted small" data-i18n="profile.field.phone_optional">(${escapeHtml(t("profile.field.phone_optional"))})</span></label>
+                <input class="pd-profile-input${lockedCls(fieldsLocked)}" type="tel" name="phone" inputmode="numeric" pattern="[0-9]*" data-digits-only data-profile-phone value="${escapeHtml(m.phone)}"${disAttr(fieldsLocked)} />${errSlot("phone")}
               </div>
               <div class="pd-profile-field">
-                <label class="pd-profile-label" data-i18n="profile.field.position">${escapeHtml(t("profile.field.position"))}</label>
-                <input class="pd-profile-input${lockedCls(positionLocked)}" type="text" name="position" data-profile-position value="${escapeHtml(m.position)}"${disAttr(positionLocked)} />
+                <label class="pd-profile-label"><span data-i18n="profile.field.position">${escapeHtml(t("profile.field.position"))}</span>${star("position")}</label>
+                <input class="pd-profile-input${lockedCls(positionLocked)}" type="text" name="position" data-profile-position value="${escapeHtml(m.position)}"${disAttr(positionLocked)} />${errSlot("position")}
               </div>
               <div class="pd-profile-field pd-profile-field--full">
-                <label class="pd-profile-label" data-i18n="profile.field.organization">${escapeHtml(t("profile.field.organization"))}</label>
+                <label class="pd-profile-label"><span data-i18n="profile.field.organization">${escapeHtml(t("profile.field.organization"))}</span>${star("organizationId")}</label>
                 <input${attrId(orgInputId)}
                   class="pd-profile-input${lockedCls(orgLocked)}"
                   type="text"
@@ -230,11 +209,13 @@ export function renderUnifiedProfileMarkup(data = {}, opts = {}) {
                   data-i18n-placeholder="profile.field.org_placeholder"
                   placeholder="${escapeHtml(t("profile.field.org_placeholder"))}"
                 />
-                <input${attrId(orgHiddenId)} type="hidden" name="organizationId" data-profile-org-id value="${escapeHtml(m.organizationId)}" />
+                <input${attrId(orgHiddenId)} type="hidden" name="organizationId" data-profile-org-id value="${escapeHtml(m.organizationId)}" />${errSlot("organizationId")}
               </div>
               ${academicOrDeptHtml}
             </div>
+            ${policyCheckHtml}
             ${actionsHtml}
+            ${policyFooterHtml}
           </form>
         </section>
 
@@ -259,6 +240,8 @@ export function mountUnifiedProfileView(containerEl, options = {}) {
     programsEndpoint = "/api/trainee/programs",
     enableEiuAcademicFields = false,
     requireOrgSelection = false,
+    requirePolicyConsent = false,
+    portalName = "profile",
     hidePinSection = false,
     startInEditMode = false,
     forceEditMode = false,
@@ -321,6 +304,7 @@ export function mountUnifiedProfileView(containerEl, options = {}) {
     containerEl.innerHTML = renderUnifiedProfileMarkup(currentData, {
       enableEiuAcademicFields,
       hidePinSection,
+      requirePolicyConsent,
       isEditing,
       forceEditMode: isForcedEdit,
       noticeHtml,
@@ -373,6 +357,11 @@ export function mountUnifiedProfileView(containerEl, options = {}) {
     const formEl = containerEl.querySelector("[data-profile-form]");
     const formAlertEl = containerEl.querySelector("[data-profile-form-alert]");
     const saveBtn = containerEl.querySelector("[data-profile-save]");
+    containerEl.querySelector("[data-profile-view-policy]")?.addEventListener("click", (e) => {
+      e.preventDefault();
+      openPolicyViewerModal({ policyConsent: currentData?.policyConsent || null, apiClient });
+    });
+    bindProfileErrorClearers(containerEl);
 
     formEl?.addEventListener("submit", async (e) => {
       e.preventDefault();
@@ -385,7 +374,7 @@ export function mountUnifiedProfileView(containerEl, options = {}) {
         const lastItems = orgHandle?.getLastResults?.() || [];
         const exact = lastItems.find((it) => {
           const rn = normalizeVnText(rawOrg);
-          return [it?.name, it?.name_vn, it?.name_gb].some((v) => v && normalizeVnText(v) === rn);
+          return it?.exactAcronymMatch === true || [it?.name, it?.name_vn, it?.name_gb].some((v) => v && normalizeVnText(v) === rn);
         });
         if (exact) {
           orgHandle.selectOrg(exact.name, exact.id);
@@ -396,10 +385,12 @@ export function mountUnifiedProfileView(containerEl, options = {}) {
         }
       }
 
+      const policyChk = containerEl.querySelector("[data-profile-policy-check]");
+      const policyChecked = Boolean(policyChk?.checked);
       const payload = {
         fullName: containerEl.querySelector("[data-profile-full-name]")?.value?.trim() || "",
         gender: containerEl.querySelector("[data-profile-gender]")?.value || "",
-        phone: containerEl.querySelector("[data-profile-phone]")?.value?.trim() || "",
+        phone: normalizeDisplayPhone(containerEl.querySelector("[data-profile-phone]")?.value || ""),
         position: containerEl.querySelector("[data-profile-position]")?.value?.trim() || "",
         organization: rawOrg,
         organizationId: orgId,
@@ -410,7 +401,18 @@ export function mountUnifiedProfileView(containerEl, options = {}) {
       if (model.showEiuAcademicSlot) {
         payload.school = containerEl.querySelector("[data-profile-school]")?.value || "";
       }
+      if (requirePolicyConsent) {
+        payload.requirePolicyConsent = true;
+        payload.policyAccepted = policyChecked;
+        payload.policyVersion = currentData?.policyConsent?.currentVersion || BUNDLED_POLICY_VERSION;
+        payload.portal = portalName;
+      }
 
+      const valRes = validateProfileFields(payload, model, { requirePolicyConsent, policyChecked });
+      if (!valRes.ok) {
+        applyProfileFieldErrors(containerEl, valRes);
+        return;
+      }
       if (typeof validateProfile === "function") {
         const errs = validateProfile(payload, model);
         if (Array.isArray(errs) && errs.length > 0) {

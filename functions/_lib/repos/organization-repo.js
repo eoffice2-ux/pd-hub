@@ -6,6 +6,7 @@ import {
   tokenizeSearchQuery,
   sqlNormalizeVn
 } from "../text-normalize.js";
+import { rankOrganizations } from "../domain/org-search.js";
 
 export { stripOrgNoiseWords };
 
@@ -19,20 +20,8 @@ export async function searchOrganizationsPsql(env, query, options = {}) {
   const normQ = normalizeVnText(q);
   if (normQ.length < 2) return [];
 
-  const tokens = tokenizeSearchQuery(q);
-  if (tokens.length === 0) return [];
-
-  const normId = sqlNormalizeVn(idCol);
-  const normGb = sqlNormalizeVn(nameGbCol);
-  const normVn = sqlNormalizeVn(nameVnCol);
-  const normBlob = `(${normId} || ' ' || ${normGb} || ' ' || ${normVn})`;
-
-  const params = [normQ, `${normQ}%`, `%${normQ}%`];
-  const tokenClauses = tokens.map((tok) => {
-    params.push(`%${tok}%`);
-    return `${normBlob} LIKE $${params.length}`;
-  });
-
+  // Fetch lightweight 3-col active projection (~559 rows, preserving 'Inactive 90days')
+  // and rank in pure JS so acronyms (EIU, EWI, BIH, SML) work with zero complex SQL regex.
   const sql = `
     SELECT
       ${idCol}::text AS id,
@@ -40,19 +29,10 @@ export async function searchOrganizationsPsql(env, query, options = {}) {
       ${nameGbCol}::text AS name_gb,
       ${nameVnCol}::text AS name_vn
     FROM ${tableName}
-    WHERE (${tokenClauses.join(" AND ")})
-    ORDER BY
-      CASE
-        WHEN ${normId} = $1 OR ${normGb} = $1 OR ${normVn} = $1 THEN 0
-        WHEN ${normId} LIKE $2 OR ${normGb} LIKE $2 OR ${normVn} LIKE $2 THEN 1
-        WHEN ${normBlob} LIKE $3 THEN 2
-        ELSE 3
-      END,
-      COALESCE(NULLIF(${nameVnCol}::text, ''), ${nameGbCol}::text) ASC
-    LIMIT ${limit}
+    WHERE "deleted_at" IS NULL
   `;
-  const result = await queryPostgres(env, sql, params);
-  return (result.rows || [])
+  const result = await queryPostgres(env, sql, []);
+  const rows = (result.rows || [])
     .filter((row) => row && row.name)
     .map((row) => ({
       id: row.id || "",
@@ -60,8 +40,10 @@ export async function searchOrganizationsPsql(env, query, options = {}) {
       name_gb: row.name_gb || "",
       name_vn: row.name_vn || "",
       nameEn: row.name_gb || "",
-      nameVn: row.name_vn || ""
+      nameVn: row.name_vn || "",
+      source: "official"
     }));
+  return rankOrganizations(rows, q, { limit });
 }
 
 export async function searchPendingOrgsPsql(env, query, options = {}) {
@@ -73,19 +55,6 @@ export async function searchPendingOrgsPsql(env, query, options = {}) {
   const normQ = normalizeVnText(q);
   if (normQ.length < 2) return [];
 
-  const tokens = tokenizeSearchQuery(q);
-  if (tokens.length === 0) return [];
-
-  const normId = sqlNormalizeVn(`p."pd_id"`);
-  const normName = sqlNormalizeVn(`p."name"`);
-  const normNameEn = sqlNormalizeVn(`p."name_en"`);
-  const normBlob = `(${normId} || ' ' || ${normName} || ' ' || ${normNameEn})`;
-
-  const params = [normQ, `${normQ}%`, `%${normQ}%`];
-  const tokenClauses = tokens.map((tok) => {
-    params.push(`%${tok}%`);
-    return `${normBlob} LIKE $${params.length}`;
-  });
   const statusClause = statusFilter === "verified"
     ? `lower(p."status") = 'verified'`
     : `lower(p."status") != 'removed'`;
@@ -106,21 +75,10 @@ export async function searchPendingOrgsPsql(env, query, options = {}) {
     LEFT JOIN ${orgTableName} oce
       ON oce."company_id"::text = p."pd_id"
     WHERE ${statusClause}
-      AND (${tokenClauses.join(" AND ")})
-    ORDER BY
-      CASE WHEN lower(p."status") = 'verified' THEN 0 ELSE 1 END,
-      CASE
-        WHEN ${normId} = $1 OR ${normName} = $1 OR ${normNameEn} = $1 THEN 0
-        WHEN ${normId} LIKE $2 OR ${normName} LIKE $2 OR ${normNameEn} LIKE $2 THEN 1
-        WHEN ${normBlob} LIKE $3 THEN 2
-        ELSE 3
-      END,
-      p."name" ASC
-    LIMIT ${limit}
   `;
   try {
-    const result = await queryPostgres(env, sql, params);
-    return (result.rows || [])
+    const result = await queryPostgres(env, sql, []);
+    const rows = (result.rows || [])
       .filter((row) => row && row.name)
       .map((row) => {
         const isVerified = String(row.raw_status || "").toLowerCase() === "verified";
@@ -136,6 +94,7 @@ export async function searchPendingOrgsPsql(env, query, options = {}) {
           resolved_status: row.resolved_status || (isVerified ? "Verified" : "Unverified")
         };
       });
+    return rankOrganizations(rows, q, { limit });
   } catch (err) {
     console.warn("searchPendingOrgsPsql warning:", err?.message || err);
     return [];
@@ -192,7 +151,8 @@ export async function searchUnifiedOrganizationsPsql(env, query, { includePendin
     limit: Math.min(safeLimit, 15),
     statusFilter: includePending ? "active" : "verified"
   });
-  return mergeUnifiedOrgResults(official, pdRows, { includePending, excludeIds, limit: safeLimit });
+  const merged = mergeUnifiedOrgResults(official, pdRows, { includePending, excludeIds, limit: 50 });
+  return rankOrganizations(merged, query, { limit: safeLimit });
 }
 
 export async function resolveOrganizationNameByIdPsql(env, orgId) {

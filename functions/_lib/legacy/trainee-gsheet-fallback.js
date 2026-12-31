@@ -535,8 +535,8 @@ export async function registerTraineeForSectionInSheet(env, email, sectionId, dr
     return { status: "Already Registered", message: "Already Registered", sectionId: safeSectionId, registered: true, duplicate: true, googleUpdatedCells: 0 };
   }
 
-  // Profile completeness check — all mandatory fields must be filled.
-  const REQUIRED_GSHEET_FIELDS = ["trainee full name", "trainee gender", "trainee phone", "trainee organization new", "trainee position"];
+  // Profile completeness check — all mandatory fields must be filled (phone is optional).
+  const REQUIRED_GSHEET_FIELDS = ["trainee full name", "trainee gender", "trainee organization new", "trainee position"];
   const traineeTableResult = await readTraineeTable(env);
   const traineeRow = findTraineeRow(traineeTableResult.values, traineeTableResult.headers, cleanEmail);
   const isProfileComplete = traineeRow && REQUIRED_GSHEET_FIELDS.every(f => {
@@ -546,7 +546,7 @@ export async function registerTraineeForSectionInSheet(env, email, sectionId, dr
   if (!isProfileComplete) {
     return {
       status: "Forbidden",
-      message: "Please complete your profile before registering for a course. All mandatory fields (Full Name, Gender, Phone, Organization, Position) must be filled.",
+      message: "Please complete your profile before registering for a course. All mandatory fields (Full Name, Gender, Organization, Position) must be filled.",
       sectionId: safeSectionId,
       registered: false,
       googleUpdatedCells: 0

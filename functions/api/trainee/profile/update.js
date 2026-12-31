@@ -4,6 +4,8 @@ import { getUserType } from "../../../_lib/domain/trainee-classification.js";
 import { isServiceAccount } from "../../../_lib/auth/pin-service.js";
 import { isPsql } from "../../../_lib/repos/repo-utils.js";
 import { getTraineeProfilePsql, updateTraineeProfileFromUiPsql } from "../../../_lib/repos/trainee-profile-repo.js";
+import { validateProfilePayload } from "../../../_lib/domain/profile-validation.js";
+import { getUserPolicyStatusPsql, recordPolicyConsentPsql } from "../../../_lib/repos/policy-repo.js";
 import { appendAppLog } from "../../../_lib/app-logs.js";
 
 const ALLOWED_FIELDS = ["fullName", "phone", "gender", "organization", "organizationId", "position", "school", "department"];
@@ -59,9 +61,58 @@ export async function onRequestPost(context) {
   if (isPsql(env, "TRAINEE_PROFILE")) {
     try {
       const dryRun = isTruthy(data.__dryRun || new URL(context.request.url).searchParams.get("dryRun"));
+      const cleanEmail = normalizeEmail(auth.session.email);
       let result = {};
       if (!dryRun) {
-        result = await updateTraineeProfileFromUiPsql(env, auth.session.email, sanitized);
+        const existing = await getTraineeProfilePsql(env, cleanEmail, { bypassCache: true });
+        const svc = isServiceAccount(cleanEmail, existing, env);
+        if (cleanEmail.endsWith("@eiu.edu.vn")) {
+          sanitized.organizationId = "EIU";
+          sanitized.organization = "Eastern International University";
+        }
+        const effective = {
+          fullName: sanitized.fullName !== undefined ? sanitized.fullName : (existing?.["trainee full name"] || ""),
+          gender: sanitized.gender !== undefined ? sanitized.gender : (existing?.["trainee gender"] || ""),
+          phone: sanitized.phone !== undefined ? sanitized.phone : (existing?.["trainee phone"] || ""),
+          position: sanitized.position !== undefined ? sanitized.position : (existing?.["trainee position"] || ""),
+          organizationId: sanitized.organizationId !== undefined ? sanitized.organizationId : (existing?.["trainee organization id"] || ""),
+          organization: sanitized.organization !== undefined ? sanitized.organization : (existing?.["trainee organization new"] || ""),
+          school: sanitized.school !== undefined ? sanitized.school : (existing?.["school"] || ""),
+          department: sanitized.department !== undefined ? sanitized.department : (existing?.["department"] || "")
+        };
+        const validation = validateProfilePayload(effective, { email: cleanEmail, traineeType: sanitized.traineeType, isServiceAccount: svc });
+        if (!validation.ok) {
+          return jsonResponse({
+            success: false,
+            code: "MISSING_REQUIRED_FIELDS",
+            missingFields: validation.missingFields,
+            invalidFields: validation.invalidFields,
+            error: "Please complete all required profile fields with valid values."
+          }, 400);
+        }
+        if (!svc) {
+          const policyStatus = await getUserPolicyStatusPsql(env, cleanEmail);
+          const isOnboardingSave = !existing || existing["user updated datetime"] == null || data.requirePolicyConsent === true;
+          if (data.policyAccepted === true) {
+            await recordPolicyConsentPsql(env, {
+              email: cleanEmail,
+              policyVersion: String(data.policyVersion || policyStatus.currentVersion || "").trim(),
+              portal: "trainee",
+              ip: context.request.headers.get("cf-connecting-ip") || context.request.headers.get("x-forwarded-for") || "",
+              userAgent: context.request.headers.get("user-agent") || ""
+            });
+          } else if (isOnboardingSave && policyStatus.required) {
+            return jsonResponse({
+              success: false,
+              code: "POLICY_CONSENT_REQUIRED",
+              error: "You must accept the platform policy to activate your profile."
+            }, 400);
+          }
+        }
+        result = await updateTraineeProfileFromUiPsql(env, cleanEmail, sanitized, {
+          actor: "self",
+          actorEmail: cleanEmail
+        });
       }
       await appendAppLog(env, { event: "profile_updated", scope: "trainee", email: auth.session.email, success: true, detail: JSON.stringify({ fields: Object.keys(sanitized), dryRun }), request: context.request });
       return jsonResponse({

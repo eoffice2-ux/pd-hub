@@ -740,7 +740,7 @@ await test("Phase 09c: PortalShell ordering/history, UnifiedProfileView service_
   const switcherSrc = fs.readFileSync("public/portal-switcher.js", "utf8");
   assert.ok(switcherSrc.includes('new CustomEvent("pd:shell:navigate"'), "portal-switcher must dispatch pd:shell:navigate");
   assert.ok(switcherSrc.includes('[data-shell-nav-id="profile"]'), "portal-switcher must support shell profile button");
-  assert.ok(switcherSrc.includes('document.getElementById("profileBtn")?.click()'), "portal-switcher must preserve legacy #profileBtn fallback");
+  assert.ok(switcherSrc.includes('id="psPolicyBtn"') && switcherSrc.includes('pd:open-policy'), "portal-switcher must dispatch pd:open-policy from #psPolicyBtn");
 
   const cssSrc = fs.readFileSync("public/css/shared/components.css", "utf8");
   for (const cls of [".pd-shell-nav-wrap", ".has-overflow-right::after", ".pd-main-card", ".pd-profile-actions"]) {
@@ -1114,6 +1114,85 @@ await test("Phase 09h-hotfix: batchReassignTraineesOrganization auto-removes emp
     }, caseB.db),
     (err) => err.status === 400 && /Cannot reassign an organization to itself/.test(err.message)
   );
+});
+
+await test("Phase 09i: org-search acronyms, profile-validation (phone optional), policy-repo, actor tracking & safe Markdown XSS", async () => {
+  const { rankOrganizations, findUniqueAcronymMatch } = await import("../functions/_lib/domain/org-search.js");
+  const { validateProfilePayload } = await import("../functions/_lib/domain/profile-validation.js");
+  const { updateCurrentPolicyPsql, publishNewPolicyVersionPsql } = await import("../functions/_lib/repos/policy-repo.js");
+  const { updateTraineeProfileFromUiPsql } = await import("../functions/_lib/repos/trainee-profile-repo.js");
+  const { renderSafePolicyMarkdown, BUNDLED_POLICY_VERSION } = await import("../public/js/shared/policy-content.js");
+  const { DEFAULT_POLICY_VERSION } = await import("../functions/_lib/domain/policy.js");
+
+  // 1. Acronym search ranking
+  const fixtureOrgs = [
+    { id: "EIU", name: "Eastern International University", name_vn: "Trường Đại học Quốc tế Miền Đông", name_gb: "Eastern International University", source: "official" },
+    { id: "1af60c191", name: "East West Industries Vietnam", name_vn: "CÔNG TY TNHH EAST WEST INDUSTRIES VIỆT NAM", name_gb: "East West Industries Vietnam", source: "official" },
+    { id: "1af60c286", name: "Becamex International Hospital", name_vn: "", name_gb: "Becamex International Hospital", source: "official" },
+    { id: "1af60c24", name: "BIHQ Pte Ltd", name_vn: "", name_gb: "BIHQ Pte Ltd", source: "official" },
+    { id: "pd_phoenix_talent_center", name: "Trung tâm Ngoại ngữ Phoenix Talent", name_vn: "Trung tâm Ngoại ngữ Phoenix Talent", name_gb: "Phoenix Talent Language Center", source: "pd_verified" }
+  ];
+  assert.equal(rankOrganizations(fixtureOrgs, "EIU")[0].id, "EIU");
+  const ewiHits = rankOrganizations(fixtureOrgs, "EWI");
+  assert.equal(ewiHits[0].id, "1af60c191");
+  assert.equal(ewiHits[0].exactAcronymMatch, true);
+  assert.equal(rankOrganizations(fixtureOrgs, "BIH")[0].id, "1af60c286");
+  assert.equal(rankOrganizations(fixtureOrgs, "BIH")[1].id, "1af60c24");
+  assert.equal(rankOrganizations(fixtureOrgs, "PTLC")[0].id, "pd_phoenix_talent_center");
+  assert.equal(findUniqueAcronymMatch(fixtureOrgs, "EWI").id, "1af60c191");
+
+  // 2. Profile validation (phone optional, 8-15 digits if provided, EIU Student dept required vs Staff optional)
+  assert.equal(validateProfilePayload({ fullName: "A", gender: "Male", phone: "", position: "Lead", organizationId: "O1" }, { email: "a@acme.vn", traineeType: "Industry" }).ok, true);
+  assert.equal(validateProfilePayload({ fullName: "A", gender: "Male", phone: "N/A", position: "Lead", organizationId: "O1" }, { email: "a@acme.vn", traineeType: "Industry" }).ok, true);
+  const badPhone = validateProfilePayload({ fullName: "A", gender: "Male", phone: "12345", position: "Lead", organizationId: "O1" }, { email: "a@acme.vn", traineeType: "Industry" });
+  assert.equal(badPhone.ok, false);
+  assert.deepEqual(badPhone.invalidFields, ["phone"]);
+  assert.equal(validateProfilePayload({ fullName: "S", gender: "Female", phone: "", position: "Student", organizationId: "EIU", school: "T0002", department: "" }, { email: "s@eiu.edu.vn", traineeType: "Student" }).ok, false);
+  assert.equal(validateProfilePayload({ fullName: "S", gender: "Female", phone: "", position: "Student", organizationId: "EIU", school: "T0002", department: "P001" }, { email: "s@eiu.edu.vn", traineeType: "Student" }).ok, true);
+  assert.equal(validateProfilePayload({ fullName: "T", gender: "Male", phone: "", position: "Lecturer", organizationId: "EIU", school: "T0002", department: "" }, { email: "t@eiu.edu.vn", traineeType: "Staff" }).ok, true);
+
+  // 3. Policy repo update_current vs publish_new transaction order (deactivate BEFORE insert)
+  assert.equal(BUNDLED_POLICY_VERSION, DEFAULT_POLICY_VERSION);
+  const sqlLog = [];
+  const fakePolicyDb = {
+    queryPostgres: async (_env, sql, params) => {
+      sqlLog.push({ sql: sql.replace(/\s+/g, " ").trim(), params });
+      return { rows: [{ version: "v1.0", title_vi: "VI", title_en: "EN", content_vi: "CV", content_en: "CE", contact_email: "engagement@eiu.edu.vn", is_active: true }] };
+    },
+    withPostgresTransaction: async (_env, cb) => cb({
+      query: async (sql, params) => {
+        sqlLog.push({ sql: sql.replace(/\s+/g, " ").trim(), params });
+        if (sql.includes("SELECT version")) return { rows: [] };
+        return { rows: [{ version: "v1.1", title_vi: "VI", title_en: "EN", content_vi: "CV", content_en: "CE", contact_email: "engagement@eiu.edu.vn", is_active: true }] };
+      }
+    })
+  };
+  await updateCurrentPolicyPsql({}, { titleVi: "VI", titleEn: "EN", contentVi: "CV", contentEn: "CE", actorEmail: "admin@eiu.edu.vn" }, fakePolicyDb);
+  assert.ok(sqlLog[0].sql.includes("UPDATE public.pdc_policy_versions SET title_vi"));
+  sqlLog.length = 0;
+  await publishNewPolicyVersionPsql({}, { newVersion: "v1.1", titleVi: "VI", titleEn: "EN", contentVi: "CV", contentEn: "CE", actorEmail: "admin@eiu.edu.vn" }, fakePolicyDb);
+  const deactIdx = sqlLog.findIndex((q) => q.sql.includes("SET is_active = FALSE"));
+  const insIdx = sqlLog.findIndex((q) => q.sql.startsWith("INSERT INTO public.pdc_policy_versions"));
+  assert.ok(deactIdx >= 0 && insIdx > deactIdx, "publish_new must deactivate old version BEFORE inserting new active row");
+
+  // 4. Actor tracking in trainee-profile-repo (staff omits user updated datetime; self stamps it)
+  let captured = null;
+  const fakeProfDb = {
+    psqlFindOne: async () => null,
+    psqlUpsertByKey: async (_env, _t, _k, _v, fields) => { captured = fields; return { action: "upsert", row: fields }; }
+  };
+  await updateTraineeProfileFromUiPsql({}, "new@acme.vn", { fullName: "New", gender: "Male", phone: "", organization: "Jakob", organizationId: "b6bcd918", position: "Eng" }, { actor: "staff", actorEmail: "pd@eiu.edu.vn", db: fakeProfDb });
+  assert.equal("user updated datetime" in captured, false, "staff insert must leave user updated datetime omitted (NULL)");
+  assert.equal(captured["updated by"], "pd@eiu.edu.vn");
+  assert.ok(captured["updated at"]);
+  await updateTraineeProfileFromUiPsql({}, "new@acme.vn", { fullName: "New", gender: "Male", phone: "", organization: "Jakob", organizationId: "b6bcd918", position: "Eng" }, { actor: "self", actorEmail: "new@acme.vn", db: fakeProfDb });
+  assert.ok(captured["user updated datetime"], "self save must stamp user updated datetime");
+  assert.equal(captured["updated by"], "new@acme.vn");
+
+  // 5. Safe Markdown XSS escaping
+  const xssOut = renderSafePolicyMarkdown("## Heading\n<script>alert(1)</script><img src=x onerror=alert(2)>\n- **Bold** contact engagement@eiu.edu.vn");
+  assert.ok(!xssOut.includes("<script>") && !xssOut.includes("<img "), "renderSafePolicyMarkdown must escape raw HTML");
+  assert.ok(xssOut.includes("&lt;script&gt;") && xssOut.includes("<strong>Bold</strong>") && xssOut.includes('href="mailto:engagement@eiu.edu.vn"'));
 });
 
 console.log(`\nResult: ${passed} passed, 0 failed.`);

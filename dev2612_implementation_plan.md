@@ -3,7 +3,7 @@
 > **Codebase:** `3. Cloudflare PDHub/step 44 - Production Stable`  
 > **Base Commit:** `main` @ `9013f37` (`origin/main`) — **unmodified / isolated Production baseline**.  
 > **Scope:** Harmonize all 5 existing portals (`/`, `/trainee/`, `/client/`, `/report/`, `/admin/`) onto Layer 1 Shared Core **with vertical internal modularization** **BEFORE** building `/pd/`.  
-> **Status:** **Waves 0–7, Phase 8 (`08a`–`08e`) & Phase 9 (`09a`–`09h`) COMPLETE & VERIFIED** — Awaiting manual UAT on Preview (`https://dev.pd-onestop.pages.dev`) before promoting `dev/foundation` to Production (`main == 9013f37` untouched).  
+> **Status:** **Waves 0–7, Phase 8 (`08a`–`08e`) & Phase 9 (`09a`–`09i`) COMPLETE & VERIFIED** — Awaiting manual UAT on Preview (`https://dev.pd-onestop.pages.dev`) before promoting `dev/foundation` to Production (`main == 9013f37` untouched).  
 > **Companions:** [`docs/PORTAL_FEATURE_TEST_SPEC.md`](./docs/PORTAL_FEATURE_TEST_SPEC.md) | [`docs/DEV_CHECKPOINTS.md`](./docs/DEV_CHECKPOINTS.md) | [`docs/ARCHITECTURE_BOUNDARIES.md`](./docs/ARCHITECTURE_BOUNDARIES.md) | [`docs/UI_DESIGN_SYSTEM.md`](./docs/UI_DESIGN_SYSTEM.md)
 
 ---

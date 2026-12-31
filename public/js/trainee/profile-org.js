@@ -221,6 +221,8 @@ export function mountTraineeProfileView(containerEl, profileData = null, { force
     skipAutoLoad: Boolean(profileData || state.cachedProfile),
     enableEiuAcademicFields: true,
     requireOrgSelection: true,
+    requirePolicyConsent: isNew || Boolean(p.isStaffPreRegistered),
+    portalName: "trainee",
     hidePinSection: isNew,
     startInEditMode: isNew || Boolean(forceEdit),
     forceEditMode: isNew,
@@ -233,26 +235,7 @@ export function mountTraineeProfileView(containerEl, profileData = null, { force
     saveBtnId: "saveBtn",
     cancelBtnId: "cancelBtn",
     noticeHtml: buildTraineeProfileNoticeHtml(isNew),
-    validateProfile: (payload, model) => {
-      const missing = [];
-      if (!payload.fullName) missing.push(t("trainee.profile.field.full_name"));
-      if (!payload.gender) missing.push(t("trainee.profile.field.gender"));
-      if (!payload.phone) missing.push(t("trainee.profile.field.phone"));
-      if (!payload.position) missing.push(t("trainee.profile.field.position"));
-      if (!model.isEiu) {
-        if (!payload.organizationId) missing.push(t("trainee.err.org_select_hint"));
-      } else {
-        if (!payload.school) missing.push(t("trainee.profile.eiu_dept"));
-        const progSlot = containerEl.querySelector('[data-slot="eiu-academic-program"]');
-        const majorVisible = progSlot && progSlot.style.display !== "none";
-        if (majorVisible && model.traineeType !== "Staff" && !payload.department) {
-          missing.push(t("trainee.profile.eiu_major"));
-        }
-      }
-      return missing.length > 0
-        ? [t("trainee.err.fill_required_profile", { fields: missing.join(", ") })]
-        : [];
-    },
+    validateProfile: null,
     onOrgDisambiguation: async (rawName, items) => {
       await openOrgDisambiguationModal(rawName, items);
     },
@@ -272,13 +255,13 @@ export function mountTraineeProfileView(containerEl, profileData = null, { force
         notifyToast(t("trainee.msg.profile_saved"), "success");
         if (wasNewUser) {
           document.getElementById("traineeShellNav")?.classList.remove("hidden");
-          if (typeof onOnboardingComplete === "function") onOnboardingComplete();
           mountTraineeProfileView(containerEl, state.cachedProfile);
           if (typeof switchViewRef === "function") {
             const target = state.targetView === "active" ? "viewActive" : "viewCatalog";
             state.targetView = "";
             switchViewRef(target);
           }
+          onOnboardingComplete?.(state.cachedProfile);
         }
         return res;
       } catch (err) {

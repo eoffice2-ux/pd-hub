@@ -6,6 +6,7 @@ import { getRegistrationPsql, registerTraineeForSectionPsql } from "../../_lib/r
 import { sendRegistrationConfirmation } from "../../_lib/registration-mailer.js";
 import { appendAppLog } from "../../_lib/app-logs.js";
 import { normalizeVnText } from "../../_lib/text-normalize.js";
+import { findUniqueAcronymMatch } from "../../_lib/domain/org-search.js";
 
 const MAX_BATCH_ROWS = 100;
 
@@ -85,6 +86,8 @@ function matchOrgFromList(orgOptions, rawOrg, rawOrgId, email) {
         (o.nameEn && normalizeVnText(o.nameEn) === textNorm)
     );
     if (exact) return exact;
+    const acronymMatch = findUniqueAcronymMatch(orgOptions, rawOrg);
+    if (acronymMatch) return acronymMatch;
   }
   if (String(email || "").toLowerCase().endsWith("@eiu.edu.vn")) {
     return orgOptions.find((o) => o.id.toUpperCase() === "EIU") || null;
@@ -263,7 +266,7 @@ export async function onRequestPost(context) {
       if (!existingProfile) {
         const fullName = String(r.fullName || r.full_name || "").trim();
         const gender = String(r.gender || "").trim();
-        const phone = String(r.phone || "").trim() || "N/A";
+        const phone = String(r.phone || "").trim();
         const position = String(r.position || "").trim();
         const matchedOrg = matchOrgFromList(orgOptions, r.organization || r.org, r.organizationId, email) || defaultIndustryOrg;
         const orgName = String(matchedOrg?.name || r.organization || r.org || "").trim();
@@ -291,7 +294,7 @@ export async function onRequestPost(context) {
             organizationId: orgId,
             position
           },
-          { isNew: true }
+          { isNew: true, actor: "staff", actorEmail: auth.email }
         );
         createdProfile = true;
       }

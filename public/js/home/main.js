@@ -5,11 +5,14 @@ import { getAuthorizedHomeCards } from "/js/shared/portal-registry.js";
 import { getSessionMe, clearSessionCache } from "/js/shared/auth-session.js";
 import { createApiClient } from "/js/shared/api-client.js";
 import { initVersionGuard } from "/js/shared/version-guard.js";
+import { initPolicyPortalHooks } from "/js/shared/ui/policy-consent.js";
+import { runGlobalAccessGate } from "/js/shared/ui/onboarding-gate.js";
 import "/js/shared/i18n-home.js";
 
 const homeApi = createApiClient({ retryAuth: false });
 
 initVersionGuard();
+initPolicyPortalHooks({ apiClient: homeApi, getPolicyConsent: () => lastAuthMe?.policyConsent || null });
 sendAccessLog({ page: "home", scope: "home" });
 initScrollReveal();
 applyI18n();
@@ -21,7 +24,7 @@ const $ = (id) => document.getElementById(id);
 function sanitizeNextPath(raw) {
   const val = String(raw || "").trim();
   if (!val) return "";
-  if (/^\/(?!\/)[^\x00-\x1f\\]*$/.test(val)) return val;
+  if (/^\/(?!\/)[^\x00-\x1f\\<>"'`]*$/.test(val)) return val;
   return "";
 }
 
@@ -118,12 +121,22 @@ async function hydrateHubSession({ forceRefresh = false } = {}) {
           else localStorage.removeItem("pd_client_ctx");
         } catch (_) {}
       }
-      const next = getNextParam();
-      if (next && next !== "/" && next !== "/index.html") {
-        window.location.replace(next);
-        return;
-      }
-      renderAuthorizedPortals(json);
+      document.documentElement.classList.remove("auth-checking");
+      if (window.initUserMenu) window.initUserMenu(json);
+      await runGlobalAccessGate(json, {
+        portal: "hub",
+        apiClient: homeApi,
+        mountHostEl: $("hubOnboardingSection"),
+        hideWhileActiveEls: [$("hubAuthSection"), $("hubPortalSection")],
+        onReady: () => {
+          const next = getNextParam();
+          if (next && next !== "/" && next !== "/index.html") {
+            window.location.replace(next);
+            return;
+          }
+          renderAuthorizedPortals(json);
+        }
+      });
       return;
     }
   } catch (_) {}

@@ -4,7 +4,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="format-detection" content="telephone=no, email=no, address=no, date=no" />
-    <meta name="pd-build-version" content="20261230-053712-a9f316e" />
+    <meta name="pd-build-version" content="20261231-063712-9348fd2" />
     <title>Quản Trị PD Hub</title>
     <script>document.documentElement.classList.add("auth-checking");</script>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -17,12 +17,12 @@
       rel="stylesheet"
       href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css"
     />
-    <link rel="stylesheet" href="/css/shared/tokens.css?v=20261230-053712-a9f316e" />
-    <link rel="stylesheet" href="/oce-theme.css?v=20261230-053712-a9f316e" />
-    <link rel="stylesheet" href="/css/shared/components.css?v=20261230-053712-a9f316e" />
-    <script type="module" src="/portal-switcher.js?v=20261230-053712-a9f316e"></script>
-    <link rel="stylesheet" href="/dev-theme.css?v=20261230-053712-a9f316e" />
-    <link rel="stylesheet" href="/css/portal-admin.css?v=20261230-053712-a9f316e" />
+    <link rel="stylesheet" href="/css/shared/tokens.css?v=20261231-063712-9348fd2" />
+    <link rel="stylesheet" href="/oce-theme.css?v=20261231-063712-9348fd2" />
+    <link rel="stylesheet" href="/css/shared/components.css?v=20261231-063712-9348fd2" />
+    <script type="module" src="/portal-switcher.js?v=20261231-063712-9348fd2"></script>
+    <link rel="stylesheet" href="/dev-theme.css?v=20261231-063712-9348fd2" />
+    <link rel="stylesheet" href="/css/portal-admin.css?v=20261231-063712-9348fd2" />
   </head>
   <body>
     <div id="appModalRoot"></div>
@@ -42,6 +42,7 @@
 
     <main class="container">
       <div id="adminShellNav" class="hidden"></div>
+    <div id="adminOnboardingHost" class="container mt-3 hidden"></div>
 
       <section id="loginCard" class="card login-shell">
         <h2 data-i18n="admin.login.title">Đăng nhập Quản trị</h2>
@@ -198,6 +199,17 @@
             </button>
             <button type="button" class="pd-subtab" id="tabRbac" data-action="show-tab" data-tab="rbac">
               <i class="fas fa-sliders-h me-1"></i><span data-i18n="admin.tab.rbac">Ma trận RBAC</span>
+            </button>
+          </div>
+        </div>
+
+        <div id="subtabsSettings" class="pd-subtabs-wrap hidden">
+          <div class="pd-subtabs" role="tablist">
+            <button type="button" class="pd-subtab" id="subtabOauth" data-action="show-tab" data-tab="oauth">
+              <i class="fas fa-key me-1"></i><span data-i18n="admin.tab.oauth">Cài đặt OAuth</span>
+            </button>
+            <button type="button" class="pd-subtab" id="subtabPolicy" data-action="show-tab" data-tab="policy">
+              <i class="fas fa-file-contract me-1"></i><span data-i18n="admin.tab.policy">Chính sách nền tảng</span>
             </button>
           </div>
         </div>
@@ -378,6 +390,67 @@
         </section>
 
         <!-- OAUTH SETTINGS PANEL -->
+        <section id="panelPolicy" class="panel">
+          <div class="card">
+            <div class="status-actions">
+              <div>
+                <h2><i class="fas fa-file-contract me-2 text-primary"></i><span data-i18n="admin.policy.title">Quản lý Chính sách Nền tảng</span></h2>
+                <p class="small muted" data-i18n="admin.policy.desc">Chỉnh sửa nội dung Điều khoản Sử dụng &amp; Bảo vệ Dữ liệu Cá nhân cho cả hai ngôn ngữ VI và EN. Chỉ hỗ trợ Markdown cơ bản an toàn (tiêu đề ##, gạch đầu dòng -, in đậm **).</p>
+              </div>
+              <div class="toolbar action-toolbar">
+                <button type="button" class="light" data-action="policy-preview"><i class="fas fa-eye me-1"></i><span data-i18n="admin.policy.btn_preview">Xem trước như người dùng</span></button>
+                <button type="button" data-action="load-policy" data-i18n="admin.common.refresh">&#8635; Làm mới</button>
+              </div>
+            </div>
+
+            <div class="d-flex flex-wrap gap-2" style="margin: 12px 0;">
+              <div class="pill" style="display:inline-flex;align-items:center;gap:4px;"><span data-i18n="admin.policy.active_ver">Phiên bản đang áp dụng</span>:&nbsp;<strong id="policyActiveVersionBadge">v1.0</strong></div>
+              <div class="pill" style="display:inline-flex;align-items:center;gap:4px;"><span data-i18n="admin.policy.accepted_kpi">Số người dùng đã đồng ý</span>:&nbsp;<strong id="policyAcceptedCount">0</strong></div>
+            </div>
+
+            <div id="policySettingsAlert" class="pd-inline-alert pd-inline-alert--danger hidden" role="alert"></div>
+
+            <div style="margin-bottom:12px;">
+              <label class="small fw-bold" for="policyContactEmail" data-i18n="admin.policy.contact_lbl">Email liên hệ dữ liệu cá nhân</label>
+              <input id="policyContactEmail" type="email" value="engagement@eiu.edu.vn" />
+            </div>
+
+            <div class="pd-policy-editor-tabs" role="tablist">
+              <button type="button" id="policyLangTabVi" class="pd-btn pd-btn-outline active" data-action="policy-lang-tab" data-lang="vi" data-i18n="admin.policy.lang_vi">Tiếng Việt</button>
+              <button type="button" id="policyLangTabEn" class="pd-btn pd-btn-outline" data-action="policy-lang-tab" data-lang="en" data-i18n="admin.policy.lang_en">Tiếng Anh</button>
+            </div>
+
+            <div id="policyEditorPaneVi">
+              <label class="small fw-bold" for="policyTitleVi" data-i18n="admin.policy.field_title_vi">Tiêu đề (VI)</label>
+              <input id="policyTitleVi" type="text" style="margin-bottom:10px;" />
+              <label class="small fw-bold" for="policyContentVi" data-i18n="admin.policy.field_content_vi">Nội dung (VI)</label>
+              <textarea id="policyContentVi" class="pd-policy-textarea"></textarea>
+            </div>
+
+            <div id="policyEditorPaneEn" class="hidden">
+              <label class="small fw-bold" for="policyTitleEn" data-i18n="admin.policy.field_title_en">Tiêu đề (EN)</label>
+              <input id="policyTitleEn" type="text" style="margin-bottom:10px;" />
+              <label class="small fw-bold" for="policyContentEn" data-i18n="admin.policy.field_content_en">Nội dung (EN)</label>
+              <textarea id="policyContentEn" class="pd-policy-textarea"></textarea>
+            </div>
+
+            <p class="small muted" style="margin:10px 0 12px;" data-i18n="admin.policy.publish_note">Cập nhật hiện tại chỉ sửa nội dung mà không yêu cầu xác nhận lại. Phát hành phiên bản mới sẽ bắt buộc toàn bộ người dùng đọc và xác nhận lại khi đăng nhập.</p>
+
+            <div class="toolbar" style="justify-content:space-between;flex-wrap:wrap;gap:10px;">
+              <button type="button" class="light" data-action="policy-save-current" data-i18n="admin.policy.btn_update_current">Cập nhật phiên bản hiện tại</button>
+              <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+                <input id="policyNewVersionInput" type="text" style="width:160px;" data-i18n-placeholder="admin.policy.new_ver_ph" placeholder="VD: v1.1 hoặc v2.0" />
+                <button type="button" class="primary" data-action="policy-publish-new" data-i18n="admin.policy.btn_publish_new">Phát hành phiên bản mới</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="card">
+            <h3 style="margin-top:0;" data-i18n="admin.policy.history_title">Lịch sử các phiên bản chính sách</h3>
+            <div id="policyHistoryTable" class="table-responsive"></div>
+          </div>
+        </section>
+
         <section id="panelOauth" class="panel">
           <div class="card">
             <div class="status-actions">
@@ -1048,11 +1121,14 @@
         </div>
         <div class="pd-oce-footer-bottom">
           <div>&copy; 2026 Eastern International University.</div>
-          <div data-i18n="footer.rights">Bảo lưu mọi quyền.</div>
+          <div class="d-flex align-items-center gap-3 flex-wrap">
+            <button type="button" class="pd-footer-policy-btn" data-action="open-policy" data-i18n="footer.policy">Điều khoản &amp; Chính sách</button>
+            <div data-i18n="footer.rights">Bảo lưu mọi quyền.</div>
+          </div>
         </div>
       </div>
     </footer>
 
-    <script type="module" src="/js/admin/main.js?v=20261230-053712-a9f316e"></script>
+    <script type="module" src="/js/admin/main.js?v=20261231-063712-9348fd2"></script>
   </body>
 </html>

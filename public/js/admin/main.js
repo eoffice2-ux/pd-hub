@@ -9,6 +9,8 @@ import { t, applyI18n, onLangChange } from "/js/shared/i18n.js";
 import "/js/shared/i18n-admin.js";
 import { initScrollReveal } from "/js/shared/scroll-reveal.js";
 import { initVersionGuard } from "/js/shared/version-guard.js";
+import { initPolicyPortalHooks } from "/js/shared/ui/policy-consent.js";
+import { runGlobalAccessGate } from "/js/shared/ui/onboarding-gate.js";
 import { bindDataActions, bindDigitsOnly } from "/js/shared/ui/form-utils.js";
 import { renderPortalNav, bindPortalHistory } from "/js/shared/ui/portal-shell.js";
 import { mountUnifiedProfileView } from "/js/shared/ui/unified-profile.js";
@@ -51,6 +53,14 @@ import {
 } from "./roles-rbac.js";
 import { loadOAuthSettings, saveOAuthSettings } from "./oauth-settings.js";
 import {
+  loadAdminPolicy,
+  switchPolicyEditorLang,
+  previewPolicyDraft,
+  viewPolicyHistoryItem,
+  saveAdminPolicy,
+  initPolicyEditorLangDefault
+} from "./policy-settings.js";
+import {
   switchPendingOrgsView,
   refreshCurrentPendingView,
   setPendingOrgsSort,
@@ -87,6 +97,7 @@ const VALID_ADMIN_VIEWS = [
   "roles",
   "rbac",
   "oauth",
+  "policy",
   "docs",
   "versions",
   "profile"
@@ -96,7 +107,7 @@ const NAV_GROUP_TO_VIEW = {
   monitoring: "status",
   pendingOrgs: "pendingOrgs",
   access: "roles",
-  oauth: "oauth",
+  settings: "oauth",
   system: "docs",
   profile: "profile"
 };
@@ -104,11 +115,12 @@ const NAV_GROUP_TO_VIEW = {
 function viewToNavGroup(view) {
   if (view === "status" || view === "logs") return "monitoring";
   if (view === "roles" || view === "rbac") return "access";
+  if (view === "oauth" || view === "policy") return "settings";
   if (view === "docs" || view === "versions") return "system";
   return view;
 }
 
-const SUBTAB_WRAP_IDS = ["subtabsMonitoring", "subtabsAccess", "subtabsSystem"];
+const SUBTAB_WRAP_IDS = ["subtabsMonitoring", "subtabsAccess", "subtabsSettings", "subtabsSystem"];
 let subtabsObserversBound = false;
 
 function syncSubtabsOverflow() {
@@ -139,6 +151,7 @@ function bindSubtabsOverflow() {
 let shellNavHandle = null;
 let historyHandle = null;
 let profileViewHandle = null;
+let latestAuthMe = null;
 
 applyI18n();
 document.title = t("admin.title");
@@ -162,12 +175,17 @@ function mountAdminShell() {
         { id: "monitoring", domId: "tabGroupMonitoring", icon: "fa-chart-line", labelKey: "admin.tab.group_monitoring" },
         { id: "pendingOrgs", domId: "tabPendingOrgs", icon: "fa-building", labelKey: "admin.tab.pending_orgs", badgeId: "pendingOrgsBadge", badgeCount: 0 },
         { id: "access", domId: "tabGroupAccess", icon: "fa-user-shield", labelKey: "admin.tab.group_access" },
-        { id: "oauth", domId: "tabOauth", icon: "fa-key", labelKey: "admin.tab.oauth" },
+        { id: "settings", domId: "tabOauth", icon: "fa-cog", labelKey: "admin.tab.group_settings" },
         { id: "system", domId: "tabGroupSystem", icon: "fa-layer-group", labelKey: "admin.tab.group_system" },
         { id: "profile", domId: "tabProfile", icon: "fa-user-circle", labelKey: "common.profile" }
       ],
       activeId: viewToNavGroup(initialView),
       onNavigate: (navId) => {
+        if (navId === "settings") {
+          const isSuper = Boolean(latestAuthMe?.roles?.includes("super_user"));
+          historyHandle?.navigate(isSuper ? "oauth" : "policy");
+          return;
+        }
         const target = NAV_GROUP_TO_VIEW[navId] || navId;
         historyHandle?.navigate(target);
       }
@@ -198,21 +216,29 @@ function showTab(name) {
 
   const groupMonitoring = target === "status" || target === "logs";
   const groupAccess = target === "roles" || target === "rbac";
+  const groupSettings = target === "oauth" || target === "policy";
   const groupSystem = target === "docs" || target === "versions";
   document.getElementById("subtabsMonitoring")?.classList.toggle("hidden", !groupMonitoring);
   document.getElementById("subtabsAccess")?.classList.toggle("hidden", !groupAccess);
+  document.getElementById("subtabsSettings")?.classList.toggle("hidden", !groupSettings);
   document.getElementById("subtabsSystem")?.classList.toggle("hidden", !groupSystem);
   requestAnimationFrame(syncSubtabsOverflow);
 
   for (const n of VALID_ADMIN_VIEWS) {
     document.getElementById("panel" + cap(n))?.classList.toggle("active", n === target);
-    const subBtn = document.getElementById("tab" + cap(n));
+    const subBtn = document.getElementById("tab" + cap(n)) || document.getElementById("subtab" + cap(n));
     if (subBtn && subBtn.classList.contains("pd-subtab")) {
       subBtn.classList.toggle("active", n === target);
     }
   }
+  document.getElementById("subtabOauth")?.classList.toggle("active", target === "oauth");
+  document.getElementById("subtabPolicy")?.classList.toggle("active", target === "policy");
 
   if (target === "oauth") loadOAuthSettings();
+  if (target === "policy") {
+    initPolicyEditorLangDefault();
+    loadAdminPolicy();
+  }
   if (target === "roles") {
     initRoleComboboxes();
     loadRoles();
@@ -307,6 +333,12 @@ bindDataActions(document, {
   },
   "load-oauth": () => loadOAuthSettings(),
   "save-oauth": (el) => saveOAuthSettings(el),
+  "load-policy": () => loadAdminPolicy(),
+  "policy-lang-tab": (el) => switchPolicyEditorLang(el.dataset.lang || "vi"),
+  "policy-preview": () => previewPolicyDraft(),
+  "policy-view-history": (el) => viewPolicyHistoryItem(Number(el.dataset.index)),
+  "policy-save-current": (el) => saveAdminPolicy("update_current", el),
+  "policy-publish-new": (el) => saveAdminPolicy("publish_new", el),
   "copy-uri": (el) => copyUri(el.dataset.uri || "", el),
   "filter-logs": () => filterAndRenderRecentLogs(),
   "switch-pending-view": (el) => switchPendingOrgsView(el.dataset.view || "pending"),
@@ -357,6 +389,7 @@ async function boot() {
     const me = await getSessionMe();
     if (me?.authenticated && me.email) {
       if (isAdminUser(me)) {
+        latestAuthMe = me;
         const roles = Array.isArray(me.roles) ? me.roles : [];
         localStorage.setItem("pdhub_admin_email", me.email);
         localStorage.setItem("pdhub_admin_role", roles.includes("super_user") ? "super_user" : "admin");
@@ -364,9 +397,17 @@ async function boot() {
         localStorage.setItem("userRoles", JSON.stringify(roles));
         document.documentElement.classList.remove("auth-checking");
         if (window.initUserMenu) window.initUserMenu(me);
-        openAdmin();
-        loadStatus(false);
-        loadRoles();
+        await runGlobalAccessGate(me, {
+          portal: "admin",
+          apiClient: adminApi,
+          mountHostEl: document.getElementById("adminOnboardingHost"),
+          hideWhileActiveEls: [document.getElementById("adminShellNav"), document.getElementById("adminApp"), document.getElementById("loginCard")],
+          onReady: () => {
+            openAdmin();
+            loadStatus(false);
+            loadRoles();
+          }
+        });
         return;
       }
       document.documentElement.classList.remove("auth-checking");
@@ -381,7 +422,7 @@ async function boot() {
     return;
   }
   window.location.replace(
-    "/?next=" + encodeURIComponent(window.location.pathname + window.location.search)
+    "/?next=" + encodeURIComponent(window.location.pathname + window.location.search + window.location.hash)
   );
 }
 
@@ -393,4 +434,5 @@ if (document.readyState === "loading") {
 
 sendAccessLog({ page: "admin", scope: "admin", emailKeys: ["pdhub_admin_email"] });
 initVersionGuard();
+initPolicyPortalHooks({ apiClient: adminApi, getPolicyConsent: () => latestAuthMe?.policyConsent || null });
 initScrollReveal();

@@ -33,8 +33,9 @@ export function renderCheckinWifiStatus() {
   if (badge) badge.classList.toggle("d-none", !state.currentSectionCanBypassCode);
 }
 
-export function handleUniversalCheckinAction({ deferReveal = false } = {}) {
+export function handleUniversalCheckinAction({ deferReveal = false, sectionId = "" } = {}) {
   const container = document.getElementById("activeList");
+  const targetSectionId = String(sectionId || "").trim();
   if (!deferReveal) {
     goView("viewActive", document.getElementById("navActive"));
     if (container) {
@@ -44,8 +45,9 @@ export function handleUniversalCheckinAction({ deferReveal = false } = {}) {
   callAction("getActiveSections", [state.userEmail], {
     onSuccess: (sections) => {
       state.cachedActiveSections = Array.isArray(sections) ? sections : [];
-      if (state.cachedActiveSections.length === 1) {
-        const only = state.cachedActiveSections[0];
+      const explicit = targetSectionId ? state.cachedActiveSections.find((s) => String(s.sectionId) === targetSectionId) : null;
+      if (explicit || state.cachedActiveSections.length === 1) {
+        const only = explicit || state.cachedActiveSections[0];
         showActiveSectionDetails(only.sectionId, only.courseName);
         if (deferReveal) {
           showLoader(false);

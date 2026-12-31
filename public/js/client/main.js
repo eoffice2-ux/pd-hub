@@ -7,6 +7,8 @@
 import { escapeHtml } from "/js/shared/dom.js";
 import { initScrollReveal } from "/js/shared/scroll-reveal.js";
 import { initVersionGuard } from "/js/shared/version-guard.js";
+import { initPolicyPortalHooks } from "/js/shared/ui/policy-consent.js";
+import { runGlobalAccessGate } from "/js/shared/ui/onboarding-gate.js";
 import { sendAccessLog } from "/js/shared/access-log.js";
 import { t, applyI18n, onLangChange } from "/js/shared/i18n.js";
 import { bindDataActions, bindDigitsOnly } from "/js/shared/ui/form-utils.js";
@@ -57,6 +59,7 @@ const VALID_CLIENT_VIEWS = ["trainees", "inquiries", "corporate", "profile"];
 let shellNavHandle = null;
 let historyHandle = null;
 let profileViewHandle = null;
+let latestAuthMe = null;
 
 applyI18n();
 
@@ -213,6 +216,7 @@ async function bootClientApp() {
     if (me?.authenticated && me.email) {
       const roles = Array.isArray(me.roles) ? me.roles : [];
       if (roles.includes("client") || roles.includes("admin") || roles.includes("super_user")) {
+        latestAuthMe = me;
         state.loggedInEmail = me.email;
         localStorage.setItem("pdhub_session_email", me.email);
         localStorage.setItem("pdhub_session_time", String(Date.now()));
@@ -224,7 +228,13 @@ async function bootClientApp() {
         if (emailInput) emailInput.value = me.email;
         document.documentElement.classList.remove("auth-checking");
         if (window.initUserMenu) window.initUserMenu(me);
-        onLoginSuccess();
+        await runGlobalAccessGate(me, {
+          portal: "client",
+          apiClient: clientApi,
+          mountHostEl: document.getElementById("clientOnboardingHost"),
+          hideWhileActiveEls: [document.getElementById("clientShellNav"), document.getElementById("clientMainCard"), document.getElementById("viewLogin")],
+          onReady: () => onLoginSuccess()
+        });
         return;
       }
       if (errBanner) {
@@ -237,7 +247,7 @@ async function bootClientApp() {
     }
   } catch (_) {}
 
-  window.location.replace("/?next=" + encodeURIComponent(window.location.pathname + window.location.search));
+  window.location.replace("/?next=" + encodeURIComponent(window.location.pathname + window.location.search + window.location.hash));
 }
 
 if (document.readyState === "complete") {
@@ -252,4 +262,5 @@ sendAccessLog({
   emailKeys: ["pdhub_session_email", "clientEmail"]
 });
 initVersionGuard();
+initPolicyPortalHooks({ apiClient: clientApi, getPolicyConsent: () => latestAuthMe?.policyConsent || null });
 initScrollReveal();

@@ -7,11 +7,10 @@ import { listCheckinPlansForSectionPsql, listCheckinLogsForTraineePsql } from ".
 import { listFeedbackFormsForSectionPsql, getFeedbackSubmissionPsql } from "./feedback-repo.js";
 import { getTraineeProfilePsql } from "./trainee-profile-repo.js";
 
-// Fields that must be non-empty for a profile to be considered complete.
+// Fields that must be non-empty for a profile to be considered complete (phone is optional).
 const REQUIRED_PROFILE_FIELDS = [
   "trainee full name",
   "trainee gender",
-  "trainee phone",
   "trainee organization new",
   "trainee position"
 ];
@@ -108,7 +107,7 @@ export async function registerTraineeForSectionPsql(env, email, sectionId, dryRu
   if (!isProfileComplete(profile)) {
     return {
       status: "Forbidden",
-      message: "Please complete your profile before registering for a course. All mandatory fields (Full Name, Gender, Phone, Organization, Position) must be filled.",
+      message: "Please complete your profile before registering for a course. All mandatory fields (Full Name, Gender, Organization, Position) must be filled.",
       sectionId: safeSectionId,
       registered: false,
       googleUpdatedCells: 0

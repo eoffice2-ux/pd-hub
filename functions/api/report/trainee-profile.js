@@ -39,13 +39,19 @@ export async function onRequestPost(context) {
 
   const existing = await getTraineeProfilePsql(env, email, { bypassCache: true });
   const rawProfile = body.profile || body;
+  const rawPhone = String(rawProfile.phone || "").trim();
+  const existingPhone = String(existing?.["trainee phone"] || "").trim();
+  const cleanExistingPhone = existingPhone.toUpperCase() === "N/A" ? "" : existingPhone;
   const payload = {
     ...rawProfile,
-    phone: String(rawProfile.phone || "").trim() || (existing?.["trainee phone"] ? String(existing["trainee phone"]).trim() : "N/A"),
-    "updated by": auth.email
+    phone: rawPhone || cleanExistingPhone || ""
   };
 
-  const result = await updateTraineeProfileFromUiPsql(env, email, payload, { isNew: !existing });
+  const result = await updateTraineeProfileFromUiPsql(env, email, payload, {
+    isNew: !existing,
+    actor: "staff",
+    actorEmail: auth.email
+  });
   await appendAppLog(env, {
     event: "staff_trainee_profile_upsert",
     scope: "pdadmin",

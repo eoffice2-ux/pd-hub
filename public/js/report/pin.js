@@ -5,6 +5,7 @@
  */
 
 import { getSessionMe } from "/js/shared/auth-session.js";
+import { runGlobalAccessGate } from "/js/shared/ui/onboarding-gate.js";
 import { mountExistingModal, closeModalByElement } from "/js/shared/ui/modal-engine.js";
 import {
   REPORT_TOKEN_KEY,
@@ -17,7 +18,8 @@ import {
   showLoginMsg,
   showPane,
   reportGet,
-  reportPost
+  reportPost,
+  reportApi
 } from "./state.js";
 
 let reportOtpTimer = null;
@@ -71,9 +73,18 @@ export async function checkAutoLogin() {
         ...reportState.livePermissions,
         ...(me.permissions || {})
       };
+      reportState.latestAuthMe = me;
       document.documentElement.classList.remove("auth-checking");
       if (window.initUserMenu) window.initUserMenu(me);
-      await reportState.callbacks.enterReportShell();
+      await runGlobalAccessGate(me, {
+        portal: "report",
+        apiClient: reportApi,
+        mountHostEl: document.getElementById("reportOnboardingHost"),
+        hideWhileActiveEls: [document.getElementById("reportShellNav"), document.getElementById("reportApp"), document.getElementById("loginCard")],
+        onReady: async () => {
+          await reportState.callbacks.enterReportShell();
+        }
+      });
       return;
     }
     showLoginMsg(
@@ -92,7 +103,7 @@ export async function checkAutoLogin() {
     return;
   }
   window.location.replace(
-    "/?next=" + encodeURIComponent(window.location.pathname + window.location.search)
+    "/?next=" + encodeURIComponent(window.location.pathname + window.location.search + window.location.hash)
   );
 }
 

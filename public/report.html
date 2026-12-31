@@ -4,7 +4,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="format-detection" content="telephone=no, email=no, address=no, date=no" />
-    <meta name="pd-build-version" content="20261230-053712-a9f316e" />
+    <meta name="pd-build-version" content="20261231-063712-9348fd2" />
     <title>Báo cáo Lớp học - PD Hub</title>
     <script>document.documentElement.classList.add("auth-checking");</script>
     <link
@@ -22,12 +22,12 @@
       rel="stylesheet"
     />
 
-    <link rel="stylesheet" href="/css/shared/tokens.css?v=20261230-053712-a9f316e" />
-    <link rel="stylesheet" href="/oce-theme.css?v=20261230-053712-a9f316e" />
-    <link rel="stylesheet" href="/css/shared/components.css?v=20261230-053712-a9f316e" />
-    <script type="module" src="/portal-switcher.js?v=20261230-053712-a9f316e"></script>
+    <link rel="stylesheet" href="/css/shared/tokens.css?v=20261231-063712-9348fd2" />
+    <link rel="stylesheet" href="/oce-theme.css?v=20261231-063712-9348fd2" />
+    <link rel="stylesheet" href="/css/shared/components.css?v=20261231-063712-9348fd2" />
+    <script type="module" src="/portal-switcher.js?v=20261231-063712-9348fd2"></script>
 
-    <link rel="stylesheet" href="/css/portal-report.css?v=20261230-053712-a9f316e" />
+    <link rel="stylesheet" href="/css/portal-report.css?v=20261231-063712-9348fd2" />
   </head>
   <body>
     <div id="appModalRoot"></div>
@@ -47,6 +47,7 @@
 
     <main class="container">
       <div id="reportShellNav" class="hidden"></div>
+    <div id="reportOnboardingHost" class="container mt-3 hidden"></div>
 
       <!-- LOGIN VIEW -->
       <section id="loginCard" class="pd-oce-hero" style="min-height: 80vh">
@@ -1182,11 +1183,14 @@
         </div>
         <div class="pd-oce-footer-bottom">
           <div>&copy; 2026 Eastern International University.</div>
-          <div data-i18n="footer.rights">Bảo lưu mọi quyền.</div>
+          <div class="d-flex align-items-center gap-3 flex-wrap">
+            <button type="button" class="pd-footer-policy-btn" data-action="open-policy" data-i18n="footer.policy">Điều khoản &amp; Chính sách</button>
+            <div data-i18n="footer.rights">Bảo lưu mọi quyền.</div>
+          </div>
         </div>
       </div>
     </footer>
 
-    <script type="module" src="/js/report/main.js?v=20261230-053712-a9f316e"></script>
+    <script type="module" src="/js/report/main.js?v=20261231-063712-9348fd2"></script>
   </body>
 </html>

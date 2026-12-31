@@ -201,6 +201,7 @@ export function wireProfileOrgCombobox(
       const qNorm = normalizeVnText(q);
       const qCore = stripOrgNoiseWordsNormalized(q);
       const hasExact = items.some((it) => {
+        if (it?.exactAcronymMatch === true) return true;
         const vals = [it?.name, it?.name_vn, it?.nameVn, it?.name_gb, it?.nameEn, it?.id].filter(Boolean);
         return vals.some(
           (v) => normalizeVnText(v) === qNorm || (qCore.length >= 2 && stripOrgNoiseWordsNormalized(v) === qCore)

@@ -7,6 +7,7 @@
 
 import { initScrollReveal } from "/js/shared/scroll-reveal.js";
 import { initVersionGuard } from "/js/shared/version-guard.js";
+import { initPolicyPortalHooks } from "/js/shared/ui/policy-consent.js";
 import { sendAccessLog } from "/js/shared/access-log.js";
 import { applyI18n, onLangChange } from "/js/shared/i18n.js";
 import { initTabs } from "/js/shared/ui/tabs.js";
@@ -333,6 +334,7 @@ function bootReportPortal() {
   initBizOrgCombobox();
   sendAccessLog({ page: "report", scope: "admin", emailKeys: ["pdhub_report_email"] });
   initVersionGuard();
+  initPolicyPortalHooks({ apiClient: reportApi, getPolicyConsent: () => reportState.latestAuthMe?.policyConsent || null });
   initScrollReveal();
   checkAutoLogin();
 }

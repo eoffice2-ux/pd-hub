@@ -5,6 +5,7 @@ import { isServiceAccount } from "../../_lib/auth/pin-service.js";
 import { isPsql } from "../../_lib/repos/repo-utils.js";
 import { getTraineeProfilePsql } from "../../_lib/repos/trainee-profile-repo.js";
 import { resolveOrganizationNameByIdPsql } from "../../_lib/repos/organization-repo.js";
+import { getUserPolicyStatusPsql } from "../../_lib/repos/policy-repo.js";
 import { queryPostgres } from "../../_lib/postgres.js";
 
 export async function onRequestGet(context) {
@@ -113,6 +114,11 @@ export async function onRequestGet(context) {
       } else if (profileData.isNew && profileData.traineeType === "Student") {
         profileData.position = "Student";
       }
+
+      const policyConsent = await getUserPolicyStatusPsql(env, cleanEmail).catch(() => null);
+      profileData.policyConsent = svc
+        ? { currentVersion: policyConsent?.currentVersion || "v1.0", acceptedVersion: policyConsent?.acceptedVersion || "", acceptedAt: policyConsent?.acceptedAt || null, required: false }
+        : (policyConsent || null);
 
       return jsonResponseCacheable({
         success: true,

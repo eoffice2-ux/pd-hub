@@ -9,11 +9,14 @@ import { t, applyI18n, onLangChange } from "/js/shared/i18n.js";
 import "/js/shared/i18n-trainee.js";
 import { initScrollReveal } from "/js/shared/scroll-reveal.js";
 import { initVersionGuard } from "/js/shared/version-guard.js";
+import { initPolicyPortalHooks } from "/js/shared/ui/policy-consent.js";
+import { runGlobalAccessGate } from "/js/shared/ui/onboarding-gate.js";
 import { bindDataActions, bindDigitsOnly } from "/js/shared/ui/form-utils.js";
 import { renderPortalNav, bindPortalHistory } from "/js/shared/ui/portal-shell.js";
 import {
   state,
   PDC_TOKEN_KEY,
+  traineeApi,
   clearSessionToken,
   callAction,
   showLoader,
@@ -82,6 +85,7 @@ const DOM_TO_VIEW_PARAM = {
 let shellNavHandle = null;
 let historyHandle = null;
 let currentTraineeParam = "catalog";
+let latestAuthMe = null;
 
 applyI18n();
 onLangChange(() => {
@@ -215,7 +219,7 @@ function initApp() {
       }
 
       if (deepAction === "checkin") {
-        handleUniversalCheckinAction({ deferReveal: true });
+        handleUniversalCheckinAction({ deferReveal: true, sectionId: deepSectionId });
         return;
       }
 
@@ -308,6 +312,7 @@ async function bootTraineeApp() {
   try {
     const me = await getSessionMe();
     if (me?.authenticated && me.email) {
+      latestAuthMe = me;
       state.userEmail = me.email;
       const roles = Array.isArray(me.roles) ? me.roles : [];
       state.isPdadminPreviewMode =
@@ -315,14 +320,26 @@ async function bootTraineeApp() {
       localStorage.setItem("pdc_email", state.userEmail);
       localStorage.setItem("userEmail", state.userEmail);
       if (Array.isArray(me.roles)) localStorage.setItem("userRoles", JSON.stringify(me.roles));
-      initApp();
+      if (state.isPdadminPreviewMode) {
+        initApp();
+        return;
+      }
+      document.documentElement.classList.remove("auth-checking");
+      if (window.initUserMenu) window.initUserMenu(me);
+      await runGlobalAccessGate(me, {
+        portal: "trainee",
+        apiClient: traineeApi,
+        mountHostEl: document.getElementById("traineeOnboardingHost"),
+        hideWhileActiveEls: [document.getElementById("traineeShellNav"), document.getElementById("traineeMainCard"), document.getElementById("viewLogin")],
+        onReady: () => initApp()
+      });
       return;
     }
   } catch (_) {}
   localStorage.removeItem(PDC_TOKEN_KEY);
   localStorage.removeItem("pdc_email");
   window.location.replace(
-    "/?next=" + encodeURIComponent(window.location.pathname + window.location.search)
+    "/?next=" + encodeURIComponent(window.location.pathname + window.location.search + window.location.hash)
   );
 }
 
@@ -334,4 +351,5 @@ if (document.readyState === "complete") {
 
 sendAccessLog({ page: "trainee", scope: "trainee", emailKeys: ["pdc_email"] });
 initVersionGuard();
+initPolicyPortalHooks({ apiClient: traineeApi, getPolicyConsent: () => latestAuthMe?.policyConsent || null });
 initScrollReveal();
