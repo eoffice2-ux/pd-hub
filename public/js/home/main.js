@@ -126,7 +126,7 @@ async function hydrateHubSession({ forceRefresh = false } = {}) {
         portal: "hub",
         apiClient: homeApi,
         mountHostEl: $("hubOnboardingSection"),
-        hideWhileActiveEls: [$("hubAuthSection"), $("hubPortalSection")],
+        hideWhileActiveEls: [$("hubLandingRow"), $("hubAuthSection"), $("hubPortalSection")],
         onReady: () => {
           const next = getNextParam();
           if (next && next !== "/" && next !== "/index.html") {

@@ -114,7 +114,7 @@ Implemented via `playwright-core` in `test-script/test-foundation-tier2.mjs`. In
 ### 2.6 Navigation & Auth-Reveal Contract (`dev-pt-09i-hotfix-2`)
 | # | Contract | Scope | Key Assertions |
 | :--- | :--- | :--- | :--- |
-| `C-NAV-NO-LOGIN-FLASH` | **No Login Flash & In-Place Switcher Nav** | All 5 portals + `portal-switcher.js` | 400ms delayed `/api/auth/me` & `/api/trainee/profile` never expose `#hubAuthSection`/`#viewLogin`/`#loginCard`; `#psProfileBtn`, `#psSecurityPinBtn`, `#psHistoryBtn`, and active-portal clicks trigger `0` full reloads on `/trainee/`; authenticated `/?next=` never flashes `#hubAuthSection`; unauthenticated `/` reveals `#hubAuthSection`. |
+| `C-NAV-NO-LOGIN-FLASH` | **No Login Flash, In-Place Switcher Nav & Home Onboarding Layout** | All 5 portals + `portal-switcher.js` | 400ms delayed `/api/auth/me` & `/api/trainee/profile` never expose `#hubAuthSection`/`#viewLogin`/`#loginCard`; `#psProfileBtn`, `#psSecurityPinBtn`, `#psHistoryBtn`, and active-portal clicks trigger `0` full reloads on `/trainee/`; authenticated `/?next=` never flashes `#hubAuthSection`; unauthenticated `/` reveals `#hubAuthSection`; Home `/` `gateMode === "onboarding"` hides `#hubLandingRow`, centers `#hubOnboardingSection` (`<=780px`, `delta<=4px`, `top<200` desktop / `<160` mobile, `0` overflow), and restores `#hubLandingRow` with `0` reload on Save. |
 
 ---
 

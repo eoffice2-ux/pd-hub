@@ -5258,6 +5258,143 @@ async function runPhase09iHotfix2Tier2(browser) {
     await page.goto(`${BASE_URL}/`, { waitUntil: "networkidle" });
     await page.waitForSelector("#hubAuthSection:not(.d-none)", { timeout: 10000 });
     assert.equal(await page.isVisible("#hubEmailInput"), true, "Unauthenticated / must show #hubEmailInput");
+
+    // 5. Home / onboarding 1-column centered layout (1280x800 & 375x812) + zero-reload restore
+    const onboardCtx1280 = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+    const oPage = await onboardCtx1280.newPage();
+    try {
+      await oPage.addInitScript(installLoginWatcher);
+      let savedOnboard = false;
+      await oPage.route("**/api/**", async (route) => {
+        const u = new URL(route.request().url());
+        if (u.pathname === "/api/auth/me") {
+          return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({
+            authenticated: true,
+            email: "uat.student.cit2601@eiu.edu.vn",
+            roles: ["trainee"],
+            canAccessAdmin: false,
+            gateMode: savedOnboard ? "ready" : "onboarding",
+            profileStatus: { isNew: !savedOnboard, isIncomplete: false, isStaffPreRegistered: !savedOnboard, needsProfileOnboarding: !savedOnboard, isServiceAccount: false },
+            policyConsent: { currentVersion: "v1.0", acceptedVersion: savedOnboard ? "v1.0" : "", acceptedAt: savedOnboard ? "2026-12-31T08:00:00Z" : null, required: !savedOnboard },
+            permissions: {}
+          }) });
+        }
+        if (u.pathname === "/api/profile" && route.request().method() === "GET") {
+          return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ success: true, data: {
+            email: "uat.student.cit2601@eiu.edu.vn", fullName: "", gender: "", phone: "", position: "Student",
+            organization: "Eastern International University", organizationId: "EIU", school: "", department: "",
+            traineeType: "Student", isNew: true, isStaffPreRegistered: true,
+            policyConsent: { currentVersion: "v1.0", acceptedVersion: "", required: true }
+          } }) });
+        }
+        if (u.pathname === "/api/profile" && route.request().method() === "POST") {
+          savedOnboard = true;
+          return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ success: true, data: { email: "uat.student.cit2601@eiu.edu.vn", fullName: "UAT Student" } }) });
+        }
+        if (u.pathname === "/api/trainee/schools") {
+          return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ success: true, data: [{ id: "T0002", name: "School of Computing and Information Technology", school_office_type: "School" }] }) });
+        }
+        if (u.pathname === "/api/trainee/programs") {
+          return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ success: true, data: [{ id: "P001", program_function: "Computer Science" }] }) });
+        }
+        if (u.pathname === "/api/policy/active") {
+          return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ success: true, data: { version: "v1.0", titleVi: "Chính sách", titleEn: "Policy", contentVi: "## 1. Mục", contentEn: "## 1. Sec", contactEmail: "engagement@eiu.edu.vn" } }) });
+        }
+        return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ success: true, data: [] }) });
+      });
+
+      await oPage.goto(`${BASE_URL}/`, { waitUntil: "networkidle" });
+      await oPage.waitForSelector("[data-onboarding-host] [data-profile-full-name]");
+      const dLayout = await oPage.evaluate(() => {
+        const row = document.getElementById("hubLandingRow");
+        const sec = document.getElementById("hubOnboardingSection");
+        const rowRect = row?.getBoundingClientRect();
+        const secRect = sec?.getBoundingClientRect();
+        const leftGap = secRect ? secRect.left : 0;
+        const rightGap = secRect ? window.innerWidth - secRect.right : 0;
+        return {
+          rowDisplay: row ? window.getComputedStyle(row).display : "missing",
+          rowH: rowRect ? rowRect.height : 0,
+          secW: secRect ? secRect.width : 0,
+          secTop: secRect ? secRect.top : 9999,
+          centerDelta: Math.abs(leftGap - rightGap),
+          scrollW: document.documentElement.scrollWidth,
+          clientW: document.documentElement.clientWidth,
+          loginEverVisible: window.__loginEverVisible
+        };
+      });
+      assert.ok(dLayout.rowDisplay === "none" || dLayout.rowH === 0, `Desktop / intro row must be hidden during onboarding (display=${dLayout.rowDisplay}, h=${dLayout.rowH})`);
+      assert.ok(dLayout.secW <= 780 && dLayout.centerDelta <= 4, `Desktop onboarding not centered (w=${dLayout.secW}, delta=${dLayout.centerDelta})`);
+      assert.ok(dLayout.secTop < 200, `Desktop onboarding starts too low (top=${dLayout.secTop})`);
+      assert.ok(dLayout.scrollW <= dLayout.clientW, `Desktop overflow: ${dLayout.scrollW} > ${dLayout.clientW}`);
+      assert.equal(dLayout.loginEverVisible, false, "Desktop onboarding flashed #hubAuthSection");
+
+      let onboardNavCount = 0;
+      oPage.on("request", (req) => { if (req.resourceType() === "document") onboardNavCount++; });
+      await oPage.fill("[data-profile-full-name]", "UAT Student");
+      await oPage.selectOption("[data-profile-gender]", "Male");
+      await oPage.selectOption("[data-profile-school]", "T0002");
+      await oPage.waitForSelector('[data-profile-program] option[value="P001"]', { state: "attached" });
+      await oPage.selectOption("[data-profile-program]", "P001");
+      await oPage.check("[data-profile-policy-check]");
+      await oPage.click("[data-profile-save]");
+      await oPage.waitForSelector("#hubPortalSection:not(.d-none)", { timeout: 10000 });
+      const postSave = await oPage.evaluate(() => ({
+        rowDisplay: window.getComputedStyle(document.getElementById("hubLandingRow")).display,
+        onboardHidden: document.getElementById("hubOnboardingSection").classList.contains("d-none"),
+        cards: document.querySelectorAll("#hubPortalGrid .portal-card").length
+      }));
+      assert.equal(onboardNavCount, 0, "Completing onboarding on / must NOT reload");
+      assert.notEqual(postSave.rowDisplay, "none", "#hubLandingRow must restore after onboarding save");
+      assert.equal(postSave.onboardHidden, true, "#hubOnboardingSection must hide after save");
+      assert.ok(postSave.cards >= 1, "Authorized portal card must render after onboarding save");
+    } finally {
+      await onboardCtx1280.close();
+    }
+
+    const onboardCtx375 = await browser.newContext({ viewport: { width: 375, height: 812 } });
+    const mPage = await onboardCtx375.newPage();
+    try {
+      await mPage.route("**/api/**", async (route) => {
+        const u = new URL(route.request().url());
+        if (u.pathname === "/api/auth/me") {
+          return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({
+            authenticated: true, email: "uat.student.cit2601@eiu.edu.vn", roles: ["trainee"], gateMode: "onboarding",
+            profileStatus: { isNew: true, isIncomplete: false, isStaffPreRegistered: true, needsProfileOnboarding: true, isServiceAccount: false },
+            policyConsent: { currentVersion: "v1.0", acceptedVersion: "", acceptedAt: null, required: true }, permissions: {}
+          }) });
+        }
+        if (u.pathname === "/api/profile") {
+          return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ success: true, data: {
+            email: "uat.student.cit2601@eiu.edu.vn", fullName: "", gender: "", phone: "", position: "Student",
+            organization: "Eastern International University", organizationId: "EIU", school: "", department: "",
+            traineeType: "Student", isNew: true, isStaffPreRegistered: true,
+            policyConsent: { currentVersion: "v1.0", acceptedVersion: "", required: true }
+          } }) });
+        }
+        if (u.pathname === "/api/trainee/schools") {
+          return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ success: true, data: [{ id: "T0002", name: "School of Computing and Information Technology", school_office_type: "School" }] }) });
+        }
+        return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ success: true, data: [] }) });
+      });
+      await mPage.goto(`${BASE_URL}/`, { waitUntil: "networkidle" });
+      await mPage.waitForSelector("[data-onboarding-host] [data-profile-full-name]");
+      const mLayout = await mPage.evaluate(() => {
+        const row = document.getElementById("hubLandingRow");
+        const sec = document.getElementById("hubOnboardingSection");
+        return {
+          rowDisplay: row ? window.getComputedStyle(row).display : "missing",
+          secTop: sec ? sec.getBoundingClientRect().top : 9999,
+          scrollW: document.documentElement.scrollWidth,
+          clientW: document.documentElement.clientWidth
+        };
+      });
+      assert.equal(mLayout.rowDisplay, "none", "Mobile / intro row must be hidden during onboarding");
+      assert.ok(mLayout.secTop < 160, `Mobile onboarding starts too low (top=${mLayout.secTop})`);
+      assert.ok(mLayout.scrollW <= mLayout.clientW, `Mobile overflow: ${mLayout.scrollW} > ${mLayout.clientW}`);
+    } finally {
+      await onboardCtx375.close();
+    }
   });
 
   return passed;

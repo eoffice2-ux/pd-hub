@@ -8,6 +8,16 @@
 .hub-shell {
   padding: 54px 0 48px;
 }
+.hub-onboarding-section {
+  width: 100%;
+  max-width: 780px;
+  margin: 0 auto;
+  grid-column: 1 / -1;
+}
+.hub-onboarding-section .pd-onboarding-host {
+  max-width: 100%;
+  padding-top: 0;
+}
 .hub-auth-card {
   width: 100%;
 }

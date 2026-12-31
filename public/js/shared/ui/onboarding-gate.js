@@ -138,6 +138,12 @@ export async function runGlobalAccessGate(
 
   // Case 1: Existing user with complete self-confirmed profile, only missing latest policy consent
   if (me.gateMode === "policy" && me.policyConsent?.required === true) {
+    const prevDisplay = hideWhileActiveEls.map((el) => ({
+      el,
+      hadHidden: el?.classList?.contains("hidden"),
+      hadDNone: el?.classList?.contains("d-none"),
+      prevInlineDisplay: el?.style?.display || ""
+    }));
     hideWhileActiveEls.forEach((el) => {
       if (!el) return;
       el.classList.add("hidden", "d-none");
@@ -148,6 +154,12 @@ export async function runGlobalAccessGate(
       portal,
       apiClient,
       onAccepted: () => {
+        prevDisplay.forEach(({ el, hadHidden, hadDNone, prevInlineDisplay }) => {
+          if (!el) return;
+          if (!hadHidden) el.classList.remove("hidden");
+          if (!hadDNone) el.classList.remove("d-none");
+          el.style.display = prevInlineDisplay;
+        });
         clearSessionCache();
         proceed(null);
       }
