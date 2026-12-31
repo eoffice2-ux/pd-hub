@@ -186,14 +186,6 @@ function switchView(id, _el, opts = {}) {
   applyTraineeView(id, opts);
 }
 
-document.addEventListener("pd:shell:navigate", (e) => {
-  if (e.detail?.view === "profile") {
-    e.preventDefault();
-    applyTraineeView("viewProfile", { skipHistory: false });
-    setTimeout(() => focusTraineeProfilePin(), 60);
-  }
-});
-
 function initApp() {
   const urlActionParams = new URLSearchParams(window.location.search);
   const deepAction = String(urlActionParams.get("action") || "").trim().toLowerCase();
@@ -231,6 +223,9 @@ function initApp() {
       } else if (VALID_TRAINEE_VIEWS.includes(deepView)) {
         state.targetView = "";
         applyTraineeView(VIEW_PARAM_TO_DOM[deepView], { skipHistory: true });
+        if (deepView === "profile" && urlActionParams.get("focus") === "pin") {
+          setTimeout(() => focusTraineeProfilePin(), 120);
+        }
       } else if (state.targetView && VALID_TRAINEE_VIEWS.includes(state.targetView)) {
         const nextView = state.targetView;
         state.targetView = "";
@@ -324,7 +319,6 @@ async function bootTraineeApp() {
         initApp();
         return;
       }
-      document.documentElement.classList.remove("auth-checking");
       if (window.initUserMenu) window.initUserMenu(me);
       await runGlobalAccessGate(me, {
         portal: "trainee",
@@ -335,7 +329,17 @@ async function bootTraineeApp() {
       });
       return;
     }
-  } catch (_) {}
+    if (urlParams.get("local_login") === "1" || me?.networkError) {
+      applyTraineeView("viewLogin", { skipHistory: true });
+      document.documentElement.classList.remove("auth-checking");
+      if (me?.networkError) showAlert(t("common.network_error"), t("common.error"));
+      return;
+    }
+  } catch (_) {
+    applyTraineeView("viewLogin", { skipHistory: true });
+    document.documentElement.classList.remove("auth-checking");
+    return;
+  }
   localStorage.removeItem(PDC_TOKEN_KEY);
   localStorage.removeItem("pdc_email");
   window.location.replace(
@@ -343,10 +347,10 @@ async function bootTraineeApp() {
   );
 }
 
-if (document.readyState === "complete") {
-  bootTraineeApp();
+if (document.readyState === "loading") {
+  document.addEventListener("DOMContentLoaded", bootTraineeApp, { once: true });
 } else {
-  window.addEventListener("load", bootTraineeApp, { once: true });
+  bootTraineeApp();
 }
 
 sendAccessLog({ page: "trainee", scope: "trainee", emailKeys: ["pdc_email"] });

@@ -846,17 +846,7 @@ async function runTraineeTier2(browser) {
       return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ success: true, data: [] }) });
     });
 
-    // Note: unauthenticated /trainee/ redirects to /?next=...; intercept redirect by loading /trainee/ after stubbing location.replace via init script
-    await page.route("**/js/trainee/main.js*", async (route) => {
-      const resp = await route.fetch();
-      let js = await resp.text();
-      js = js.replace(
-        "window.location.replace(",
-        'document.documentElement.classList.remove("auth-checking"); void ('
-      );
-      return route.fulfill({ response: resp, body: js });
-    });
-    await page.goto(`${BASE_URL}/trainee/`, { waitUntil: "networkidle" });
+    await page.goto(`${BASE_URL}/trainee/?local_login=1`, { waitUntil: "networkidle" });
     await page.fill("#emailInput", mockMe.email);
     await page.click('[data-action="login-step1"]');
     await page.waitForSelector('[data-action="show-pin-entry"]');
@@ -5113,6 +5103,166 @@ async function runPhase09iTier2(browser) {
   return passed;
 }
 
+async function runPhase09iHotfix2Tier2(browser) {
+  console.log(`\n=== Tier 2 Phase 09i-Hotfix-2 (${BASE_URL}) ===`);
+  let passed = 0;
+
+  async function runCase(name, opts, fn) {
+    const ctx = await browser.newContext(opts);
+    const page = await ctx.newPage();
+    try {
+      await fn(page);
+      passed++;
+      console.log(`✅ ${name}`);
+    } finally {
+      await ctx.close();
+    }
+  }
+
+  await runCase("C-NAV-NO-LOGIN-FLASH: 400ms delayed /api/auth/me & profile, 0 switcher reloads, /?next= & unauth login reveal", { viewport: { width: 1280, height: 800 } }, async (page) => {
+    const authedMe = {
+      authenticated: true,
+      email: "uat.student.cit2601@eiu.edu.vn",
+      roles: ["trainee", "client", "admin", "super_user"],
+      canAccessAdmin: true,
+      gateMode: "ready",
+      profileStatus: { isNew: false, isIncomplete: false, isStaffPreRegistered: false, needsProfileOnboarding: false, isServiceAccount: false },
+      policyConsent: { currentVersion: "v1.0", acceptedVersion: "v1.0", acceptedAt: "2026-12-31T01:00:00Z", required: false },
+      permissions: { classroom_view_export: true, assign_business_roles: true, classroom_checkin_reminder: true }
+    };
+    const mockProfile = {
+      email: authedMe.email,
+      fullName: "UAT Student",
+      gender: "Male",
+      phone: "",
+      position: "Student",
+      organization: "Eastern International University",
+      organizationId: "EIU",
+      school: "CIT",
+      department: "CS",
+      traineeType: "Student",
+      isNew: false
+    };
+
+    const installLoginWatcher = () => {
+      window.__loginEverVisible = false;
+      window.__loginVisibleReason = "";
+      const check = () => {
+        for (const id of ["hubAuthSection", "viewLogin", "loginCard"]) {
+          const el = document.getElementById(id);
+          if (!el) continue;
+          const st = window.getComputedStyle(el);
+          const rect = el.getBoundingClientRect();
+          if (st.display !== "none" && st.visibility !== "hidden" && rect.height > 0) {
+            window.__loginEverVisible = true;
+            window.__loginVisibleReason = `${id} display=${st.display} h=${Math.round(rect.height)}`;
+          }
+        }
+      };
+      const obs = new MutationObserver(check);
+      obs.observe(document.documentElement, { childList: true, subtree: true, attributes: true, attributeFilter: ["class", "style", "hidden"] });
+      const tick = () => { check(); requestAnimationFrame(tick); };
+      requestAnimationFrame(tick);
+      document.addEventListener("DOMContentLoaded", check);
+    };
+    await page.addInitScript(installLoginWatcher);
+
+    // 1. Delayed /api/auth/me (400ms) + /api/trainee/profile (400ms) across all 5 portals
+    let isAuthed = true;
+    await page.route("**/api/**", async (route) => {
+      const u = new URL(route.request().url());
+      if (u.pathname === "/api/auth/me") {
+        await new Promise((r) => setTimeout(r, 400));
+        if (!isAuthed) return route.fulfill({ status: 401, contentType: "application/json", body: JSON.stringify({ authenticated: false }) });
+        return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(authedMe) });
+      }
+      if (u.pathname === "/api/trainee/profile") {
+        await new Promise((r) => setTimeout(r, 400));
+        return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ success: true, data: mockProfile }) });
+      }
+      if (u.pathname === "/api/profile") {
+        return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ success: true, data: mockProfile }) });
+      }
+      if (u.pathname === "/api/admin/status") {
+        return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ success: true, data: { checks: [], recentLogs: [] } }) });
+      }
+      if (u.pathname === "/api/report/report-data") {
+        return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ success: true, data: { sections: [], permissions: authedMe.permissions } }) });
+      }
+      return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ success: true, data: [] }) });
+    });
+
+    for (const [portalPath, readySel] of [
+      ["/", "#hubPortalSection:not(.d-none)"],
+      ["/trainee/", "#viewCatalog.active"],
+      ["/client/", "#viewTrainees.active"],
+      ["/report", "#reportApp:not(.hidden)"],
+      ["/admin/", "#adminApp:not(.hidden)"]
+    ]) {
+      await page.goto(`${BASE_URL}${portalPath}`, { waitUntil: "networkidle" });
+      await page.waitForSelector(readySel, { timeout: 10000 });
+      const res = await page.evaluate(() => ({
+        everVisible: window.__loginEverVisible,
+        reason: window.__loginVisibleReason,
+        checkingLeft: document.documentElement.classList.contains("auth-checking")
+      }));
+      assert.equal(res.everVisible, false, `${portalPath} flashed login screen: ${res.reason}`);
+      assert.equal(res.checkingLeft, false, `${portalPath} left html.auth-checking stuck`);
+    }
+
+    // 2. In-place portal-switcher.js navigation on /trainee/ (0 full reloads)
+    await page.goto(`${BASE_URL}/trainee/`, { waitUntil: "networkidle" });
+    await page.waitForSelector("#viewCatalog.active");
+    await page.evaluate(() => { window.__pdDocToken = "same-doc"; window.__loginEverVisible = false; });
+    let docNavCount = 0;
+    const onReq = (req) => { if (req.resourceType() === "document") docNavCount++; };
+    page.on("request", onReq);
+
+    await page.click("#portalSwitcherBtn");
+    await page.click("#psProfileBtn");
+    await page.waitForSelector("#viewProfile.active");
+
+    await page.click("#portalSwitcherBtn");
+    await page.click("#psSecurityPinBtn");
+    await page.waitForSelector("#viewProfile.active");
+
+    await page.click("#portalSwitcherBtn");
+    await page.click("#psHistoryBtn");
+    await page.waitForSelector("#viewHistory.active");
+
+    await page.click("#portalSwitcherBtn");
+    await page.click('a[data-ps-portal="trainee"]');
+    await page.waitForSelector("#viewCatalog.active");
+
+    page.off("request", onReq);
+    const swCheck = await page.evaluate(() => ({
+      token: window.__pdDocToken,
+      everVisible: window.__loginEverVisible
+    }));
+    assert.equal(docNavCount, 0, `Expected 0 full reloads on switcher clicks, got ${docNavCount}`);
+    assert.equal(swCheck.token, "same-doc", "Document reloaded unexpectedly during switcher clicks");
+    assert.equal(swCheck.everVisible, false, "Login screen flashed during in-place switcher nav");
+
+    // 3. Authenticated /?next=/trainee/?view=profile redirect must NOT flash #hubAuthSection
+    await page.goto(`${BASE_URL}/?next=${encodeURIComponent("/trainee/?view=profile")}`, { waitUntil: "networkidle" });
+    await page.waitForSelector("#viewProfile.active", { timeout: 10000 });
+    assert.ok(page.url().includes("/trainee/?view=profile"), `Expected redirect to /trainee/?view=profile, got ${page.url()}`);
+    const redirCheck = await page.evaluate(() => ({
+      everVisible: window.__loginEverVisible,
+      reason: window.__loginVisibleReason
+    }));
+    assert.equal(redirCheck.everVisible, false, `/?next= flashed login screen: ${redirCheck.reason}`);
+
+    // 4. Unauthenticated / must remove auth-checking and show #hubAuthSection
+    isAuthed = false;
+    await page.goto(`${BASE_URL}/`, { waitUntil: "networkidle" });
+    await page.waitForSelector("#hubAuthSection:not(.d-none)", { timeout: 10000 });
+    assert.equal(await page.isVisible("#hubEmailInput"), true, "Unauthenticated / must show #hubEmailInput");
+  });
+
+  return passed;
+}
+
 async function main() {
   const browser = await launchBrowser();
   try {
@@ -5136,7 +5286,8 @@ async function main() {
     const p09gPassed = await runPhase09gVersionGuardTier2(browser);
     const p09hPassed = await runPhase09hPdOrgsAndSpaSaveTier2(browser);
     const p09iPassed = await runPhase09iTier2(browser);
-    console.log(`\nTier 2 Result: ${homePassed + clientPassed + traineePassed + adminPassed + reportPassed + p08bPassed + p08cPassed + p08dPassed + p08ePassed + p09aPassed + p09bPassed + p09dPassed + p09ePassed + p09eHfPassed + p09eHf2Passed + p09eHf3Passed + p09fPassed + p09gPassed + p09hPassed + p09iPassed} passed, 0 failed (0 real DB writes).`);
+    const p09iHf2Passed = await runPhase09iHotfix2Tier2(browser);
+    console.log(`\nTier 2 Result: ${homePassed + clientPassed + traineePassed + adminPassed + reportPassed + p08bPassed + p08cPassed + p08dPassed + p08ePassed + p09aPassed + p09bPassed + p09dPassed + p09ePassed + p09eHfPassed + p09eHf2Passed + p09eHf3Passed + p09fPassed + p09gPassed + p09hPassed + p09iPassed + p09iHf2Passed} passed, 0 failed (0 real DB writes).`);
   } finally {
     await browser.close();
   }

@@ -52,59 +52,64 @@ export async function checkAutoLogin() {
     return;
   }
 
-  const me = await getSessionMe();
-  if (me?.authenticated && me.email) {
-    if (me.permissions?.classroom_view_export) {
-      const roles = Array.isArray(me.roles) ? me.roles : [];
-      localStorage.setItem(REPORT_EMAIL_KEY, me.email);
-      localStorage.setItem(
-        REPORT_ROLE_KEY,
-        roles.includes("super_user")
-          ? "super_user"
-          : roles.includes("admin")
-            ? "admin"
-            : roles.includes("pdadmin")
-              ? "pdadmin"
-              : "report_viewer"
+  try {
+    const me = await getSessionMe();
+    if (me?.authenticated && me.email) {
+      if (me.permissions?.classroom_view_export) {
+        const roles = Array.isArray(me.roles) ? me.roles : [];
+        localStorage.setItem(REPORT_EMAIL_KEY, me.email);
+        localStorage.setItem(
+          REPORT_ROLE_KEY,
+          roles.includes("super_user")
+            ? "super_user"
+            : roles.includes("admin")
+              ? "admin"
+              : roles.includes("pdadmin")
+                ? "pdadmin"
+                : "report_viewer"
+        );
+        localStorage.setItem("userEmail", me.email);
+        localStorage.setItem("userRoles", JSON.stringify(roles));
+        reportState.livePermissions = {
+          ...reportState.livePermissions,
+          ...(me.permissions || {})
+        };
+        reportState.latestAuthMe = me;
+        if (window.initUserMenu) window.initUserMenu(me);
+        await runGlobalAccessGate(me, {
+          portal: "report",
+          apiClient: reportApi,
+          mountHostEl: document.getElementById("reportOnboardingHost"),
+          hideWhileActiveEls: [document.getElementById("reportShellNav"), document.getElementById("reportApp"), document.getElementById("loginCard")],
+          onReady: async () => {
+            await reportState.callbacks.enterReportShell();
+          }
+        });
+        return;
+      }
+      showLoginMsg(
+        `Access Denied: Tài khoản (${me.email}) chưa được cấp quyền truy cập Classroom Management.`,
+        "bad"
       );
-      localStorage.setItem("userEmail", me.email);
-      localStorage.setItem("userRoles", JSON.stringify(roles));
-      reportState.livePermissions = {
-        ...reportState.livePermissions,
-        ...(me.permissions || {})
-      };
-      reportState.latestAuthMe = me;
+      showPane("loginCard");
       document.documentElement.classList.remove("auth-checking");
-      if (window.initUserMenu) window.initUserMenu(me);
-      await runGlobalAccessGate(me, {
-        portal: "report",
-        apiClient: reportApi,
-        mountHostEl: document.getElementById("reportOnboardingHost"),
-        hideWhileActiveEls: [document.getElementById("reportShellNav"), document.getElementById("reportApp"), document.getElementById("loginCard")],
-        onReady: async () => {
-          await reportState.callbacks.enterReportShell();
-        }
-      });
       return;
     }
-    showLoginMsg(
-      `Access Denied: Tài khoản (${me.email}) chưa được cấp quyền truy cập Classroom Management.`,
-      "bad"
-    );
-    document.documentElement.classList.remove("auth-checking");
-    showPane("loginCard");
-    return;
-  }
 
-  localStorage.removeItem(REPORT_TOKEN_KEY);
-  if (urlParams.get("local_login") === "1") {
-    document.documentElement.classList.remove("auth-checking");
+    localStorage.removeItem(REPORT_TOKEN_KEY);
+    if (urlParams.get("local_login") === "1" || me?.networkError) {
+      showPane("loginCard");
+      document.documentElement.classList.remove("auth-checking");
+      if (me?.networkError) showLoginMsg("Lỗi kết nối. Vui lòng thử lại.", "bad");
+      return;
+    }
+    window.location.replace(
+      "/?next=" + encodeURIComponent(window.location.pathname + window.location.search + window.location.hash)
+    );
+  } catch (_) {
     showPane("loginCard");
-    return;
+    document.documentElement.classList.remove("auth-checking");
   }
-  window.location.replace(
-    "/?next=" + encodeURIComponent(window.location.pathname + window.location.search + window.location.hash)
-  );
 }
 
 export async function sendOtp(btn) {

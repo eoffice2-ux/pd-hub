@@ -141,6 +141,7 @@ function onLoginSuccess() {
   } else {
     activateClientView(initialView);
   }
+  document.documentElement.classList.remove("auth-checking");
 }
 
 bindDataActions(document, {
@@ -226,7 +227,6 @@ async function bootClientApp() {
         localStorage.setItem("userRoles", JSON.stringify(roles));
         const emailInput = document.getElementById("emailInput");
         if (emailInput) emailInput.value = me.email;
-        document.documentElement.classList.remove("auth-checking");
         if (window.initUserMenu) window.initUserMenu(me);
         await runGlobalAccessGate(me, {
           portal: "client",
@@ -241,19 +241,29 @@ async function bootClientApp() {
         errBanner.innerHTML = '<i class="fas fa-exclamation-circle me-2"></i>Tài khoản chưa được cấp quyền truy cập Cổng Doanh nghiệp (Client Portal).';
         errBanner.classList.remove("d-none");
       }
-      document.documentElement.classList.remove("auth-checking");
       showPane("viewLogin");
+      document.documentElement.classList.remove("auth-checking");
       return;
     }
-  } catch (_) {}
+    if (urlParams.get("local_login") === "1" || me?.networkError) {
+      showPane("viewLogin");
+      document.documentElement.classList.remove("auth-checking");
+      if (me?.networkError) showAlert(t("common.network_error"), t("common.error"));
+      return;
+    }
+  } catch (_) {
+    showPane("viewLogin");
+    document.documentElement.classList.remove("auth-checking");
+    return;
+  }
 
   window.location.replace("/?next=" + encodeURIComponent(window.location.pathname + window.location.search + window.location.hash));
 }
 
-if (document.readyState === "complete") {
-  bootClientApp();
+if (document.readyState === "loading") {
+  document.addEventListener("DOMContentLoaded", bootClientApp, { once: true });
 } else {
-  window.addEventListener("load", bootClientApp, { once: true });
+  bootClientApp();
 }
 
 sendAccessLog({

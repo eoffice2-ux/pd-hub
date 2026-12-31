@@ -11,30 +11,38 @@ export async function getSessionMe({ forceRefresh = false } = {}) {
   if (!forceRefresh && inflightMePromise) return inflightMePromise;
 
   inflightMePromise = (async () => {
+    let headers = {};
     try {
-      let headers = {};
+      const token = localStorage.getItem("sessionToken") || localStorage.getItem("pdc_trainee_token") || "";
+      if (token) headers = { Authorization: `Bearer ${token}` };
+    } catch (_) {}
+
+    let lastNetworkErr = null;
+    for (let attempt = 0; attempt < 2; attempt++) {
       try {
-        const token = localStorage.getItem("sessionToken") || localStorage.getItem("pdc_trainee_token") || "";
-        if (token) headers = { Authorization: `Bearer ${token}` };
-      } catch (_) {}
-      const res = await fetch("/api/auth/me", {
-        credentials: "same-origin",
-        cache: "no-store",
-        headers
-      });
-      const data = await res.json().catch(() => ({}));
-      if (res.ok && data?.authenticated && data?.email) {
-        cachedMe = data;
+        const res = await fetch("/api/auth/me", {
+          credentials: "same-origin",
+          cache: "no-store",
+          headers
+        });
+        const data = await res.json().catch(() => ({}));
+        if (res.ok && data?.authenticated && data?.email) {
+          cachedMe = data;
+          return cachedMe;
+        }
+        cachedMe = { authenticated: false, email: "", roles: [], permissions: {} };
         return cachedMe;
+      } catch (err) {
+        lastNetworkErr = err;
+        if (attempt === 0) {
+          await new Promise((resolve) => setTimeout(resolve, 150));
+        }
       }
-      cachedMe = { authenticated: false, email: "", roles: [], permissions: {} };
-      return cachedMe;
-    } catch (_) {
-      return { authenticated: false, email: "", roles: [], permissions: {} };
-    } finally {
-      inflightMePromise = null;
     }
-  })();
+    return { authenticated: false, networkError: Boolean(lastNetworkErr), email: "", roles: [], permissions: {} };
+  })().finally(() => {
+    inflightMePromise = null;
+  });
 
   return inflightMePromise;
 }

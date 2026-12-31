@@ -203,6 +203,7 @@ function openAdmin() {
   initRoleComboboxes();
   refreshPendingOrgsBadge();
   showTab(initialView);
+  document.documentElement.classList.remove("auth-checking");
 }
 
 function showTab(name) {
@@ -395,7 +396,6 @@ async function boot() {
         localStorage.setItem("pdhub_admin_role", roles.includes("super_user") ? "super_user" : "admin");
         localStorage.setItem("userEmail", me.email);
         localStorage.setItem("userRoles", JSON.stringify(roles));
-        document.documentElement.classList.remove("auth-checking");
         if (window.initUserMenu) window.initUserMenu(me);
         await runGlobalAccessGate(me, {
           portal: "admin",
@@ -410,17 +410,22 @@ async function boot() {
         });
         return;
       }
-      document.documentElement.classList.remove("auth-checking");
       showLogin(`Access Denied: Tài khoản (${me.email}) chưa được cấp quyền Quản trị viên (Admin).`, "bad");
       return;
     }
-  } catch (_) {}
-
-  localStorage.removeItem(ADMIN_TOKEN_KEY);
-  if (urlParams.get("local_login") === "1" || urlParams.get("debug") === "1") {
+    if (urlParams.get("local_login") === "1" || urlParams.get("debug") === "1" || me?.networkError) {
+      document.getElementById("loginCard")?.classList.remove("hidden");
+      document.documentElement.classList.remove("auth-checking");
+      if (me?.networkError) showLogin(t("common.network_error"), "bad");
+      return;
+    }
+  } catch (_) {
+    document.getElementById("loginCard")?.classList.remove("hidden");
     document.documentElement.classList.remove("auth-checking");
     return;
   }
+
+  localStorage.removeItem(ADMIN_TOKEN_KEY);
   window.location.replace(
     "/?next=" + encodeURIComponent(window.location.pathname + window.location.search + window.location.hash)
   );

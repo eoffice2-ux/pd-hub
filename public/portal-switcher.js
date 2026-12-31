@@ -366,18 +366,19 @@ function renderUserMenu(authData) {
     const activePortalId = activePortal?.id || "";
     const { displayName, initials } = getDisplayNameAndInitials(email);
 
+    const PORTAL_DEFAULT_VIEW = { trainee: "catalog", client: "trainees", report: "classes", admin: "monitoring" };
     const navHtml = getAuthorizedNavPortals(effectiveAuth)
       .map((portal) => {
         const isActive = portal.id === activePortalId;
         const labelKey = portal.id === "client" ? resolveClientLabelKey(effectiveAuth) : portal.labelKey;
-        return `<li><a class="ps-item ${isActive ? "active" : ""}" href="${escapeHtml(portal.path)}"><i class="fas ${escapeHtml(portal.icon)}"></i><span>${escapeHtml(tr(labelKey, portal.id))}</span></a></li>`;
+        return `<li><a class="ps-item ${isActive ? "active" : ""}" data-ps-portal="${escapeHtml(portal.id)}" href="${escapeHtml(portal.path)}"><i class="fas ${escapeHtml(portal.icon)}"></i><span>${escapeHtml(tr(labelKey, portal.id))}</span></a></li>`;
       })
       .join("\n        ");
 
     const accountHtml = `
-      <li><a class="ps-item" href="/trainee/?view=profile"><i class="fas fa-id-card"></i><span>${escapeHtml(tr("switcher.profile", "Hồ sơ cá nhân"))}</span></a></li>
+      <li><button type="button" id="psProfileBtn" class="ps-item"><i class="fas fa-id-card"></i><span>${escapeHtml(tr("switcher.profile", "Hồ sơ cá nhân"))}</span></button></li>
       <li><button type="button" id="psSecurityPinBtn" class="ps-item"><i class="fas fa-key"></i><span>${escapeHtml(tr("switcher.security_pin", "Đổi mã PIN / Bảo mật"))}</span></button></li>
-      <li><a class="ps-item" href="/trainee/?view=history"><i class="fas fa-history"></i><span>${escapeHtml(tr("switcher.history", "Lịch sử học tập"))}</span></a></li>
+      <li><button type="button" id="psHistoryBtn" class="ps-item"><i class="fas fa-history"></i><span>${escapeHtml(tr("switcher.history", "Lịch sử học tập"))}</span></button></li>
       <li><button type="button" id="psPolicyBtn" class="ps-item"><i class="fas fa-file-contract"></i><span>${escapeHtml(tr("switcher.policy", "Điều khoản & Chính sách"))}</span></button></li>
       <li><button type="button" id="psLogoutBtn" class="ps-item ps-logout"><i class="fas fa-sign-out-alt"></i><span>${escapeHtml(tr("switcher.logout", "Đăng xuất"))}</span></button></li>
     `;
@@ -403,47 +404,56 @@ function renderUserMenu(authData) {
 
     const btn = wrapper.querySelector("#portalSwitcherBtn");
     const menu = wrapper.querySelector("#portalSwitcherMenu");
-    const logoutBtn = wrapper.querySelector("#psLogoutBtn");
-    const policyBtn = wrapper.querySelector("#psPolicyBtn");
-    const securityPinBtn = wrapper.querySelector("#psSecurityPinBtn");
-
-    policyBtn?.addEventListener("click", function () {
+    const closeMenu = () => {
       menu.classList.remove("show");
       btn.setAttribute("aria-expanded", "false");
-      window.dispatchEvent(new CustomEvent("pd:open-policy", {
-        detail: { policyConsent: lastAuthData?.policyConsent || null }
-      }));
-    });
-
-    securityPinBtn?.addEventListener("click", function () {
-      menu.classList.remove("show");
-      btn.setAttribute("aria-expanded", "false");
-      const navEvent = new CustomEvent("pd:shell:navigate", {
-        detail: { view: "profile", focusPin: true },
-        cancelable: true
-      });
-      if (!window.dispatchEvent(navEvent)) return;
-      const shellProfileBtn = document.querySelector('[data-shell-nav-id="profile"]');
-      if (shellProfileBtn) {
-        shellProfileBtn.click();
-        setTimeout(() => {
-          const pinInput = document.querySelector("[data-profile-pin-input], #changePinInput");
-          pinInput?.scrollIntoView?.({ behavior: "smooth", block: "center" });
-          pinInput?.focus();
-        }, 100);
-        return;
+    };
+    const dispatchShellView = (view, opts = {}) => {
+      if (!window.dispatchEvent(new CustomEvent("pd:shell:navigate", { detail: { view, ...opts }, cancelable: true }))) {
+        return true;
       }
-      window.location.href = "/trainee/?view=profile";
+      const fallbackSel = view === "profile" ? '[data-shell-nav-id="profile"]' : `[data-shell-nav-id="${view}"]`;
+      const fallbackBtn = document.querySelector(fallbackSel);
+      if (fallbackBtn) { fallbackBtn.click(); return true; }
+      return false;
+    };
+
+    wrapper.querySelectorAll("a[data-ps-portal]").forEach((link) => {
+      if (link.dataset.psPortal !== activePortalId) return;
+      link.addEventListener("click", (e) => {
+        e.preventDefault();
+        closeMenu();
+        const defView = PORTAL_DEFAULT_VIEW[activePortalId];
+        if (defView) dispatchShellView(defView);
+      });
     });
 
-    btn.addEventListener("click", function (e) {
+    wrapper.querySelector("#psPolicyBtn")?.addEventListener("click", () => {
+      closeMenu();
+      window.dispatchEvent(new CustomEvent("pd:open-policy", { detail: { policyConsent: lastAuthData?.policyConsent || null } }));
+    });
+    wrapper.querySelector("#psProfileBtn")?.addEventListener("click", () => {
+      closeMenu();
+      if (!dispatchShellView("profile")) window.location.href = "/trainee/?view=profile";
+    });
+    wrapper.querySelector("#psSecurityPinBtn")?.addEventListener("click", () => {
+      closeMenu();
+      if (!dispatchShellView("profile", { focusPin: true })) window.location.href = "/trainee/?view=profile&focus=pin";
+    });
+    wrapper.querySelector("#psHistoryBtn")?.addEventListener("click", () => {
+      closeMenu();
+      if (activePortalId === "trainee" && dispatchShellView("history")) return;
+      window.location.href = "/trainee/?view=history";
+    });
+
+    btn.addEventListener("click", (e) => {
       e.stopPropagation();
       const isOpen = menu.classList.contains("show");
       menu.classList.toggle("show");
       btn.setAttribute("aria-expanded", String(!isOpen));
     });
 
-    logoutBtn?.addEventListener("click", function () {
+    wrapper.querySelector("#psLogoutBtn")?.addEventListener("click", () => {
       if (window.clearMultiPortalSession) window.clearMultiPortalSession();
       window.location.replace("/");
     });

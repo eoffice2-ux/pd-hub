@@ -111,6 +111,11 @@ Implemented via `playwright-core` in `test-script/test-foundation-tier2.mjs`. In
 | R-11 | **Email View Audit Log** | `POST /api/report/log-email-view` | `{ sectionId, mappingId, action }` | Fire-and-forget once per reveal; assert JSON body & header. **400/401/403**: non-blocking. |
 | R-12 | **PIN Setup / Change** | `POST /api/auth/set-pin` | `{ pin: "1234" }` | **200**: closes setup modal / success. **400/401/409**: error message. |
 
+### 2.6 Navigation & Auth-Reveal Contract (`dev-pt-09i-hotfix-2`)
+| # | Contract | Scope | Key Assertions |
+| :--- | :--- | :--- | :--- |
+| `C-NAV-NO-LOGIN-FLASH` | **No Login Flash & In-Place Switcher Nav** | All 5 portals + `portal-switcher.js` | 400ms delayed `/api/auth/me` & `/api/trainee/profile` never expose `#hubAuthSection`/`#viewLogin`/`#loginCard`; `#psProfileBtn`, `#psSecurityPinBtn`, `#psHistoryBtn`, and active-portal clicks trigger `0` full reloads on `/trainee/`; authenticated `/?next=` never flashes `#hubAuthSection`; unauthenticated `/` reveals `#hubAuthSection`. |
+
 ---
 
 ## 3. Tier 3 — Live Preview Read-Only UI/UX Audit Checklist (`1440×900` & `375×812`)

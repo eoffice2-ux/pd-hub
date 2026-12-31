@@ -129,6 +129,10 @@ export function setReportSession(data) {
 }
 
 export function showLogin(text, cls) {
+  document.getElementById("adminShellNav")?.classList.add("hidden");
+  document.getElementById("adminApp")?.classList.add("hidden");
+  document.getElementById("loginCard")?.classList.remove("hidden");
+  document.documentElement.classList.remove("auth-checking");
   const el = document.getElementById("loginMessage");
   if (!el) return;
   el.className = "empty " + (cls || "");

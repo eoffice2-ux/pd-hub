@@ -208,6 +208,7 @@ function syncShellNav() {
 async function enterReportShell() {
   const initialView = mountReportShell();
   activateReportView(initialView);
+  document.documentElement.classList.remove("auth-checking");
   await loadReportData();
 }
 

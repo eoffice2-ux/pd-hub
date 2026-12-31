@@ -121,7 +121,6 @@ async function hydrateHubSession({ forceRefresh = false } = {}) {
           else localStorage.removeItem("pd_client_ctx");
         } catch (_) {}
       }
-      document.documentElement.classList.remove("auth-checking");
       if (window.initUserMenu) window.initUserMenu(json);
       await runGlobalAccessGate(json, {
         portal: "hub",

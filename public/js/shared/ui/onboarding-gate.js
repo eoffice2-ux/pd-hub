@@ -138,6 +138,11 @@ export async function runGlobalAccessGate(
 
   // Case 1: Existing user with complete self-confirmed profile, only missing latest policy consent
   if (me.gateMode === "policy" && me.policyConsent?.required === true) {
+    hideWhileActiveEls.forEach((el) => {
+      if (!el) return;
+      el.classList.add("hidden", "d-none");
+      el.style.display = "none";
+    });
     await openMandatoryPolicyConsentModal({
       me,
       portal,
@@ -147,6 +152,7 @@ export async function runGlobalAccessGate(
         proceed(null);
       }
     });
+    document.documentElement.classList.remove("auth-checking");
     return { gated: true, mode: "policy" };
   }
 
@@ -167,6 +173,7 @@ export async function runGlobalAccessGate(
 
     mountHostEl.classList.remove("hidden", "d-none");
     mountHostEl.innerHTML = `<section class="pd-onboarding-host" data-onboarding-host></section>`;
+    document.documentElement.classList.remove("auth-checking");
     const hostInner = mountHostEl.querySelector("[data-onboarding-host]");
 
     const onPopState = () => {
