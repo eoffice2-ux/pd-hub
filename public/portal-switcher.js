@@ -6,7 +6,8 @@
  * Zero top-level await — attaches window.* globals synchronously.
  */
 import { escapeHtml } from "/js/shared/dom.js";
-import { getAuthorizedNavPortals, getPortalByPath } from "/js/shared/portal-registry.js";
+import { getAuthorizedNavPortals, getAuthorizedWorkPortals, getPortalByPath } from "/js/shared/portal-registry.js";
+const PORTAL_DEFAULT_VIEW = { trainee: "catalog", client: "trainees", report: "classes", admin: "monitoring" };
 import { getSessionMe, clearSessionCache } from "/js/shared/auth-session.js";
 
 function getDisplayNameAndInitials(email) {
@@ -321,6 +322,15 @@ function bindGlobalCloseListeners() {
       btn.focus();
     }
   });
+
+  document.addEventListener("click", function (e) {
+    const logo = e.target.closest?.(".pd-oce-logo-link");
+    if (!logo || !lastAuthData?.authenticated || getAuthorizedWorkPortals(lastAuthData).length > 1) return;
+    const defView = PORTAL_DEFAULT_VIEW[getPortalByPath(window.location.pathname)?.id || ""];
+    if (!defView) return;
+    e.preventDefault();
+    window.dispatchEvent(new CustomEvent("pd:shell:navigate", { detail: { view: defView }, cancelable: true }));
+  });
 }
 
 function resolveClientLabelKey(effectiveAuth) {
@@ -366,8 +376,9 @@ function renderUserMenu(authData) {
     const activePortalId = activePortal?.id || "";
     const { displayName, initials } = getDisplayNameAndInitials(email);
 
-    const PORTAL_DEFAULT_VIEW = { trainee: "catalog", client: "trainees", report: "classes", admin: "monitoring" };
+    const isSinglePortal = getAuthorizedWorkPortals(effectiveAuth).length <= 1;
     const navHtml = getAuthorizedNavPortals(effectiveAuth)
+      .filter((portal) => !(isSinglePortal && portal.id === "home"))
       .map((portal) => {
         const isActive = portal.id === activePortalId;
         const labelKey = portal.id === "client" ? resolveClientLabelKey(effectiveAuth) : portal.labelKey;

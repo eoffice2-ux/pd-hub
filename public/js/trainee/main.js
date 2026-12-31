@@ -4,6 +4,7 @@
  */
 
 import { getSessionMe } from "/js/shared/auth-session.js";
+import { getAuthorizedWorkPortals } from "/js/shared/portal-registry.js";
 import { sendAccessLog } from "/js/shared/access-log.js";
 import { t, applyI18n, onLangChange } from "/js/shared/i18n.js";
 import "/js/shared/i18n-trainee.js";
@@ -139,6 +140,7 @@ function mountTraineeShell() {
     shellNavHandle = renderPortalNav(navEl, {
       items: getTraineeNavItems(),
       activeId: currentTraineeParam,
+      hideHome: getAuthorizedWorkPortals(latestAuthMe).length <= 1,
       onNavigate: (itemId) => {
         if (state.cachedProfile?.isNew && itemId !== "profile") return;
         const domId = VIEW_PARAM_TO_DOM[itemId] || "viewCatalog";

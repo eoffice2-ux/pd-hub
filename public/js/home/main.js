@@ -1,7 +1,7 @@
 import { initScrollReveal } from "/js/shared/scroll-reveal.js";
 import { sendAccessLog } from "/js/shared/access-log.js";
 import { t, applyI18n, onLangChange } from "/js/shared/i18n.js";
-import { getAuthorizedHomeCards } from "/js/shared/portal-registry.js";
+import { getAuthorizedHomeCards, getAuthorizedWorkPortals } from "/js/shared/portal-registry.js";
 import { getSessionMe, clearSessionCache } from "/js/shared/auth-session.js";
 import { createApiClient } from "/js/shared/api-client.js";
 import { initVersionGuard } from "/js/shared/version-guard.js";
@@ -52,6 +52,14 @@ function getNextParam() {
   return sanitizeNextPath(params.get("next") || "");
 }
 
+function resolvePostReadyRedirect(me) {
+  const next = getNextParam();
+  if (next && next !== "/" && next !== "/index.html") return next;
+  const workPortals = getAuthorizedWorkPortals(me);
+  if (workPortals.length === 1) return workPortals[0].path;
+  return "";
+}
+
 function renderAuthorizedPortals(me) {
   lastAuthMe = me;
   document.documentElement.classList.remove("auth-checking");
@@ -64,6 +72,11 @@ function renderAuthorizedPortals(me) {
 
   const grid = $("hubPortalGrid");
   if (!grid) return;
+
+  if (getAuthorizedWorkPortals(me).length === 0) {
+    grid.innerHTML = `<div class="alert alert-warning mb-0 small" role="alert" data-home-no-portal-access>${t("home.no_portal_access")}</div>`;
+    return;
+  }
 
   const cards = getAuthorizedHomeCards(me).map((portal) => {
     let titleKey = portal.cardTitleKey || portal.labelKey;
@@ -127,10 +140,12 @@ async function hydrateHubSession({ forceRefresh = false } = {}) {
         apiClient: homeApi,
         mountHostEl: $("hubOnboardingSection"),
         hideWhileActiveEls: [$("hubLandingRow"), $("hubAuthSection"), $("hubPortalSection")],
+        shouldRestoreOnReady: () => !resolvePostReadyRedirect(json),
         onReady: () => {
-          const next = getNextParam();
-          if (next && next !== "/" && next !== "/index.html") {
-            window.location.replace(next);
+          const redirectTarget = resolvePostReadyRedirect(json);
+          if (redirectTarget) {
+            document.documentElement.classList.add("auth-checking");
+            window.location.replace(redirectTarget);
             return;
           }
           renderAuthorizedPortals(json);

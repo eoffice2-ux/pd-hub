@@ -130,11 +130,12 @@ function renderNavItemHtml(item, activeId) {
  */
 export function renderPortalNav(
   containerEl,
-  { items = [], activeId = "", onNavigate = null, ariaLabel = "", navId = "" } = {}
+  { items = [], activeId = "", onNavigate = null, ariaLabel = "", navId = "", hideHome = false } = {}
 ) {
   if (!containerEl) return null;
 
-  const normalized = normalizePortalNavItems(items);
+  const baseNormalized = normalizePortalNavItems(items);
+  const normalized = hideHome ? baseNormalized.filter((it) => it.id !== "home") : baseNormalized;
   let currentActiveId = activeId || normalized[0]?.id || "";
   const navAria = ariaLabel || t("shell.nav_aria");
   const navIdAttr = navId ? ` id="${escapeHtml(navId)}"` : "";

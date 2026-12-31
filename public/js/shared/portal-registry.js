@@ -40,7 +40,7 @@ export const PORTAL_REGISTRY = Object.freeze([
     iconClass: "icon-trainee",
     accent: "var(--status-info-fg)",
     card: true,
-    access: () => true
+    access: (me) => !Array.isArray(me?.roles) || me.roles.length > 0
   }),
   Object.freeze({
     id: "client",
@@ -103,6 +103,10 @@ export function canAccessPortal(portal, me) {
 
 export function getAuthorizedNavPortals(me) {
   return PORTAL_REGISTRY.filter((p) => canAccessPortal(p, me));
+}
+
+export function getAuthorizedWorkPortals(me) {
+  return PORTAL_REGISTRY.filter((p) => p.id !== "home" && canAccessPortal(p, me));
 }
 
 export function getAuthorizedHomeCards(me) {

@@ -109,7 +109,7 @@ async function runHomeTier2(browser) {
       const url = new URL(route.request().url());
       if (url.pathname === "/api/auth/me") {
         if (!authed) return route.fulfill({ status: 401, contentType: "application/json", body: JSON.stringify({ authenticated: false }) });
-        return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ authenticated: true, email: "pin@eiu.edu.vn", roles: ["trainee"], permissions: {} }) });
+        return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ authenticated: true, email: "pin@eiu.edu.vn", roles: ["trainee", "client"], permissions: {} }) });
       }
       if (url.pathname === "/api/auth/access-type") {
         return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ success: true, data: { exists: true, hasPin: true } }) });
@@ -123,7 +123,7 @@ async function runHomeTier2(browser) {
         if (pinMode === "err_401") return route.fulfill({ status: 401, contentType: "application/json", body: JSON.stringify({ success: false, error: "MOCK_PIN_401" }) });
         if (pinMode === "err_409") return route.fulfill({ status: 409, contentType: "application/json", body: JSON.stringify({ success: false, error: "MOCK_PIN_409" }) });
         authed = true;
-        return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ success: true, data: { ok: true, email: "pin@eiu.edu.vn", roles: ["trainee"], token: "mock-tok" } }) });
+        return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ success: true, data: { ok: true, email: "pin@eiu.edu.vn", roles: ["trainee", "client"], token: "mock-tok" } }) });
       }
       return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ success: true }) });
     });
@@ -162,7 +162,7 @@ async function runHomeTier2(browser) {
       const url = new URL(route.request().url());
       if (url.pathname === "/api/auth/me") {
         if (!authed) return route.fulfill({ status: 401, contentType: "application/json", body: JSON.stringify({ authenticated: false }) });
-        return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ authenticated: true, email: "otp@eiu.edu.vn", roles: ["trainee"], permissions: {} }) });
+        return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ authenticated: true, email: "otp@eiu.edu.vn", roles: ["trainee", "client"], permissions: {} }) });
       }
       if (url.pathname === "/api/auth/access-type") {
         return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ success: true, data: { exists: true, hasPin: false } }) });
@@ -178,7 +178,7 @@ async function runHomeTier2(browser) {
         if (verifyMode === 401) return route.fulfill({ status: 401, contentType: "application/json", body: JSON.stringify({ success: false, error: "MOCK_VERIFY_401" }) });
         if (verifyMode === 409) return route.fulfill({ status: 409, contentType: "application/json", body: JSON.stringify({ success: false, error: "MOCK_VERIFY_409" }) });
         authed = true;
-        return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ success: true, data: { email: "otp@eiu.edu.vn", roles: ["trainee"], token: "mock-otp-tok" } }) });
+        return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ success: true, data: { email: "otp@eiu.edu.vn", roles: ["trainee", "client"], token: "mock-otp-tok" } }) });
       }
       return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ success: true }) });
     });
@@ -3558,7 +3558,7 @@ async function runPhase09eTier2(browser) {
 
   // 09e-3: /trainee/ 3-Tier Shell, 5-item order, UnifiedProfileView EIU slot & pure VI/EN
   await runCase("09e-3: /trainee/ 3-Tier Shell, UnifiedProfileView EIU slot & ?view= F5", { viewport: { width: 375, height: 812 } }, async (page) => {
-    const trMe = { authenticated: true, email: "staff.09e@eiu.edu.vn", roles: ["trainee"] };
+    const trMe = { authenticated: true, email: "staff.09e@eiu.edu.vn", roles: ["trainee", "client"] };
     await page.route("**/api/**", async (route) => {
       const u = new URL(route.request().url());
       if (u.pathname === "/api/auth/me") return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(trMe) });
@@ -5291,6 +5291,13 @@ async function runPhase09iHotfix2Tier2(browser) {
           savedOnboard = true;
           return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ success: true, data: { email: "uat.student.cit2601@eiu.edu.vn", fullName: "UAT Student" } }) });
         }
+        if (u.pathname === "/api/trainee/profile") {
+          return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ success: true, data: {
+            email: "uat.student.cit2601@eiu.edu.vn", fullName: "UAT Student", gender: "Male", phone: "", position: "Student",
+            organization: "Eastern International University", organizationId: "EIU", school: "T0002", department: "P001",
+            traineeType: "Student", isNew: false
+          } }) });
+        }
         if (u.pathname === "/api/trainee/schools") {
           return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ success: true, data: [{ id: "T0002", name: "School of Computing and Information Technology", school_office_type: "School" }] }) });
         }
@@ -5338,16 +5345,9 @@ async function runPhase09iHotfix2Tier2(browser) {
       await oPage.selectOption("[data-profile-program]", "P001");
       await oPage.check("[data-profile-policy-check]");
       await oPage.click("[data-profile-save]");
-      await oPage.waitForSelector("#hubPortalSection:not(.d-none)", { timeout: 10000 });
-      const postSave = await oPage.evaluate(() => ({
-        rowDisplay: window.getComputedStyle(document.getElementById("hubLandingRow")).display,
-        onboardHidden: document.getElementById("hubOnboardingSection").classList.contains("d-none"),
-        cards: document.querySelectorAll("#hubPortalGrid .portal-card").length
-      }));
-      assert.equal(onboardNavCount, 0, "Completing onboarding on / must NOT reload");
-      assert.notEqual(postSave.rowDisplay, "none", "#hubLandingRow must restore after onboarding save");
-      assert.equal(postSave.onboardHidden, true, "#hubOnboardingSection must hide after save");
-      assert.ok(postSave.cards >= 1, "Authorized portal card must render after onboarding save");
+      await oPage.waitForSelector("#viewCatalog.active", { timeout: 10000 });
+      assert.ok(oPage.url().includes("/trainee/"), `1-portal onboarding save must redirect to /trainee/, got ${oPage.url()}`);
+      assert.equal(await oPage.evaluate(() => window.__loginEverVisible), false, "Post-onboarding redirect flashed login screen");
     } finally {
       await onboardCtx1280.close();
     }
@@ -5400,6 +5400,120 @@ async function runPhase09iHotfix2Tier2(browser) {
   return passed;
 }
 
+async function runPhase09iHotfix3Tier2(browser) {
+  console.log(`\n=== Tier 2 Phase 09i-Hotfix-3 (${BASE_URL}) ===`);
+  let passed = 0;
+
+  async function runCase(name, opts, fn) {
+    const ctx = await browser.newContext(opts);
+    const page = await ctx.newPage();
+    try {
+      await fn(page);
+      passed++;
+      console.log(`✅ ${name}`);
+    } finally {
+      await ctx.close();
+    }
+  }
+
+  await runCase("C-SINGLE-PORTAL-REDIRECT: 1-portal auto-redirect, hideHome/logo in-place, ?next= priority, multi-portal & 0-portal fallback", { viewport: { width: 1280, height: 800 } }, async (page) => {
+    const watchInit = () => {
+      window.__sawLoginOrCards = false;
+      const check = () => {
+        for (const id of ["hubAuthSection", "hubPortalSection", "viewLogin"]) {
+          const el = document.getElementById(id);
+          if (!el) continue;
+          const st = window.getComputedStyle(el);
+          if (st.display !== "none" && st.visibility !== "hidden" && el.getBoundingClientRect().height > 0) {
+            window.__sawLoginOrCards = true;
+          }
+        }
+      };
+      new MutationObserver(check).observe(document.documentElement, { childList: true, subtree: true, attributes: true, attributeFilter: ["class", "style", "hidden"] });
+      document.addEventListener("DOMContentLoaded", check);
+    };
+    await page.addInitScript(watchInit);
+
+    const traineeProfile = {
+      email: "solo@eiu.edu.vn", fullName: "Solo Student", gender: "Male", phone: "", position: "Student",
+      organization: "Eastern International University", organizationId: "EIU", school: "T0002", department: "P001",
+      traineeType: "Student", isNew: false
+    };
+    let activeRoles = ["trainee"];
+    await page.route("**/api/**", async (route) => {
+      const u = new URL(route.request().url());
+      if (u.pathname === "/api/auth/me") {
+        await new Promise((r) => setTimeout(r, 150));
+        return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({
+          authenticated: true, email: "solo@eiu.edu.vn", roles: activeRoles, canAccessAdmin: false,
+          gateMode: "ready", policyConsent: { currentVersion: "v1.0", acceptedVersion: "v1.0", required: false }, permissions: {}
+        }) });
+      }
+      if (u.pathname === "/api/trainee/profile" || u.pathname === "/api/profile") {
+        return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ success: true, data: traineeProfile }) });
+      }
+      return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ success: true, data: [] }) });
+    });
+
+    // 1. 1-portal ready on / -> auto-redirect to /trainee/, 0 login/cards flash, hideHome in dropdown & shell nav, logo in-place
+    await page.goto(`${BASE_URL}/`, { waitUntil: "networkidle" });
+    await page.waitForSelector("#viewCatalog.active", { timeout: 10000 });
+    assert.ok(page.url().includes("/trainee/"), `Expected /trainee/, got ${page.url()}`);
+    assert.equal(await page.evaluate(() => window.__sawLoginOrCards), false, "1-portal / redirect flashed login or cards");
+
+    const soloNav = await page.evaluate(() => [...document.querySelectorAll("#traineeShellNav .pd-shell-nav-item")].map((el) => el.getAttribute("data-shell-nav-id")));
+    assert.deepEqual(soloNav, ["catalog", "active", "history", "profile"], `1-portal shell nav must hide home: ${JSON.stringify(soloNav)}`);
+
+    await page.click("#portalSwitcherBtn");
+    await page.waitForSelector("#portalSwitcherMenu.show");
+    assert.equal(await page.locator('#portalSwitcherMenu a[data-ps-portal="home"]').count(), 0, "1-portal dropdown must hide Trang chủ");
+    await page.click("#psProfileBtn");
+    await page.waitForSelector("#viewProfile.active");
+
+    let logoReloads = 0;
+    const onReq = (req) => { if (req.resourceType() === "document") logoReloads++; };
+    page.on("request", onReq);
+    await page.click(".pd-oce-logo-link");
+    await page.waitForSelector("#viewCatalog.active");
+    page.off("request", onReq);
+    assert.equal(logoReloads, 0, "1-portal logo click must navigate in-place without bouncing through /");
+
+    // 2. 1-portal with ?next=/trainee/?view=history prioritizes ?next=
+    await page.goto(`${BASE_URL}/?next=${encodeURIComponent("/trainee/?view=history")}`, { waitUntil: "networkidle" });
+    await page.waitForSelector("#viewHistory.active", { timeout: 10000 });
+    assert.ok(page.url().includes("/trainee/?view=history"), `Expected ?next= destination, got ${page.url()}`);
+
+    // 3. Multi-portal stays on / and keeps Trang chủ in dropdown & /trainee/ shell nav
+    activeRoles = ["trainee", "client"];
+    await page.goto(`${BASE_URL}/`, { waitUntil: "networkidle" });
+    await page.waitForSelector("#hubPortalSection:not(.d-none)", { timeout: 10000 });
+    assert.ok((await page.locator("#hubPortalGrid .portal-card").count()) >= 2, "Multi-portal must show >=2 cards on /");
+    await page.click("#portalSwitcherBtn");
+    await page.waitForSelector("#portalSwitcherMenu.show");
+    assert.equal(await page.locator('#portalSwitcherMenu a[data-ps-portal="home"]').count(), 1, "Multi-portal dropdown must keep Trang chủ");
+
+    await page.goto(`${BASE_URL}/trainee/`, { waitUntil: "networkidle" });
+    await page.waitForSelector("#viewCatalog.active");
+    const multiNav = await page.evaluate(() => [...document.querySelectorAll("#traineeShellNav .pd-shell-nav-item")].map((el) => el.getAttribute("data-shell-nav-id")));
+    assert.deepEqual(multiNav, ["home", "catalog", "active", "history", "profile"], `Multi-portal shell nav must keep home: ${JSON.stringify(multiNav)}`);
+
+    // 4. 0-portal fallback stays on /, removes auth-checking, shows safe pure VI/EN notice & keeps logout dropdown
+    activeRoles = [];
+    await page.goto(`${BASE_URL}/`, { waitUntil: "networkidle" });
+    await page.waitForSelector("[data-home-no-portal-access]", { timeout: 10000 });
+    const zeroState = await page.evaluate(() => ({
+      checkingLeft: document.documentElement.classList.contains("auth-checking"),
+      noticeText: document.querySelector("[data-home-no-portal-access]")?.textContent || "",
+      hasSwitcher: Boolean(document.getElementById("portalSwitcherBtn"))
+    }));
+    assert.equal(zeroState.checkingLeft, false, "0-portal fallback must remove auth-checking");
+    assert.ok(zeroState.noticeText.includes("OCE") && !zeroState.noticeText.includes(" / "), `Bad 0-portal notice: ${zeroState.noticeText}`);
+    assert.equal(zeroState.hasSwitcher, true, "0-portal fallback must retain dropdown for logout");
+  });
+
+  return passed;
+}
+
 async function main() {
   const browser = await launchBrowser();
   try {
@@ -5424,7 +5538,8 @@ async function main() {
     const p09hPassed = await runPhase09hPdOrgsAndSpaSaveTier2(browser);
     const p09iPassed = await runPhase09iTier2(browser);
     const p09iHf2Passed = await runPhase09iHotfix2Tier2(browser);
-    console.log(`\nTier 2 Result: ${homePassed + clientPassed + traineePassed + adminPassed + reportPassed + p08bPassed + p08cPassed + p08dPassed + p08ePassed + p09aPassed + p09bPassed + p09dPassed + p09ePassed + p09eHfPassed + p09eHf2Passed + p09eHf3Passed + p09fPassed + p09gPassed + p09hPassed + p09iPassed + p09iHf2Passed} passed, 0 failed (0 real DB writes).`);
+    const p09iHf3Passed = await runPhase09iHotfix3Tier2(browser);
+    console.log(`\nTier 2 Result: ${homePassed + clientPassed + traineePassed + adminPassed + reportPassed + p08bPassed + p08cPassed + p08dPassed + p08ePassed + p09aPassed + p09bPassed + p09dPassed + p09ePassed + p09eHfPassed + p09eHf2Passed + p09eHf3Passed + p09fPassed + p09gPassed + p09hPassed + p09iPassed + p09iHf2Passed + p09iHf3Passed} passed, 0 failed (0 real DB writes).`);
   } finally {
     await browser.close();
   }

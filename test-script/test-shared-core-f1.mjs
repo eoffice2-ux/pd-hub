@@ -14,7 +14,8 @@ import {
 } from "../public/js/shared/date-format.js";
 import {
   PORTAL_REGISTRY as FE_REG,
-  canAccessPortal
+  canAccessPortal,
+  getAuthorizedWorkPortals
 } from "../public/js/shared/portal-registry.js";
 import {
   PORTAL_REGISTRY as BE_REG,
@@ -89,6 +90,12 @@ await test("portal-registry: 1:1 frontend/backend parity & access rules", () => 
   assert.equal(canRoleAccessPortal("report", { roles: ["trainee"], permissions: {} }), false);
   assert.equal(canRoleAccessPortal("report", { roles: ["trainee"], permissions: { classroom_view_export: true } }), true);
   assert.equal(canRoleAccessPortal("client", { roles: ["client"] }), true);
+
+  assert.deepEqual(getAuthorizedWorkPortals({ roles: ["trainee"] }).map((p) => p.id), ["trainee"]);
+  assert.deepEqual(getAuthorizedWorkPortals({ roles: ["trainee", "client"] }).map((p) => p.id), ["trainee", "client"]);
+  const adminWorks = getAuthorizedWorkPortals({ roles: ["admin"] }).map((p) => p.id);
+  assert.ok(adminWorks.includes("admin") && adminWorks.length >= 2);
+  assert.deepEqual(getAuthorizedWorkPortals({ roles: [] }).map((p) => p.id), []);
 });
 
 // 3. http/response.js

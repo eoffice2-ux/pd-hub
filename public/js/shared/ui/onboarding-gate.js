@@ -124,6 +124,7 @@ export async function runGlobalAccessGate(
     apiClient = createApiClient(),
     mountHostEl = null,
     hideWhileActiveEls = [],
+    shouldRestoreOnReady = null,
     onReady = null
   } = {}
 ) {
@@ -154,12 +155,17 @@ export async function runGlobalAccessGate(
       portal,
       apiClient,
       onAccepted: () => {
-        prevDisplay.forEach(({ el, hadHidden, hadDNone, prevInlineDisplay }) => {
-          if (!el) return;
-          if (!hadHidden) el.classList.remove("hidden");
-          if (!hadDNone) el.classList.remove("d-none");
-          el.style.display = prevInlineDisplay;
-        });
+        const restore = typeof shouldRestoreOnReady === "function" ? shouldRestoreOnReady() !== false : true;
+        if (restore) {
+          prevDisplay.forEach(({ el, hadHidden, hadDNone, prevInlineDisplay }) => {
+            if (!el) return;
+            if (!hadHidden) el.classList.remove("hidden");
+            if (!hadDNone) el.classList.remove("d-none");
+            el.style.display = prevInlineDisplay;
+          });
+        } else {
+          document.documentElement.classList.add("auth-checking");
+        }
         clearSessionCache();
         proceed(null);
       }
@@ -228,12 +234,17 @@ export async function runGlobalAccessGate(
         handle?.destroy?.();
         mountHostEl.innerHTML = "";
         mountHostEl.classList.add("hidden", "d-none");
-        prevDisplay.forEach(({ el, hadHidden, hadDNone, prevInlineDisplay }) => {
-          if (!el) return;
-          if (!hadHidden) el.classList.remove("hidden");
-          if (!hadDNone) el.classList.remove("d-none");
-          el.style.display = prevInlineDisplay;
-        });
+        const restore = typeof shouldRestoreOnReady === "function" ? shouldRestoreOnReady() !== false : true;
+        if (restore) {
+          prevDisplay.forEach(({ el, hadHidden, hadDNone, prevInlineDisplay }) => {
+            if (!el) return;
+            if (!hadHidden) el.classList.remove("hidden");
+            if (!hadDNone) el.classList.remove("d-none");
+            el.style.display = prevInlineDisplay;
+          });
+        } else {
+          document.documentElement.classList.add("auth-checking");
+        }
         clearSessionCache();
         me.gateMode = "ready";
         if (me.profileStatus) me.profileStatus.needsProfileOnboarding = false;
