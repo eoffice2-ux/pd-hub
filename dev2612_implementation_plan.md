@@ -3,7 +3,7 @@
 > **Codebase:** `3. Cloudflare PDHub/step 44 - Production Stable`  
 > **Base Commit:** `main` @ `9013f37` (`origin/main`) — **unmodified / isolated Production baseline**.  
 > **Scope:** Harmonize all 5 existing portals (`/`, `/trainee/`, `/client/`, `/report/`, `/admin/`) onto Layer 1 Shared Core **with vertical internal modularization** **BEFORE** building `/pd/`.  
-> **Status:** **Waves 0–7, Phase 8 (`08a`–`08e`) & Phase 9 (`09a`–`09i`) COMPLETE & VERIFIED** — Awaiting manual UAT on Preview (`https://dev.pd-onestop.pages.dev`) before promoting `dev/foundation` to Production (`main == 9013f37` untouched).  
+> **Status:** **Waves 0–7, Phase 8 (`08a`–`08e`) & Phase 9 (`09a`–`09i-hotfix`) COMPLETE & VERIFIED** — Awaiting manual UAT on Preview (`https://dev.pd-onestop.pages.dev`) before promoting `dev/foundation` to Production (`main == 9013f37` untouched).  
 > **Companions:** [`docs/PORTAL_FEATURE_TEST_SPEC.md`](./docs/PORTAL_FEATURE_TEST_SPEC.md) | [`docs/DEV_CHECKPOINTS.md`](./docs/DEV_CHECKPOINTS.md) | [`docs/ARCHITECTURE_BOUNDARIES.md`](./docs/ARCHITECTURE_BOUNDARIES.md) | [`docs/UI_DESIGN_SYSTEM.md`](./docs/UI_DESIGN_SYSTEM.md)
 
 ---
@@ -145,7 +145,7 @@ Follows the 5-Agent Parallel Pre-Human-UAT Audit on `dev/foundation` @ `da8e627`
 
 ---
 
-## 7. Phase 9 — Unified Portal Shell, Unified Profile & UI/UX Hardening (`dev-pt-09a` → `09f`)
+## 7. Phase 9 — Unified Portal Shell, Unified Profile, Policy & UI/UX Hardening (`dev-pt-09a` → `09i-hotfix`)
 
 ### 7.1 Locked Decisions & Architectural Refinements
 1. **Live Schema Check (`DIRECT_DB_URL`):** Read-only `\d+` + `v_active_trainees` delta counts run at Pre-Flight Step 0 of `dev-pt-09b`.
@@ -166,6 +166,8 @@ Follows the 5-Agent Parallel Pre-Human-UAT Audit on `dev/foundation` @ `da8e627`
 | **`dev-pt-09g-deploy-force-refresh`** | `scripts/stamp-version.mjs`, `public/version.json` + HTML `?v=` + `deploy:dev`/`deploy:prod`, `/version.json` `no-store`, `version-guard.js` (`246L`, 4 triggers, 60s loop guard, busy `#pdVersionBanner`), `C-VERSION-GUARD` | `[x]` Verified (`75/75` Tier 2, `15/15` Adapters, 4 UAT PNGs, QA PASS) |
 | **`dev-pt-09h-pd-verified-orgs-and-spa-save`** | Unified `OCE + PD-only (verified)` org search + read-path name resolution + `batchReassignTraineesOrganization` self-merge `400` / emptied→`'removed'`, `.pd-org-source-badge`, Layer 1 ref-counted `loading-overlay.js` (`91L`) + awaited in-place SPA refresh across all 5 portals, `version-guard.js` post-save race lock, `C-PD-VERIFIED-ORG` & `C-SPA-SAVE-LOADING` | `[x]` Verified (`77/77` Tier 2, `16/16` Adapters, 6 UAT PNGs, QA PASS) |
 | **`dev-pt-09h-hotfix`** | Fixed `batchReassignTraineesOrganization()` remaining-count name-fallback bug (`NULLIF(..., '') IS NULL` + `account_type = 'person'`), auto-remove emptied `pd_*` dup to `'removed'`, disabled `Reassign (0)` + badge refresh, fake-DB unit test (`17/17` Adapters), deterministic `C-VERSION-GUARD` busy check | `[x]` Verified (`77/77` Tier 2, `17/17` Adapters, QA PASS) |
+| **`dev-pt-09i-profile-validation-acronym-policy`** | Live migration `04_policy_versions_and_consents.sql` (`appsheet` owner, `v1.0` active), 2-layer validation (`phone` optional / `8–15` digits, removed `"trainee phone"` from registration, `actor: "staff"` & `""` on Report routes), acronym org search (`org-search.js`, `deleted_at IS NULL`, `exactAcronymMatch`), Global Access Gate (`onboarding-gate.js` + `policy-consent.js` `openModal({ content, footer })`, `#psPolicyBtn` above `#psLogoutBtn`, `BUG-DL1`/`BUG-DL2` fixed), Admin `Cài đặt` 2 subtabs (`admin` + `super_user`), 5 new Tier 2 contracts (`C-PROFILE-VALIDATION`, `C-ORG-ACRONYM`, `C-POLICY-CONSENT`, `C-ADMIN-POLICY`, `C-PD-PREREG-CHECKIN`) | `[x]` Verified (`82/82` Tier 2, `18/18` Adapters, 7 PNGs, QA PASS) |
+| **`dev-pt-09i-hotfix`** | Synced OCE - PD Hub unit name across 3 files + live `public.pdc_policy_versions` `v1.0` (`rowCount: 1`, `pdc_policy_consents` `0→0`, `0` standalone `PDC`); added live VI/EN `policy.profile_service_exempt` label (`Tài khoản hệ thống (Miễn xác nhận)` / `Service account (Exempt)`) with `data-i18n` for `service_account` (`eoffice2@eiu.edu.vn`) | `[x]` Verified (`82/82` Tier 2, `18/18` Adapters, 4 PNGs, QA PASS) |
 
 ### 7.2 Milestone `dev-pt-09a-combobox-badge-i18n-fixes` Checklist
 - [x] `public/js/shared/ui/combobox.js`: `computeMenuPosition()` strict No-Overlap math + mobile focus scroll + `repositionTimer` cleanup.
@@ -175,8 +177,11 @@ Follows the 5-Agent Parallel Pre-Human-UAT Audit on `dev/foundation` @ `da8e627`
 - [x] `public/js/shared/i18n-admin.js` + `public/admin/index.html` (`"Quản Trị PD Hub"`), `public/js/shared/i18n-report.js` + `public/report.html` (`"Wi-Fi Whitelist"`), plus short-nav keys.
 - [x] `test-script/test-foundation-adapters.mjs` (`10/10`) & `test-script/test-foundation-tier2.mjs` (`09a-1..3`, `52/52`).
 
-### 7.3 Session Handoff Snapshot (Phase 9a–9h-hotfix Complete — Awaiting Manual UAT & Production Promotion)
-- **Verified Baseline:** `dev/foundation` tag **`dev-pt-09h-hotfix`** @ **`dd98cae`** (build `20261230-053712-a9f316e`, immutable Preview `https://756886fd.pd-onestop.pages.dev`, Deployment ID `756886fd`, alias `https://dev.pd-onestop.pages.dev`).
-- **Production Isolation:** `main == origin/main == 9013f37` untouched; **`0` DDL / `0` SQL writes** in `09f`/`09g`/`09h`/`09h-hotfix`; `deploy:prod` never executed.
-- **Health & Invariants:** Tier 1 `npm run verify:foundation` exit `0` (`60/60` ESM, Phase `09f`/`09g`/`09h` static gates `0` violations, `8/8` F1, `8/8` F2.2, `39/39` OAuth, `17/17` Adapters, All-Zeros `0/0`, `pending-orgs.js` `547L`), Tier 2 **`77 passed, 0 failed (0 real DB writes)`**, Independent QA Verifier **`PASS`**.
-- **Next Action:** **STOP** — awaiting user manual UAT on `https://dev.pd-onestop.pages.dev` (incl. cleaning up Row 5 `pd_trung_tam_ngoai_ngu_phoenix_talent` & legacy `pd_s_m_l`/`pd_bih` via `/admin/` UI) before promoting `dev/foundation` to Production (`main`).
+### 7.3 Session Handoff Snapshot (Phase 9a–9i-hotfix Complete — Awaiting Manual UAT & Production Promotion)
+- **Verified Baseline:** `dev/foundation` tag **`dev-pt-09i-hotfix`** @ **`01e5f85`** (prior tag `dev-pt-09i-profile-validation-acronym-policy` @ `262beb2`; build **`20261231-070739-198b423`**, immutable Preview **`https://73b7a34d.pd-onestop.pages.dev`**, Deployment ID **`73b7a34d`**, alias `https://dev.pd-onestop.pages.dev`).
+- **Live DB State:** `sql_migrations/04_policy_versions_and_consents.sql` executed (`pdc_policy_versions` & `pdc_policy_consents` owned by `appsheet`, `v1.0` active with updated OCE - PD Hub unit name, `contact_email = 'engagement@eiu.edu.vn'`, `0` consents); `hung.leminh89@gmail.com` reset (Option A, 5 PD Hub tables `0/0/0/0/0`, `pdc_app_logs` preserved).
+- **Production Isolation:** `main == origin/main == 9013f379fa6b78dcfc5fe0b561721a915c4df2ac` untouched; `deploy:prod` never executed.
+- **Health & Invariants:** Tier 1 `npm run verify:foundation` exit `0` (`65/65` ESM, `0` violations across `09f`–`09i`, `39/39` OAuth/RBAC, `18/18` Adapters, All-Zeros `0/0`, max JS `575L <= 600L`), Tier 2 **`82 passed, 0 failed (0 real DB writes)`**, Independent QA Verifier **`PASS`**.
+- **Next Actions:**
+  1. User runs manual UAT on `https://dev.pd-onestop.pages.dev` with real accounts (`hung.leminh89@gmail.com` / `hung.le@eiu.edu.vn`, incl. PD adding trainee → Check-in link → pre-filled Profile + Policy → auto Check-in).
+  2. On explicit user approval, merge `dev/foundation` into `main`, push `main`, and run `npm run deploy:prod`.
