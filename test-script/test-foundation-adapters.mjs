@@ -1121,8 +1121,14 @@ await test("Phase 09i: org-search acronyms, profile-validation (phone optional),
   const { validateProfilePayload } = await import("../functions/_lib/domain/profile-validation.js");
   const { updateCurrentPolicyPsql, publishNewPolicyVersionPsql } = await import("../functions/_lib/repos/policy-repo.js");
   const { updateTraineeProfileFromUiPsql } = await import("../functions/_lib/repos/trainee-profile-repo.js");
-  const { renderSafePolicyMarkdown, BUNDLED_POLICY_VERSION } = await import("../public/js/shared/policy-content.js");
-  const { DEFAULT_POLICY_VERSION } = await import("../functions/_lib/domain/policy.js");
+  const { renderSafePolicyMarkdown, BUNDLED_POLICY_VERSION, BUNDLED_POLICY_DEFAULT } = await import("../public/js/shared/policy-content.js");
+  const { DEFAULT_POLICY_VERSION, DEFAULT_POLICY_VI, DEFAULT_POLICY_EN } = await import("../functions/_lib/domain/policy.js");
+  const viUnit = "Phòng Kết nối Cộng đồng (OCE) - Bộ phận Phát triển Chuyên môn (PD Hub)";
+  const enUnit = "Office of Community Engagement (OCE) - Professional Development Hub (PD Hub)";
+  assert.ok(DEFAULT_POLICY_VI.content.includes(viUnit) && BUNDLED_POLICY_DEFAULT.contentVi.includes(viUnit), "VI policy unit name mismatch");
+  assert.ok(DEFAULT_POLICY_EN.content.includes(enUnit) && BUNDLED_POLICY_DEFAULT.contentEn.includes(enUnit), "EN policy unit name mismatch");
+  assert.ok(!/\bPDC\b/.test(DEFAULT_POLICY_VI.content) && !/\bPDC\b/.test(BUNDLED_POLICY_DEFAULT.contentVi), "VI policy must not contain standalone PDC");
+  assert.ok(!/\bPDC\b/.test(DEFAULT_POLICY_EN.content) && !/\bPDC\b/.test(BUNDLED_POLICY_DEFAULT.contentEn), "EN policy must not contain standalone PDC");
 
   // 1. Acronym search ranking
   const fixtureOrgs = [

@@ -95,7 +95,7 @@ export function renderUnifiedProfileMarkup(data = {}, opts = {}) {
   const errSlot = (f) => `<div class="pd-field-error" data-field-error="${f}" hidden></div>`;
   const policyVer = data?.policyConsent?.currentVersion || BUNDLED_POLICY_VERSION;
   const { checkHtml: policyCheckHtml, footerHtml: policyFooterHtml } = buildProfilePolicyMarkup({
-    data, requirePolicyConsent, editing, policyVer, escapeHtml
+    data, isServiceAccount: m.isServiceAccount, requirePolicyConsent, editing, policyVer, escapeHtml
   });
   const genderOpt = (val, key) =>
     `<option value="${escapeHtml(val)}" data-i18n="${escapeHtml(key)}"${m.gender === val ? " selected" : ""}>${escapeHtml(t(key))}</option>`;

@@ -167,13 +167,17 @@ export function bindProfileErrorClearers(containerEl) {
   });
 }
 
-export function buildProfilePolicyMarkup({ data, requirePolicyConsent, editing, policyVer, escapeHtml }) {
+export function buildProfilePolicyMarkup({ data, isServiceAccount = false, requirePolicyConsent, editing, policyVer, escapeHtml }) {
+  const isService = Boolean(isServiceAccount || data?.isServiceAccount || data?.accountType === "service_account");
   const errSlot = `<div class="pd-field-error" data-field-error="policyConsent" hidden></div>`;
-  const checkHtml = requirePolicyConsent && editing
+  const checkHtml = requirePolicyConsent && editing && !isService
     ? `<label class="pd-policy-check-box"><input type="checkbox" data-profile-policy-check /><span>${escapeHtml(t("policy.checkbox_label", { version: policyVer }))} <button type="button" class="pd-policy-inline-link" data-profile-view-policy>${escapeHtml(t("policy.view_link"))}</button></span></label>${errSlot}`
     : "";
+  const statusHtml = isService
+    ? `<span data-profile-policy-status data-i18n="policy.profile_service_exempt">${escapeHtml(t("policy.profile_service_exempt"))}</span>`
+    : `<span data-profile-policy-status>${escapeHtml(data?.policyConsent?.acceptedVersion || policyVer)}${data?.policyConsent?.acceptedAt ? "" : ` (<span data-i18n="policy.profile_pending">${escapeHtml(t("policy.profile_pending"))}</span>)`}</span>`;
   const footerHtml = !editing
-    ? `<div class="pd-profile-policy-bar"><span><i class="fas fa-file-contract me-1" aria-hidden="true"></i><strong>${escapeHtml(t("policy.profile_label"))}</strong>: ${escapeHtml(data?.policyConsent?.acceptedVersion || policyVer)}${data?.policyConsent?.acceptedAt ? "" : ` (${escapeHtml(t("policy.profile_pending"))})`}</span><button type="button" class="pd-policy-inline-link" data-profile-view-policy>${escapeHtml(t("policy.view_link"))}</button></div>`
+    ? `<div class="pd-profile-policy-bar"><span><i class="fas fa-file-contract me-1" aria-hidden="true"></i><strong data-i18n="policy.profile_label">${escapeHtml(t("policy.profile_label"))}</strong>: ${statusHtml}</span><button type="button" class="pd-policy-inline-link" data-profile-view-policy data-i18n="policy.view_link">${escapeHtml(t("policy.view_link"))}</button></div>`
     : "";
   return { checkHtml, footerHtml };
 }

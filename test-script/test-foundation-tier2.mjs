@@ -4562,12 +4562,22 @@ async function runPhase09fContractsTier2(browser) {
       phoneDisabled: Boolean(document.querySelector("[data-profile-phone]")?.disabled),
       hasRbacCard: Boolean(document.querySelector("[data-profile-roles]")),
       hasPinForm: Boolean(document.querySelector("[data-profile-pin-form]")),
-      hasPinDisabled: Boolean(document.querySelector("[data-profile-pin-disabled]"))
+      hasPinDisabled: Boolean(document.querySelector("[data-profile-pin-disabled]")),
+      policyStatus: document.querySelector("[data-profile-policy-status]")?.textContent?.trim() || "",
+      hasViewPolicy: Boolean(document.querySelector("[data-profile-view-policy]"))
     }));
     assert.equal(locked.phoneDisabled, true, "Profile must default to locked View Mode");
     assert.equal(locked.hasRbacCard, false, "Profile must NOT render RBAC card");
     assert.equal(locked.hasPinForm, false, "eoffice2 must hide PIN form");
     assert.equal(locked.hasPinDisabled, true, "eoffice2 must display disabled PIN notice");
+    assert.equal(locked.policyStatus, "Tài khoản hệ thống (Miễn xác nhận)", "service_account VI policy status must be exempt");
+    assert.equal(locked.hasViewPolicy, true, "service_account must keep View policy link visible");
+    assert.ok(!locked.policyStatus.includes("Chưa xác nhận"), "service_account must never show pending consent text");
+    // Toggle VI -> EN and verify EN exempt label
+    await page.click('.pd-lang-btn[data-lang="en"]');
+    await page.waitForFunction(() => document.querySelector("[data-profile-policy-status]")?.textContent?.trim() === "Service account (Exempt)");
+    await page.click('.pd-lang-btn[data-lang="vi"]');
+    await page.waitForFunction(() => document.querySelector("[data-profile-policy-status]")?.textContent?.trim() === "Tài khoản hệ thống (Miễn xác nhận)");
 
     // Trainee isNew: true auto-Edit + hides Cancel/nav/PIN + Save restores #traineeShellNav
     await page.unroute("**/api/**");

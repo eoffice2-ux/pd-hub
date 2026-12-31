@@ -15,7 +15,7 @@ export const BUNDLED_POLICY_DEFAULT = {
   titleVi: "Điều khoản Sử dụng & Chính sách Bảo vệ Dữ liệu Cá nhân",
   titleEn: "Terms of Use & Personal Data Protection Policy",
   contentVi: `## 1. Đơn vị chủ quản & Kênh liên hệ
-Nền tảng **PD One-Stop Hub** do **Trường Đại học Quốc tế Miền Đông (EIU)** (Văn phòng Kết nối Cộng đồng — OCE & Trung tâm Phát triển Chuyên môn — PDC) quản lý và vận hành. Mọi yêu cầu, góp ý hoặc thực hiện quyền đối với dữ liệu cá nhân vui lòng liên hệ qua email: **engagement@eiu.edu.vn**.
+Nền tảng **PD One-Stop Hub** do **Trường Đại học Quốc tế Miền Đông (EIU)** (Phòng Kết nối Cộng đồng (OCE) - Bộ phận Phát triển Chuyên môn (PD Hub)) quản lý và vận hành. Mọi yêu cầu, góp ý hoặc thực hiện quyền đối với dữ liệu cá nhân vui lòng liên hệ qua email: **engagement@eiu.edu.vn**.
 
 ## 2. Dữ liệu cá nhân được thu thập
 - **Thông tin hồ sơ:** Họ và tên, địa chỉ email đăng nhập, giới tính, số điện thoại (nếu cung cấp), chức vụ, đơn vị hoặc doanh nghiệp công tác, khoa, phòng ban hoặc ngành học (đối với nhân sự và sinh viên EIU).
@@ -45,7 +45,7 @@ Bạn cam kết khai báo trung thực và chính xác (đặc biệt Họ tên 
 ## 8. Cập nhật chính sách
 Khi chính sách có thay đổi quan trọng, EIU sẽ cập nhật số phiên bản và yêu cầu người dùng đọc, xác nhận lại khi đăng nhập.`,
   contentEn: `## 1. Data Controller & Contact
-**PD One-Stop Hub** is operated by **Eastern International University (EIU)** (Office of Community Engagement — OCE & Professional Development Center — PDC). For inquiries or requests regarding your personal data, please contact **engagement@eiu.edu.vn**.
+**PD One-Stop Hub** is operated by **Eastern International University (EIU)** (Office of Community Engagement (OCE) - Professional Development Hub (PD Hub)). For inquiries or requests regarding your personal data, please contact **engagement@eiu.edu.vn**.
 
 ## 2. Personal Data Collected
 - **Profile information:** Full name, login email, gender, phone number (if provided), job title or position, organization or company, and EIU school, office, or program (for EIU staff and students).
